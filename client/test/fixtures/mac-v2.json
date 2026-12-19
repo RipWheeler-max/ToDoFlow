@@ -1,0 +1,191 @@
+{
+  "backdrop" : {
+    "blur" : 2,
+    "theme" : 3
+  },
+  "columnWidths" : [
+    "AABBCCDD-0022-4000-8000-000000000001",
+    288,
+    "00000000-0000-0000-0000-000000000000",
+    222
+  ],
+  "deleted" : [
+    {
+      "date" : 821692800,
+      "head" : {
+        "color" : 2,
+        "done" : false,
+        "icon" : {
+          "character" : "📝"
+        },
+        "id" : "AABBCCDD-0022-4000-8000-000000000015",
+        "note" : "编号 15",
+        "parent" : "AABBCCDD-0022-4000-8000-000000000001",
+        "title" : "核对记录"
+      },
+      "nextID" : "AABBCCDD-0022-4000-8000-000000000017",
+      "parentName" : "设备巡检 · 第1层",
+      "subtree" : [
+        {
+          "color" : 2,
+          "done" : false,
+          "id" : "AABBCCDD-0022-4000-8000-000000000016",
+          "note" : "编号 16",
+          "parent" : "AABBCCDD-0022-4000-8000-000000000015",
+          "title" : "核对记录"
+        }
+      ]
+    }
+  ],
+  "hideDone" : true,
+  "mainFloats" : true,
+  "pins" : [
+    {
+      "floats" : true,
+      "frame" : "{{40, 80}, {420, 500}}",
+      "id" : "AABBCCDD-0022-4000-8000-000000000001",
+      "opacity" : 0.68
+    },
+    {
+      "floats" : false,
+      "id" : "AABBCCDD-0022-4000-8000-000000000002",
+      "opacity" : 0.84
+    }
+  ],
+  "rowHeights" : [
+    "AABBCCDD-0022-4000-8000-000000000002",
+    156
+  ],
+  "schema" : 2,
+  "selected" : "AABBCCDD-0022-4000-8000-000000000010",
+  "tree" : {
+    "items" : [
+      {
+        "color" : 1,
+        "done" : false,
+        "icon" : {
+          "symbol" : "desktopcomputer"
+        },
+        "id" : "AABBCCDD-0022-4000-8000-000000000001",
+        "note" : "",
+        "parent" : "00000000-0000-0000-0000-000000000000",
+        "title" : "设备巡检 · 第1层"
+      },
+      {
+        "color" : 2,
+        "done" : false,
+        "id" : "AABBCCDD-0022-4000-8000-000000000018",
+        "note" : "编号 18",
+        "parent" : "AABBCCDD-0022-4000-8000-000000000001",
+        "title" : "核对记录"
+      },
+      {
+        "color" : 3,
+        "done" : false,
+        "id" : "AABBCCDD-0022-4000-8000-000000000003",
+        "note" : "",
+        "parent" : "AABBCCDD-0022-4000-8000-000000000002",
+        "title" : "设备巡检 · 第3层"
+      },
+      {
+        "color" : 4,
+        "done" : false,
+        "id" : "AABBCCDD-0022-4000-8000-000000000004",
+        "note" : "",
+        "parent" : "AABBCCDD-0022-4000-8000-000000000003",
+        "title" : "设备巡检 · 第4层"
+      },
+      {
+        "color" : 5,
+        "done" : false,
+        "id" : "AABBCCDD-0022-4000-8000-000000000005",
+        "note" : "",
+        "parent" : "AABBCCDD-0022-4000-8000-000000000004",
+        "title" : "设备巡检 · 第5层"
+      },
+      {
+        "color" : 0,
+        "done" : false,
+        "id" : "AABBCCDD-0022-4000-8000-000000000006",
+        "note" : "",
+        "parent" : "AABBCCDD-0022-4000-8000-000000000005",
+        "title" : "设备巡检 · 第6层"
+      },
+      {
+        "color" : 1,
+        "done" : false,
+        "id" : "AABBCCDD-0022-4000-8000-000000000007",
+        "note" : "",
+        "parent" : "AABBCCDD-0022-4000-8000-000000000006",
+        "title" : "设备巡检 · 第7层"
+      },
+      {
+        "color" : 2,
+        "done" : false,
+        "id" : "AABBCCDD-0022-4000-8000-000000000008",
+        "note" : "",
+        "parent" : "AABBCCDD-0022-4000-8000-000000000007",
+        "title" : "设备巡检 · 第8层"
+      },
+      {
+        "color" : 3,
+        "done" : false,
+        "id" : "AABBCCDD-0022-4000-8000-000000000009",
+        "note" : "",
+        "parent" : "AABBCCDD-0022-4000-8000-000000000008",
+        "title" : "设备巡检 · 第9层"
+      },
+      {
+        "color" : 4,
+        "deadline" : "2028-02-29T00:05",
+        "done" : false,
+        "id" : "AABBCCDD-0022-4000-8000-000000000010",
+        "note" : "拍照留档 📷\n核对 \"资产编号\" 与清单",
+        "parent" : "AABBCCDD-0022-4000-8000-000000000009",
+        "title" : "设备巡检 · 第10层"
+      },
+      {
+        "color" : 2,
+        "done" : false,
+        "id" : "AABBCCDD-0022-4000-8000-000000000012",
+        "note" : "编号 12",
+        "parent" : "00000000-0000-0000-0000-000000000000",
+        "paused" : true,
+        "title" : "项目 12"
+      },
+      {
+        "color" : 2,
+        "done" : true,
+        "id" : "AABBCCDD-0022-4000-8000-000000000013",
+        "note" : "编号 13",
+        "parent" : "00000000-0000-0000-0000-000000000000",
+        "title" : "项目 13"
+      },
+      {
+        "color" : 2,
+        "done" : true,
+        "id" : "AABBCCDD-0022-4000-8000-000000000014",
+        "note" : "编号 14",
+        "parent" : "AABBCCDD-0022-4000-8000-000000000001",
+        "title" : "核对记录"
+      },
+      {
+        "color" : 2,
+        "done" : false,
+        "id" : "AABBCCDD-0022-4000-8000-000000000002",
+        "note" : "",
+        "parent" : "AABBCCDD-0022-4000-8000-000000000001",
+        "title" : "设备巡检 · 第2层"
+      },
+      {
+        "color" : 2,
+        "deadline" : "2027-01-01",
+        "done" : false,
+        "id" : "AABBCCDD-0022-4000-8000-000000000017",
+        "note" : "编号 17",
+        "parent" : "AABBCCDD-0022-4000-8000-000000000001",
+        "title" : "核对记录"
+      }
+    ]
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "hideDone" : false,
+  "pins" : [
+
+  ],
+  "schema" : 2,
+  "selected" : "00000000-0000-0000-0000-000000000000",
+  "tree" : {
+    "items" : [
+      {
+        "color" : 0,
+        "done" : false,
+        "id" : "AABBCCDD-0022-4000-8000-000000000001",
+        "note" : "",
+        "parent" : "AABBCCDD-0022-4000-8000-000000000002",
+        "title" : "a"
+      },
+      {
+        "color" : 0,
+        "done" : false,
+        "id" : "AABBCCDD-0022-4000-8000-000000000002",
+        "note" : "",
+        "parent" : "AABBCCDD-0022-4000-8000-000000000001",
+        "title" : "b"
+      }
+    ]
+  }
+}

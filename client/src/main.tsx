@@ -1,0 +1,353 @@
+import {SignIn,Profile} from './AccountPanel.tsx'
+import {CircleUserRound} from 'lucide-react'
+import React,{useState,useEffect,useMemo,useRef,useLayoutEffect,type CSSProperties} from 'react'
+import {createRoot} from 'react-dom/client'
+import {ChevronLeft,ChevronRight,ChevronDown,MoreHorizontal,X,LayoutGrid,Trash2,Pin,Plus,Search,Sparkles,PanelsTopLeft,Settings2,Check,CalendarDays,SquarePen,Pause,Play,ArrowUp,ArrowDown,FolderInput,Database,Cloud,MonitorSmartphone,Undo2,Redo2,FileUp,Download,ImagePlus,RefreshCw,Copy,Smartphone,Monitor,ChevronsRight,Clock,PanelTopClose} from 'lucide-react'
+import {invoke} from '@tauri-apps/api/core'
+import {tree,make,groups,statusOf,deadline,type Parent,type Item,type Action} from './model.ts'
+import {fromMac,type Migration} from './compat/workspace.ts'
+import {decodeAppearance} from './appearance.ts'
+import {useWorkspace} from './workspace.ts'
+import {Badge,Editor,Dialog,Move,AI,Files} from './components.tsx'
+import {dragCard,track} from './drag.ts'
+import * as io from './io.ts'
+import './style.css'
+const {native,pin,preview,system,mac,isDesktop,panel}=io
+type Modal={kind:string,id?:Parent,x?:number,y?:number,original?:Item}
+const names=['晴空','青岚','晚霞','鸢尾','素净']
+const platforms=[['mac','Mac'],['windows','Windows'],['ios','iPhone'],['android','Android']]
+const idOf=(id:Parent)=>id||'root'
+function App(){
+ const w=useWorkspace(),{snap,prefs:p,local,update,tell,warn}=w
+ const [modal,m]=useState<Modal|null>(null),[width,size]=useState(innerWidth)
+ const [future,ahead]=useState<Parent[]>([]),[adding,add]=useState<Parent|undefined>(),[name,rename]=useState('')
+ const [search,query]=useState(''),[closed,fold]=useState<string[]>([]),[stage,prepare]=useState<Migration|null>(null)
+ const [layout,restoreLayout]=useState(false)
+ const [seed,seedSource]=useState<io.Snap|null>(null)
+ const [url,address]=useState('http://127.0.0.1:17832/v1/sync'),[token,secret]=useState(''),[agent,allow]=useState(false)
+ const [format,choose]=useState('JSON'),[registration,askRegister]=useState(''),[connecting,locking]=useState(false)
+ const [expanded,expand]=useState<string[]>([]),[flash,light]=useState(''),[config,code]=useState('')
+ const container=useRef<HTMLDivElement>(null),bar=useRef<HTMLDivElement>(null),quick=useRef<HTMLDivElement>(null)
+ const t=useMemo(()=>tree(snap.items),[snap])
+ const selected=pin?(pin==='root'?null:pin):t.active(p.selected)?p.selected:null
+ const selectedPath=t.active(selected)?t.path(selected):[]
+ const path=[null,...selectedPath.map(n=>n.id)]
+ const group=selectedPath[0]?groups.indexOf(statusOf(selectedPath[0])):p.tab
+ const mobile=io.isPhone||width<580
+ const visible=mobile||pin?1:Math.min(p.limit,Math.max(1,Math.floor((width-10)/192)))
+ const columns=pin?[selected]:path
+ const item=modal?.id?t.index.get(modal.id):undefined
+ const target=modal?.id??null
+ const close=()=>{m(null);prepare(null);seedSource(null);secret('');askRegister('')}
+ const open=(kind:string,id?:Parent)=>{if(kind==='new'&&adding===undefined)rename('');m({kind,id,original:id?t.index.get(id):undefined})}
+ const edit=(id:Parent,note=false)=>open(note?'note':'edit',id)
+ const jump=(id:Parent,history=true)=>{
+   if(pin){panel('show',idOf(id));return}
+   if(!t.active(id))return
+   if(history)ahead([])
+   update({selected:id,tab:id?groups.indexOf(statusOf(t.path(id)[0])):group});close()
+   requestAnimationFrame(()=>container.current?.scrollTo({left:container.current.scrollWidth,behavior:'smooth'}))
+ }
+ const back=()=>{if(selected){ahead([selected,...future]);jump(t.index.get(selected)?.parent??null,false)}}
+ const forward=()=>{if(future.length){jump(future[0],false);ahead(future.slice(1))}}
+ const pinIt=(id:Parent)=>w.togglePin(idOf(id),id?t.index.get(id)!.title:'我的项目')
+ const top=()=>{panel('top',String(!p.top)).catch(warn);update({top:!p.top})}
+ const quickAdd=(id:Parent)=>{
+   if(t.path(id).length>=10)return tell('最多支持十层')
+   if(!id&&group!==0)update({selected:null,tab:0})
+   add(id);rename('')
+ }
+ const stopQuick=()=>{add(undefined);rename('')}
+ const submitQuick=async()=>{
+   if(adding===undefined)return
+   const label=name.trim(),parent=adding;stopQuick()
+   if(label)await w.apply({kind:'create',rows:[make(label,parent,{color:parent?0:t.children(null).length%10})]})
+ }
+ useEffect(()=>{
+   if(adding===undefined)return
+   quick.current?.scrollIntoView({block:'nearest'})
+   const blur=(e:PointerEvent)=>{if(!quick.current?.contains(e.target as Node))submitQuick()}
+   document.addEventListener('pointerdown',blur,true)
+   return()=>document.removeEventListener('pointerdown',blur,true)
+ },[adding,name])
+ useLayoutEffect(()=>{if(container.current)container.current.scrollLeft=container.current.scrollWidth;if(bar.current)bar.current.scrollLeft=bar.current.scrollWidth},[selected,width,visible,w.ready])
+ useEffect(()=>{
+  const resize=()=>size(innerWidth)
+  window.addEventListener('resize',resize)
+  io.load('agent-enabled',false).then(allow)
+  if(native)invoke<{db:string,node:string,script:string}>('info').then(v=>{
+    code(JSON.stringify({mcpServers:{'todoflow-next':{command:v.node,args:[v.script,'--db',v.db]}}},null,2))
+  })
+  return()=>window.removeEventListener('resize',resize)
+ },[])
+ useEffect(()=>{
+   const navigate=(id:string)=>jump(id==='root'?null:id)
+   const event=io.on('navigate',navigate)
+   const web=(e:MessageEvent)=>{if(!io.offline&&e.origin===location.origin&&e.data?.navigate)navigate(e.data.navigate)}
+   window.addEventListener('message',web)
+   return()=>{event.then(fn=>fn());window.removeEventListener('message',web)}
+ },[snap])
+ useEffect(()=>{
+   if(!flash)return
+   const timer=setTimeout(()=>light(''),1150)
+   return()=>clearTimeout(timer)
+ },[flash])
+ useEffect(()=>{
+  const key=(e:KeyboardEvent)=>{
+    if(e.key==='Escape'){if(modal)close();else stopQuick();return}
+    if(e.isComposing||modal||!(e.metaKey||e.ctrlKey)||/INPUT|TEXTAREA|SELECT/.test((e.target as HTMLElement).tagName))return
+    switch(e.key.toLowerCase()){
+      case 'n':if(e.shiftKey&&!pin)jump(null);quickAdd(e.shiftKey&&!pin?null:selected);break
+      case 'i':open('ai');break
+      case 'f':query('');open('search');break
+      case 'z':w.history(e.shiftKey);break
+      case 'y':w.history(true);break
+      case '[':back();break
+      case ']':forward();break
+      case '0':panel('show');break
+      case 't':if(!e.shiftKey)return;top();break
+      case 'd':if(!e.shiftKey)return;update({hideDone:!p.hideDone});break
+      case 'p':if(!e.shiftKey||pin)return;pinIt(selected);break
+      default:return
+    }
+    e.preventDefault()
+  }
+  window.addEventListener('keydown',key);return()=>window.removeEventListener('keydown',key)
+ })
+ async function action(a:Action){
+   if(await w.apply(a)){
+     if(a.kind==='toggle'){
+       light(a.id);fold(closed.filter(id=>id!==idOf(t.index.get(a.id)!.parent)))
+       if(!t.index.get(a.id)!.parent)update({tab:t.index.get(a.id)!.done?0:1,selected:null})
+     }
+     if(a.kind==='remove'){
+       if(path.includes(a.id))update({selected:t.index.get(a.id)!.parent})
+       for(const id of [a.id,...t.below(a.id).map(n=>n.id)])if(w.pins.includes(id))panel('unpin',id)
+     }
+     if(a.kind==='create'&&a.rows.length>1)tell('已导入 '+a.rows.length+' 项')
+     close()
+   }
+ }
+ const toggle=(n:Item)=>!n.done&&t.below(n.id).some(c=>!c.done)?open('complete',n.id):action({kind:'toggle',id:n.id})
+ const circle=(n:Item)=><button className={'check'+(n.done?' checked':'')} title={n.done?'重新打开':'标记完成'} aria-label={(n.done?'重新打开 ':'完成 ')+n.title} onClick={()=>toggle(n)}>{n.done&&<Check/>}</button>
+ const menu=(e:React.MouseEvent,n:Item)=>{e.preventDefault();m({kind:'menu',id:n.id,x:e.clientX,y:e.clientY})}
+ const more=(n:Item)=><button className="icon dots" title={'更多 · '+n.title} onClick={e=>menu(e,n)}><MoreHorizontal/></button>
+ function row(n:Item){
+  const children=t.children(n.id),count=children.filter(c=>c.done).length
+  const current=path.includes(n.id),date=n.deadline&&!n.done?deadline(n.deadline):null
+  return <div key={n.id} data-item={n.id} data-group={statusOf(n)} className={'row '+(current?'active ':'')+(n.done?'done ':'')+(flash===n.id?'flash':'')} style={{minHeight:p.heights[n.id]||undefined}} onContextMenu={e=>menu(e,n)}>
+    {circle(n)}
+    <div className="grow bodytext">
+      <button className="headline" onPointerDown={e=>dragCard(e,n.id,action)} onClick={()=>jump(n.id)}>
+       {(!n.parent||n.symbol||n.character||local.images[n.id])&&<Badge item={n} img={local.images[n.id]}/>}
+       <span className="grow"><span className="title">{n.title}</span>{!n.parent&&children.length>0&&<small>已完成 {count} / {children.length}</small>}</span>
+       {n.parent&&children.length>0&&<span className="bubble">{count}/{children.length}</span>}<ChevronRight className="to" size={15}/>
+      </button>
+      {date&&<button className={'due '+(date.late?'late':'')} onClick={()=>edit(n.id)}><Clock/>{date.label}</button>}
+      {n.note&&<div className="memo"><button className={expanded.includes(n.id)?'full':''} onClick={()=>edit(n.id,true)}>{n.note}</button>{(n.note.length>26||n.note.includes('\n'))&&<button className="smalllink" onClick={()=>expand(expanded.includes(n.id)?expanded.filter(id=>id!==n.id):[...expanded,n.id])}>{expanded.includes(n.id)?'收起':'展开'}</button>}</div>}
+    </div>
+    {more(n)}
+    <div className="height" title="拖动改变高度，双击复原" onDoubleClick={()=>update({heights:{...p.heights,[n.id]:0}})} onPointerDown={e=>{
+      const box=e.currentTarget.parentElement!,h=box.offsetHeight;let height=h
+      track(e,(_,y)=>{height=Math.min(520,Math.max(36,h+y));box.style.minHeight=height+'px'},()=>update({heights:{...p.heights,[n.id]:height}}))
+    }}/>
+  </div>
+ }
+ function column(id:Parent,i:number){
+  const n=id?t.index.get(id):undefined,key=idOf(id),tasks=t.children(id),done=tasks.filter(c=>c.done)
+  const canAdd=(!n?group===0:t.path(id).length<10)
+  const total=tasks.length
+  const basis=p.widths[key]||Math.max(176,(width-22-10*(visible-1))/visible)
+  return <section key={key} data-parent={key} className={'column '+(!id?'projects':'')} style={{flexBasis:mobile||pin?'100%':basis}}>
+    <header data-tauri-drag-region={pin?'true':undefined} className="columnHeader" onWheel={e=>{if(container.current&&Math.abs(e.deltaY)>Math.abs(e.deltaX)&&!e.shiftKey)container.current.scrollLeft+=e.deltaY}}>
+      {n?circle(n):<LayoutGrid className="gridicon"/>}
+      <strong className="grow" data-tauri-drag-region={pin?'true':undefined} title={n?.title||'我的项目'}>{n?.title||'我的项目'}</strong>
+      {n&&more(n)}
+      {pin?<><button title="显示主窗口" className="icon" onClick={()=>panel('show',key)}><PanelsTopLeft/></button><button className="icon" title="窗口设置" onClick={()=>open('settings')}><Settings2/></button><button title="取消固定" className="icon" onClick={()=>panel('close')}><X/></button></>:<>
+      {!mobile&&<button className={'icon '+(w.pins.includes(key)?'marked':'')} title={w.pins.includes(key)?'取消固定':'固定到桌面'} onClick={()=>pinIt(id)}><Pin/></button>}
+      {n&&!mobile&&<button title="关闭此子项" className="icon" onClick={()=>{ahead([selected]);jump(n.parent,false)}}><X/></button>}</>}
+    </header>
+    {!n?<div className="segments">{groups.map((g,j)=><button key={g} className={group===j?'selected':''} onClick={()=>{stopQuick();update({selected:null,tab:j})}}>{g} {tasks.filter(c=>statusOf(c)===g).length}</button>)}</div>
+    :<div className="progress"><span className="ring" style={{'--angle':(total?done.length/total*360:0)+'deg'} as CSSProperties}/><span className="grow">子项 {done.length} / {total}</span><span className="state">{n.done?'✓':'◯'} {statusOf(n)}</span></div>}
+    <div className="tasks">
+      {tasks.filter(c=>n?!c.done:statusOf(c)===groups[group]).map(row)}
+      {!n&&group!==0&&!tasks.some(c=>statusOf(c)===groups[group])&&<p className="empty">暂无{groups[group]}的项目</p>}
+      {adding===id?<div className="quick" ref={quick}>
+        <input autoFocus value={name} maxLength={2048} onChange={e=>rename(e.target.value)} placeholder={id?'子项名称':'项目名称'} onKeyDown={e=>{if(e.key==='Enter'&&!e.nativeEvent.isComposing)submitQuick()}}/>
+        <button className="icon" title="添加备注、日期与图标" onClick={()=>{open('new',id);add(undefined)}}><CalendarDays/></button><button className="icon" title="保存" onClick={submitQuick}><Check/></button><button title="取消" className="icon" onClick={stopQuick}><X/></button>
+      </div>:canAdd?<button className="add" onClick={()=>quickAdd(id)}><span><Plus/></span>{n?'添加子项':'新建项目'}</button>:n?<p className="caption">已到第十层</p>:null}
+      {n&&done.length>0&&!p.hideDone&&<><button className="completed" onClick={()=>fold(closed.includes(key)?closed.filter(i=>i!==key):[...closed,key])}>{closed.includes(key)?<ChevronRight/>:<ChevronDown/>}已完成 {done.length}</button>{!closed.includes(key)&&done.map(row)}</>}
+      {n&&<button className="noteLink" onClick={()=>edit(n.id,true)}><SquarePen/>{n.note||'添加备注'}</button>}
+    </div>
+    {!n&&<div className="base"><small><ChevronRight/>点击名称，可逐层打开子项</small><button onClick={()=>open('trash')}><Trash2/>已删除<span className="grow"/>{t.trash.length}<ChevronRight/></button></div>}
+    {!mobile&&!pin&&i<columns.length-1&&<div className="splitter" title="拖动调整栏宽，双击复原" onDoubleClick={()=>update({widths:{...p.widths,[key]:0}})} onPointerDown={e=>{
+      const box=e.currentTarget.parentElement!,width=box.offsetWidth;let final=width
+      track(e,x=>{final=Math.min(800,Math.max(176,width+x));box.style.flexBasis=final+'px'},()=>update({widths:{...p.widths,[key]:final}}))
+    }}/>}
+  </section>
+ }
+ const download=(items=snap.items)=>w.backup(items).then(ok=>{if(ok)tell('已导出备份')}).catch(warn)
+ const dialog=(title:string,children:React.ReactNode)=><Dialog title={title} close={close}>{children}</Dialog>
+ const paired=!!(io.connection[0]||io.connection[1])
+ const demo=native&&io.connection[0]===io.demoURL&&!io.connection[1]
+ const connect=async(pair:[string,string])=>{
+   if(connecting||w.busy)return
+   locking(true)
+   try{await io.connect(pair);location.reload()}
+   catch(e){warn(e);locking(false)}
+ }
+ const authAvailable=!io.offline&&(native||location.port!=='17831')
+ const hasAccount=!!io.account
+ const credentials=<details className="advanced"><summary>使用设备密钥 <ChevronDown/></summary>
+   {native&&<input aria-label="同步服务地址" placeholder="HTTPS 服务地址" value={url} onChange={e=>address(e.target.value)}/>}
+   <input aria-label="设备密钥" type="password" autoComplete="off" placeholder="设备密钥" value={token} onChange={e=>secret(e.target.value)}/>
+   <button className="soft" disabled={connecting||!token.trim()||(native&&!url.trim())} onClick={()=>connect([native?url.trim():'',token.trim()])}>{connecting?'连接中…':'连接服务'}</button>
+ </details>
+ const seedButton=native&&!demo&&w.ready&&snap.revision===0&&<button className="soft" disabled={!!w.draft||w.busy} onClick={()=>io.localSnapshot().then(v=>{seedSource(v);open('seed')}).catch(warn)}>从本机清单开始同步</button>
+ const syncForm=io.offline?<p>离线版只保存在当前浏览器。移动文件、更换浏览器或清理浏览数据前，请先导出备份。使用账号同步请打开完整版。</p>:hasAccount?<>{seedButton}<button className="soft" onClick={()=>open('account')}><CircleUserRound/>{io.account?.username} · 账号与设备</button></>:paired?<><p>{demo?'正在与本机网页共享演示清单。断开后回到原来的本机清单。':native?'当前使用服务器清单。本机清单独立保留。':'当前浏览器已连接同步服务。'}</p>
+   {seedButton}
+   <div className="actions"><button disabled={connecting} onClick={()=>connect(['',''])}>{native?'断开并返回本机':'断开连接'}</button></div></>:<>
+   {authAvailable?<button className="primary" onClick={()=>open('account')}><CircleUserRound/> 登录或注册</button>:<p>当前为演示清单。使用账号请打开已启用登录的服务。</p>}
+   {isDesktop&&<button className="soft" disabled={connecting} onClick={()=>connect([io.demoURL,''])}><MonitorSmartphone/>连接本机网页演示</button>}
+   {credentials}</>
+ if(!w.ready){
+   const needsLogin=!paired&&!native&&authAvailable&&w.error.includes('请登录')
+   return <div className="bootPage"><div className="boot">
+    <img src="/icon.png" width={52}/><h2>ToDoFlow Next</h2>
+    {needsLogin?<><SignIn/>{credentials}</>:w.error?<><p role="alert">{w.error}</p>
+     {paired&&<button className="soft" onClick={()=>io.signOut(false)}>断开此设备</button>}
+     <button className="soft" onClick={()=>location.reload()}>重新载入</button></>:<small>正在打开清单…</small>}
+    {w.message&&<p>{w.message}</p>}</div></div>
+ }
+ const entry=config?JSON.parse(config).mcpServers['todoflow-next']:null
+ const shown=!entry?'':format==='TOML'?'[mcp_servers.todoflow-next]\ncommand = '+JSON.stringify(entry.command)+'\nargs = '+JSON.stringify(entry.args):
+   format==='servers'?JSON.stringify({servers:{'todoflow-next':{type:'stdio',...entry}}},null,2):
+   format==='命令行'?[entry.command,...entry.args].map(s=>JSON.stringify(s)).join(' ')+' tools\n\n将 tools 换为 todo_list、todo_create、todo_update 或 todo_delete，从标准输入传入 JSON。':config
+ const agentUI=<><p>接入支持 MCP 的本机助手，可查询、新建、修改和移入已删除。只连接你信任的客户端。</p>
+ {config&&isDesktop?<><label className="option">允许本机 Agent 操作本机清单<input type="checkbox" checked={agent} onChange={e=>{const v=e.target.checked;io.setting('agent-enabled',v).then(()=>allow(v)).catch(warn)}}/></label>
+ <p>需要 Node.js 22.23 或更高版本。把下方配置加入客户端后刷新工具。连接服务器时，Agent 仍只操作本机清单。</p>
+ {io.profile==='main'&&<><div className="line wrap">{['Codex','Antigravity'].map(client=><React.Fragment key={client}><button disabled={!agent} className="soft" onClick={()=>askRegister(client)}>连接 {client}</button><button className="smalllink" onClick={()=>askRegister('-'+client)}>断开</button></React.Fragment>)}</div>
+ {registration&&<div className="line wrap"><span>{registration.startsWith('-')?'仅移除新版的配置':'向客户端添加新版 MCP 配置'} · {registration.replace('-','')}</span>
+ <button className="soft" disabled={connecting} onClick={()=>{locking(true);invoke('register',{client:registration.replace('-','').toLowerCase(),add:!registration.startsWith('-')}).then(()=>{tell('配置已更新，请刷新客户端');askRegister('')}).catch(warn).finally(()=>locking(false))}}>确认</button><button onClick={()=>askRegister('')}>取消</button></div>}</>}
+ <div className="segments">{['JSON','servers','TOML','命令行'].map(s=><button className={format===s?'selected':''} key={s} onClick={()=>choose(s)}>{s}</button>)}</div>
+ <textarea readOnly rows={6} value={shown}/><button className="soft" onClick={()=>navigator.clipboard.writeText(shown).then(()=>tell('已复制 MCP 配置')).catch(warn)}><Copy/>复制配置</button></>:<small>请在桌面应用中配置本机连接。</small>}</>
+ function preferences(){
+  return dialog('窗口设置',<>
+    <div className="caption">背景</div><div className="themes">{names.map((s,i)=><button key={s} onClick={()=>update({theme:i,image:''})}><span className={'wall t'+i}>{!p.image&&p.theme===i&&<Check/>}</span>{s}</button>)}</div>
+    <div className="line"><Files accept="image/*" onPick={f=>io.picture(f,1750).then(image=>update({image})).catch(warn)}><ImagePlus/>自定义背景</Files>{p.image&&<button className="smalllink" onClick={()=>update({image:''})}>移除图片</button>}</div>
+    {p.image&&<label className="option">背景柔化<input type="range" min={0} max={16} value={p.blur} onChange={e=>update({blur:+e.target.value})}/>{p.blur}</label>}
+    <label className="option">透明度<input type="range" min={0} max={100} value={Math.round(100-p.opacity*100)} onChange={e=>update({opacity:1-Number(e.target.value)/100})}/>{Math.round(100-p.opacity*100)}%</label>
+    {!mobile&&!pin&&<label className="option">最多显示栏数<select value={p.limit} onChange={e=>update({limit:+e.target.value})}>{[1,2,3,4,5,6].map(i=><option key={i} value={i}>{i} 栏</option>)}</select></label>}
+    {isDesktop&&<><label className="option">窗口宽度<input className="width" type="number" min={pin?188:330} max={3500} defaultValue={width} onBlur={e=>e.target.value&&panel('width',e.target.value).catch(warn)} onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur()}}/></label>
+    <label className="option">窗口置顶<input type="checkbox" checked={p.top} onChange={top}/></label></>}
+    <label className="option">深色模式<input type="checkbox" checked={p.dark} onChange={()=>update({dark:!p.dark})}/></label>
+    <label className="option">隐藏已完成子项<input type="checkbox" checked={p.hideDone} onChange={()=>update({hideDone:!p.hideDone})}/></label>
+    {authAvailable&&(!paired||hasAccount)&&<button className="soft" onClick={()=>open('account')}><CircleUserRound/>{hasAccount?'账号与设备':'登录或注册'}</button>}
+    <div className="line wrap"><button className="soft" onClick={()=>open('sync')}><Database/>同步与备份</button><button className="soft" onClick={()=>open('platform')}><MonitorSmartphone/>四端预览</button></div>
+    <button className="smalllink" onClick={()=>open('changes')}>ToDoFlow Next　0.3.0 · 更新记录 <ChevronRight/></button></>)
+ }
+ function overlay(){
+  const kind=modal?.kind
+  if(!kind)return null
+  if(kind==='account')return dialog(hasAccount?'账号与设备':'账号同步',hasAccount?<><Profile disabled={w.busy}/>{seedButton}</>:<SignIn disabled={w.busy}/>)
+  if(kind==='settings')return preferences()
+  if(kind==='changes')return dialog('更新记录',<>
+   <b>0.3.0　账号与设备</b>
+   <p>登录同一服务器上的同一账号，桌面、网页和手机布局共享清单。不同账号的待办与草稿分开保存。可移除单台设备，也可改密并让全部设备退出。</p>
+   <b>0.2.0　同步与恢复</b>
+   <p>可以连接本机网页演示，或使用设备密钥访问独立同步服务。不同事项的修改可自动合并，发生冲突时保留草稿。</p>
+   <p>导出备份包含背景、栏宽、卡片高度和桌面小窗。恢复时可选择一并还原外观。</p>
+   <p>记住桌面窗口位置和大小。AI 连接支持单独配置 Codex 和 Antigravity。</p>
+   <b>0.1.0　四端预览</b><p>桌面使用多栏，手机使用单栏和路径导航。通过右上角的四端预览切换布局。</p>
+   </>)
+  if(kind==='platform')return dialog('四端预览',<><p>在独立窗口中试用不同的布局。各窗口共用当前清单，可以同时查看修改。</p><div className="choices">{platforms.map(([id,label],i)=><button key={id} onClick={()=>{panel('preview',id,'ToDoFlow · '+label+' 预览').catch(warn);close()}}>{i<2?<Monitor/>:<Smartphone/>}{label}<ChevronRight/></button>)}</div></>)
+  if(kind==='windows')return dialog('桌面小窗',<>
+    <div className="choices">{[null,...t.rows.filter(n=>t.active(n.id)&&(w.pins.includes(n.id)||path.includes(n.id))).map(n=>n.id)].map(id=><button key={idOf(id)} onClick={()=>pinIt(id)}><Pin className={w.pins.includes(idOf(id))?'marked':''}/>{id?t.index.get(id)?.title:'我的项目'}<span className="grow"/>{w.pins.includes(idOf(id))?'取消固定':'固定'}</button>)}</div>
+    {isDesktop&&w.pins.length>0&&<button className="soft" onClick={()=>{close();panel('hide')}}><PanelTopClose/>收起主窗口</button>}</>)
+  if(kind==='seed'&&seed)return dialog('复制到空服务器？',<>
+    <p>将把本机 {seed.items.length} 项（含备注和已删除分支）复制到 {io.connection[0]}。自定义图片、外观和连接设置留在本机。连接期间的后续修改只写入服务器。</p>
+    <div className="actions"><button onClick={()=>open('sync')}>取消</button>
+    <button className="primary" disabled={connecting||!seed.items.length} onClick={async()=>{
+      locking(true)
+      try{await io.seedEmptyServer(seed);await w.refresh();close();tell('已复制到服务器')}catch(e){warn(e)}finally{locking(false)}
+    }}>确认复制</button></div></>)
+  if(kind==='sync')return dialog('同步与备份',<>
+    <div className="line"><Database/>{io.offline?'离线存储':hasAccount?'账号清单':demo?'本机网页演示':paired?'已连接服务器':native?'本机 SQLite':'本机网页演示'} · 版本 {snap.revision}<button className="icon" onClick={()=>w.refresh().then(()=>tell('已检查更新'))}><RefreshCw/></button></div>
+    <div className="line wrap"><button className="soft" onClick={()=>download()}><Download/>导出备份</button><Files accept=".json" onPick={async f=>{try{if(f.size>64000000)throw Error('备份超过 64 MB');restoreLayout(false);prepare(fromMac(JSON.parse(await f.text())));open('import')}catch(e){warn(e)}}}><FileUp/>从备份恢复</Files></div>{syncForm}</>)
+  if(kind==='import'&&stage)return dialog('从备份恢复？',<>
+   <p>共 {stage.items.length} 项，含 {stage.items.filter(n=>n.deleted).length} 个已删除分支。{io.offline||native&&!io.connection[0]?'将替换当前清单，建议先导出备份。':'备份以外的现有项目将移入已删除。'}</p>
+   {io.profile==='main'&&<label className="option"><span>同时恢复外观、栏宽和浏览位置{isDesktop?'，打开 '+decodeAppearance(stage).windows.size+' 个固定小窗':''}</span><input type="checkbox" checked={layout} onChange={e=>restoreLayout(e.target.checked)}/></label>}
+   {stage.warnings.slice(0,2).map((s,i)=><small key={i}>{s}</small>)}
+   <div className="actions"><button onClick={()=>download()}>导出当前备份</button><button className="primary" onClick={async()=>{
+    const ids=new Set(stage.items.map(t=>t.id))
+    const rest=io.offline||native&&!io.connection[0]?[]:t.rows.filter(n=>!ids.has(n.id)).map(n=>({...n,deleted:n.deleted||(!n.parent||ids.has(n.parent)?Date.now():null)}))
+    try{if(await w.restore(stage,[...stage.items,...rest],layout)){close();tell('已从备份恢复')}}catch{tell('清单已写入，部分本机外观未能恢复')}
+   }}>确认恢复</button></div></>)
+  if(kind==='ai')return <AI selected={selected} items={t.rows} close={close} importRows={rows=>action({kind:'create',rows})} agent={agentUI}/>
+  if(kind==='search')return dialog('搜索',<><input autoFocus type="search" placeholder="搜索项目、子项和备注" value={search} onChange={e=>query(e.target.value)}/><div className="choices">{t.rows.filter(n=>t.active(n.id)&&(n.title+' '+n.note).toLowerCase().includes(search.trim().toLowerCase())).map(n=><button key={n.id} onClick={()=>jump(n.id)}><Badge item={n} img={local.images[n.id]}/><span className="grow">{n.title}<small>{t.path(n.id).slice(0,-1).map(r=>r.title).join(' › ')||statusOf(n)}</small></span><ChevronRight/></button>)}</div></>)
+  if(kind==='trash')return dialog('已删除',<div className="choices">{!t.trash.length&&<p>暂无已删除的事项</p>}{t.trash.map(n=><button key={n.id} onClick={()=>action({kind:'restore',id:n.id})}><Undo2/><span className="grow">{n.title}<small>{t.below(n.id).length} 个子项 · {new Date(n.deleted!).toLocaleDateString()}</small></span>恢复</button>)}</div>)
+  if(kind==='more')return dialog('更多操作',<div className="choices">
+    {authAvailable&&(!paired||hasAccount)&&<button onClick={()=>open('account')}><CircleUserRound/>{hasAccount?'账号与设备':'登录或注册'}</button>}
+    <button onClick={()=>{w.history();close()}}><Undo2/>撤销</button><button onClick={()=>{w.history(true);close()}}><Redo2/>重做</button>
+    <button onClick={()=>open('sync')}><Cloud/>同步与备份</button><button onClick={()=>open('trash')}><Trash2/>已删除</button><button onClick={()=>open('platform')}><MonitorSmartphone/>四端预览</button>
+    {!io.isPhone&&<button onClick={()=>open('windows')}><PanelsTopLeft/>桌面小窗</button>}
+    <button onClick={()=>open('settings')}><Settings2/>窗口设置</button></div>)
+  if(kind==='draft'&&w.draft)return dialog('未保存的修改',<><p>{w.error||'有一份未保存的草稿。请先导出草稿，再放弃本地修改，或重新尝试保存。'}</p><div className="choices"><button onClick={()=>download(w.draft!.items)}><Download/>导出草稿</button><button onClick={async()=>{if(await w.write(w.draft!.items,'normal',w.draft!))close()}}>重试保存</button><button className="danger" onClick={()=>open('discard')}>放弃草稿</button></div></>)
+  if(kind==='discard')return dialog('放弃未保存的草稿？',<div className="actions"><button onClick={close}>取消</button><button className="danger" onClick={()=>w.clearDraft().then(close)}>确认放弃</button></div>)
+  if(kind==='edit'||kind==='note'||kind==='new'){
+   const creating=kind==='new'
+   if(!creating&&!item)return null
+   return <Editor creating={creating} parent={creating?target:item!.parent} focusNote={kind==='note'} image={creating?undefined:local.images[item!.id]} item={creating?make(name,target):item} close={close} submit={async(it,img)=>{
+    const {id,title,note,color,character,symbol,deadline}=it
+    if(!creating&&JSON.stringify(item)!==JSON.stringify(modal?.original))return tell('事项已在另一端修改，请重新打开后编辑')
+    if(await w.apply(creating?{kind:'create',rows:[it]}:{kind:'edit',id,patch:{title,note,color,character,symbol,deadline}})){
+      const images={...local.images};if(img)images[id]=img;else delete images[id];w.extras({...local,images});close()
+    }
+   }}/>
+  }
+  if(!item)return null
+  const n=item,id=item.id
+  if(kind==='move')return <Move items={t.rows} item={item} close={close} move={into=>action({kind:'move',id,into})}/>
+  if(kind==='complete')return dialog('还有未完成的子项',<><p>「{n.title}」下还有 {t.below(id).filter(c=>!c.done).length} 个未完成的子项。</p><div className="actions wrap"><button onClick={close}>取消</button><button className="soft" onClick={()=>action({kind:'toggle',id})}>仅关闭本项</button><button className="primary" onClick={()=>action({kind:'toggle',id,all:true})}>连同子项完成</button></div></>)
+  if(kind==='remove')return dialog('移入已删除？',<><p>「{n.title}」和 {t.below(id).length} 个子项将一起移入已删除，之后可以恢复。</p><div className="actions"><button onClick={close}>取消</button><button className="danger" onClick={()=>action({kind:'remove',id})}>移入已删除</button></div></>)
+  const peers=t.children(n.parent).filter(c=>statusOf(c)===statusOf(n)),at=peers.indexOf(n)
+  return <div className="shade clear" onPointerDown={e=>{if(e.target===e.currentTarget)close()}}><div className="popover choices" style={{left:Math.max(6,Math.min(width-198,modal!.x!-20)),top:Math.max(6,Math.min(innerHeight-344,modal!.y!+6))}}>
+   <button onClick={()=>edit(id)}><SquarePen/>编辑详情</button><button onClick={()=>open('new',id)} disabled={t.path(id).length>=10}><Plus/>添加子项</button>
+   <button onClick={()=>edit(id)}><CalendarDays/>截止日期</button>
+   {!n.parent&&!n.done&&<button onClick={()=>action({kind:'pause',id})}>{n.paused?<Play/>:<Pause/>}{n.paused?'继续项目':'暂停项目'}</button>}
+   <button disabled={at<=0} onClick={()=>action({kind:'reorder',id,anchor:peers[at-1].id,after:false})}><ArrowUp/>上移</button>
+   <button disabled={at>=peers.length-1} onClick={()=>action({kind:'reorder',id,anchor:peers[at+1].id,after:true})}><ArrowDown/>下移</button>
+   <button onClick={()=>open('move',id)}><FolderInput/>移动到…</button>
+   {!io.isPhone&&<button onClick={()=>{pinIt(id);close()}}><Pin/>{w.pins.includes(id)?'取消固定':'固定到桌面'}</button>}
+   <button className="danger" onClick={()=>open('remove',id)}><Trash2/>移入已删除</button>
+  </div></div>
+ }
+ return <main className={[system,mobile?'mobile':'',pin?'pinned':'',native&&mac&&!preview&&!pin?'traffic':'',p.dark?'dark':''].join(' ')} style={{'--opacity':p.opacity} as CSSProperties}>
+   <div className={'backdrop t'+p.theme} style={{opacity:p.opacity,...(p.image?{backgroundImage:'url('+io.imageURI(p.image)+')',filter:'blur('+p.blur+'px)',transform:'scale(1.06)'}:{})}}>
+   {!p.image&&p.theme!==4&&<svg preserveAspectRatio="none" viewBox="0 0 1100 660"><path d="M-100 252 Q150 515 510 350 T1200 142 L1200 790 H-100Z"/><path d="M-80 338 Q220 658 555 422 T1210 270 L1210 750 H-80Z"/><path d="M-60 498 Q220 724 575 501 T1200 381 L1200 768 H-60Z"/></svg>}
+   </div>
+   {!pin&&<nav data-tauri-drag-region className="topbar">
+     <b data-tauri-drag-region>ToDoFlow</b>
+     <button className="icon" title="上一级" disabled={!selected} onClick={back}><ChevronLeft/></button><button className="icon forward" title="前进" disabled={!future.length} onClick={forward}><ChevronRight/></button>
+     <span data-tauri-drag-region className="grow"/>
+     {!mobile&&authAvailable&&(!paired||hasAccount)&&<button className="accountBtn" onClick={()=>open('account')} title={hasAccount?'账号与设备':'登录或注册'}><CircleUserRound/><span>{io.account?.username||'登录'}</span></button>}
+     <button className="ai" onClick={()=>open('ai')}><Sparkles/> AI</button>
+     <button className="icon" title="搜索" onClick={()=>{query('');open('search')}}><Search/></button>
+     {!mobile&&<><button className="icon" title="四端预览" onClick={()=>open('platform')}><MonitorSmartphone/></button>
+      {isDesktop&&<button className={'icon '+(p.top?'marked':'')} title="主窗口置顶" onClick={top}><Pin/></button>}</>}
+     <button className="icon" title="窗口设置" onClick={()=>open('settings')}><Settings2/></button>
+     {!mobile&&<button className="windowBtn" onClick={()=>open('windows')}><PanelsTopLeft/>桌面小窗{w.pins.length?' '+w.pins.length:''}</button>}
+   </nav>}
+   {(w.error||w.draft)&&<button className="banner" onClick={()=>open(w.draft?'draft':'sync')}>{w.draft?'有未保存的修改，点击处理':w.error}<ChevronRight/></button>}
+   <div ref={container} className="board" onWheel={e=>{if(e.shiftKey&&Math.abs(e.deltaY)>Math.abs(e.deltaX)){e.currentTarget.scrollLeft+=e.deltaY}}}>
+    {pin&&!t.active(selected)?<button className="soft" onClick={()=>panel('close')}>此项已被删除，关闭小窗</button>:(mobile&&!pin?[selected]:columns).map(column)}
+    {!mobile&&!pin&&columns.length<visible&&<div className="welcome"><div className="emptyGlyph"><ChevronsRight/></div><b>选择{selected?'子项':'项目'}，展开下一栏</b><span>点击名称逐层查看，点击圆圈标记完成</span></div>}
+   </div>
+   {!pin&&<footer><div ref={bar} className="crumb grow">{path.map((id,i)=><button className={i===path.length-1?'current':''} key={idOf(id)} onClick={()=>jump(id)}>{i?<ChevronRight/>:<LayoutGrid/>}{id?t.index.get(id)?.title:'我的项目'}</button>)}</div>
+    {mobile&&t.path(selected).length<10&&<button className="fab" title="添加" onClick={()=>quickAdd(selected)}><Plus/></button>}
+    {!mobile&&<button className="syncbtn" title="同步与备份" onClick={()=>open('sync')}><span/>{w.draft?'有草稿':w.error?'连接异常':w.busy?'保存中':io.offline?'离线已保存':demo?'演示已同步':paired?'已同步':native?'本机已保存':'演示已同步'}</button>}
+    <button className="icon" title="更多操作" onClick={()=>open('more')}><MoreHorizontal/></button></footer>}
+   {overlay()}{w.message&&<div role="status" className="toast">{w.message}</div>}
+ </main>
+}
+createRoot(document.getElementById('root')!).render(<App/>)

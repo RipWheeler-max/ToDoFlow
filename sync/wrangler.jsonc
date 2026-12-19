@@ -1,0 +1,7 @@
+{
+  "name":"todoflow-sync",
+  "main":"worker/index.js",
+  "compatibility_date":"2026-05-15",
+  "workers_dev":true,
+  "d1_databases":[{"binding":"DB","database_name":"todoflow-sync","migrations_dir":"drizzle"}]
+}

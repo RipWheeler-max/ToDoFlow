@@ -1,0 +1,8 @@
+dist/
+site.tar.gz
+.env*
+.dev.vars*
+.wrangler/
+.state/
+node_modules/
+*.sqlite*

@@ -1,0 +1,52 @@
+{
+  "productName": "ToDoFlow Next",
+  "version": "0.3.0",
+  "identifier": "local.todoflow.next",
+  "build": {
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../dist",
+    "beforeDevCommand": "npm run dev",
+    "devUrl": "http://127.0.0.1:5173"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "ToDoFlow Next",
+        "width": 1110,
+        "height": 680,
+        "minWidth": 330,
+        "minHeight": 400,
+        "center": true
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; connect-src ipc: http://ipc.localhost; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'",
+      "capabilities": [
+        {
+          "identifier": "workspace",
+          "windows": [
+            "main",
+            "pin-*",
+            "preview-*"
+          ],
+          "permissions": [
+            "core:event:allow-listen",
+            "core:event:allow-unlisten",
+            "core:window:allow-start-dragging"
+          ]
+        }
+      ]
+    }
+  },
+  "bundle": {
+    "active": true,
+    "icon": [
+      "icons/icon.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "resources": {
+      "agent/": "agent/"
+    }
+  }
+}

@@ -1,0 +1,1 @@
+{"name":"todoflow-sync","private":true,"type":"module","scripts":{"start":"node local/host.mjs","preview":"node local/host.mjs --preview","build":"bash scripts/build.sh","validate":"node scripts/validate-artifact.mjs"}}

@@ -1,0 +1,33 @@
+[package]
+name = "todoflow-next"
+version = "0.3.0"
+edition = "2021"
+
+[lib]
+name = "todoflow_next_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "=2.6.3", features = [] }
+[dependencies]
+tauri = {version="=2.11.5", features= ["macos-private-api"] }
+rusqlite = { version = "0.32.1", features = ["bundled"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+hyper-rustls = { version="0.27", default-features=false, features= ["ring", "webpki-tokio", "http1", "tls12"] }
+hyper-util = { version="0.1", features= ["client-legacy", "tokio", "http1"] }
+hyper = "1"
+http-body-util = "0.1"
+tokio = {version="1", features= ["time"] }
+[features]
+custom-protocol = ["tauri/custom-protocol"]
+[profile.dev]
+debug = 0
+
+[target.'cfg(any(target_os = "macos",target_os = "windows"))'.dependencies]
+rfd = { version = "0.16", default-features = false }
+
+[profile.release]
+debug = 0
+strip = true
+opt-level = 2

@@ -1,0 +1,161 @@
+import {invoke,isTauri} from '@tauri-apps/api/core'
+import {listen} from '@tauri-apps/api/event'
+import {changeBody,checkItems,type SyncItem} from './compat/workspace.ts'
+import {offlineRead,offlineSave,offlineSetting} from './portable.ts'
+import {auth,SignedOut,type Actor,type Pair} from './accounts.ts'
+export const native=isTauri()
+export const offline=!native&&(location.protocol==='file:'||document.documentElement.hasAttribute('data-offline'))
+const q=new URLSearchParams(location.search)
+export const preview=q.get('preview')||''
+export const pin=q.get('pin')||''
+export const profile=pin?'pin-'+pin:preview||'main'
+export const isPhone=preview==='ios'||preview==='android'
+export const isDesktop=native&&!isPhone&&!/Android|iPhone|iPad/.test(navigator.userAgent)
+export const mac=/Mac/.test(navigator.platform)
+export const system=preview||(/Android/.test(navigator.userAgent)?'android':/iPhone|iPad/.test(navigator.userAgent)?'ios':mac?'mac':'windows')
+const popups=new Map<string,Window>()
+export const panel=async(action:string,id='',title='ToDoFlow Next')=>{
+  if(native)return invoke('panel',{action,id,title})
+  if(action==='preview'||action==='pin'){
+    const url=new URL(location.href)
+    url.search='';url.hash='';url.searchParams.set(action,id)
+    const page=window.open(url.href,'tf-'+action+id,'width='+(action==='pin'?310:/ios|android/.test(id)?390:1080)+',height='+(action==='pin'?480:720))
+    if(!page)throw Error('请允许当前页面打开独立窗口')
+    if(action==='pin')popups.set(id,page)
+  }
+  if(action==='unpin'){popups.get(id)?.close();popups.delete(id)}
+  if(action==='close')window.close()
+  if(action==='show'){
+    const w=window.opener as Window|null
+    if(!offline)w?.postMessage({navigate:id},location.origin)
+    else if(w&&!w.closed)w.focus()
+    else {const url=new URL(location.href);url.search='';window.open(url.href)}
+    w?.focus()
+  }
+}
+export function closedPopups(){
+  const closed:string[]=[]
+  for(const [id,w] of popups)if(w.closed){closed.push(id);popups.delete(id)}
+  return closed
+}
+export const on=(event:string,fn:(payload:string)=>void)=>native?listen<string>(event,e=>fn(e.payload)):Promise.resolve(()=>{})
+export function setting(key:string,value?:unknown):Promise<string|null>{
+  if(offline)return offlineSetting(key,value)
+  if(native)return invoke('setting',{key,value:value===undefined?null:JSON.stringify(value)})
+  if(value!==undefined)localStorage.setItem('tf:'+key,JSON.stringify(value))
+  return Promise.resolve(localStorage.getItem('tf:'+key))
+}
+export async function load<T>(key:string,fallback:T):Promise<T>{
+  const data=await setting(key)
+  return data===null?fallback:JSON.parse(data)
+}
+export async function backup(data:unknown){
+  const text=JSON.stringify(data,null,2)
+  if(isDesktop)return invoke<boolean>('export_backup',{data:text})
+  const uri=URL.createObjectURL(new Blob([text],{type:'application/json'}))
+  const a=document.createElement('a');a.href=uri;a.download='ToDoFlow-Next.json';a.click();setTimeout(()=>URL.revokeObjectURL(uri),5000)
+  return true
+}
+export type Snap={revision:number,items:SyncItem[]}
+export const demoURL='http://127.0.0.1:17831/v1/sync'
+export let connection:[string,string]=['','']
+export let account:Actor|null=null
+export const isAccount=(pair:Pair)=>/^tf3_[a-zA-Z0-9_-]{43}$/.test(pair[1])
+export function scope(){
+  if(account)return 'account-'+account.id+'-'
+  return connection[0]?'server-'+connection[0]+'-':'device-'
+}
+export async function session(pair?:Pair){
+  if(offline)return connection
+  if(native)connection=await invoke('session',{pair:pair??null})
+  else{
+    if(pair)sessionStorage.setItem('tf-pair',pair[1])
+    connection=['',sessionStorage.getItem('tf-pair')||'']
+  }
+  if(!pair&&isAccount(connection)){
+    try{
+      const me=await auth<Actor>('me',connection)
+      if(!/^[0-9a-f-]{36}$/.test(me.id))throw Error('服务器账号标识异常')
+      account=me
+    }catch(e){
+      if(e instanceof SignedOut){await session(['','']);location.reload()}
+      throw e
+    }
+  }
+  return connection
+}
+export async function signIn(url:string,create:boolean,username:string,password:string,device:string){
+  const reply=await auth<Actor&{token:string}>(create?'register':'login',[url,''],{username,password,device})
+  if(!isAccount([url,reply.token]))throw Error('登录响应无效')
+  await connect([url,reply.token])
+}
+export async function signOut(remote=true){
+  if(remote&&isAccount(connection)){
+    try{await auth('logout',connection,{})}catch(e){if(!(e instanceof SignedOut))throw e}
+  }
+  await session(['',''])
+  location.reload()
+}
+async function request(body?:string,pair=connection,known=-1){
+  let status:number,data:Snap
+  if(native){
+    const result=await invoke<{status:number,data:Snap}>('sync_request',{url:pair[0],token:pair[1],body:body??null,known})
+    status=result.status;data=result.data
+  }else{
+    const headers:Record<string,string>={'content-type':'application/json','X-ToDoFlow':'local'}
+    if(known>=0)headers['X-ToDoFlow-Revision']=String(known)
+    if(pair[1])headers.Authorization='Bearer '+pair[1]
+    const result=await fetch('/v1/sync',{method:body?'PUT':'GET',headers,body,cache:'no-store',redirect:'error',signal:AbortSignal.timeout(10000)})
+    status=result.status;data=await result.json().catch(()=>null)
+  }
+  if(status===409)throw Error('stale')
+  if(status===401&&isAccount(pair)){
+    if(pair===connection)throw new SignedOut('本设备已退出，请重新登录')
+    throw Error('登录已失效，请重试')
+  }
+  if(status===401)throw Error('请登录或输入有效的设备密钥')
+  if(status===422)throw Error('同步服务拒绝了本次修改，请检查层级或恢复缺失的项目')
+  if(status!==200||!Number.isSafeInteger(data?.revision))throw Error('无法同步，服务状态 '+status)
+  return data
+}
+export async function connect(pair:[string,string]){
+  if(native&&pair[1]&&!pair[0])throw Error('请填写同步服务地址')
+  if(pair[0]||pair[1])checkItems((await request(undefined,pair)).items)
+  await session(pair)
+}
+export async function localSnapshot(){
+  const result=await invoke<Snap>('snapshot',{known:-1})
+  checkItems(result.items)
+  return result
+}
+export async function seedEmptyServer(source:Snap){
+  if(!native||!connection[0]||!connection[1])throw Error('请先连接已认证的同步服务')
+  if(source.revision!==(await localSnapshot()).revision)throw Error('本机清单发生变化，请重新确认')
+  if(!source.items.length)throw Error('本机清单为空')
+  try{return await request(changeBody(source.items,0,crypto.randomUUID()))}
+  catch(e){if(String(e).includes('stale'))throw Error('服务器已有内容，未覆盖任何数据');throw e}
+}
+export async function read(known:number):Promise<Snap|null>{
+  const snap=offline?await offlineRead(known):native&&!connection[0]?await invoke<Snap|null>('snapshot',{known}):await request(undefined,connection,known)
+  if(!snap||snap.revision===known)return null
+  checkItems(snap.items)
+  return snap
+}
+export async function save(items:SyncItem[],base:number,op:string){
+  const body=changeBody(items,base,op)
+  if(offline)return offlineSave(items,base,op)
+  if(native&&!connection[0])return invoke<number>('commit',{body})
+  return (await request(body)).revision
+}
+export async function picture(file:File,size:number){
+  const img=new Image(),url=URL.createObjectURL(file)
+  try{
+    img.src=url;await img.decode()
+    const s=Math.min(1,size/Math.max(img.width,img.height))
+    const canvas=document.createElement('canvas')
+    canvas.width=Math.max(1,Math.round(img.width*s));canvas.height=Math.max(1,Math.round(img.height*s))
+    canvas.getContext('2d')!.drawImage(img,0,0,canvas.width,canvas.height)
+    return canvas.toDataURL(size>200?'image/jpeg':'image/png',0.85).split(',')[1]
+  }finally{URL.revokeObjectURL(url)}
+}
+export const imageURI=(bytes:string)=>'data:image/'+(bytes.startsWith('/9j/')?'jpeg':'png')+';base64,'+bytes
