@@ -2,6 +2,14 @@
 
 [公开下载页](https://todoflow-next.teal-quail-5634.chatgpt.site/) · [在线发布清单](https://todoflow-next.teal-quail-5634.chatgpt.site/release.json) · [问题跟踪](https://github.com/RipWheeler-max/ToDoFlow/issues)
 
+## 0.3.1 云清单体验版 · 2026 年 12 月 20 日
+
+[下载页面](https://todoflow-next.teal-quail-5634.chatgpt.site/) · [校验清单](v0.3.1.json) · [登录与授权指南](../docs/guide.md)
+
+Windows 10/11 x64、Apple 芯片 Mac、Android 8+ 共用网页登录和设备密钥协议。Windows 包未做代码签名，Mac 使用本地签名，尚未公证。Android 沿用原签名，新增联网权限用于云同步。更新前先导出备份，iOS 暂不提供安装包。
+
+应用测试 44 项、Rust 测试 3 项、公众云端测试 9 项、私有模式测试 5 项通过。Java 传输测试覆盖请求方法、固定地址、授权格式、状态码和响应大小。本机使用临时账号和模拟 Android 接口验证手机界面与网页双向同步及撤销。Windows 与 Android 尚未真机验收，未使用正式账号完成端到端登录。
+
 ## 0.3.0 三端体验版 · 2026 年 12 月 20 日
 
 | 平台 | 下载 | 字节数 |

@@ -1,5 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="local.todoflow.next" android:versionCode="300" android:versionName="0.3.0">
+    package="local.todoflow.next" android:versionCode="301" android:versionName="0.3.1">
+    <uses-permission android:name="android.permission.INTERNET" />
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35" />
     <application android:label="ToDoFlow" android:icon="@drawable/app_icon"
         android:allowBackup="false" android:usesCleartextTraffic="false"

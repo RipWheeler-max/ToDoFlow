@@ -40,8 +40,8 @@
 <a class="download" download href="./files/{{mac}}" aria-label="下载 macOS Apple 芯片版"><svg><use href="#dl"/></svg>立即下载</a></article>
 <article>
 <div class="platform"><svg class="os android" viewBox="0 0 36 43" aria-hidden="true"><path stroke="currentColor" stroke-width="1.4" d="m11 6-3-5m17 5 3-5"/><path d="M6 14a12 10 0 0 1 24 0ZM6 16h24v17q0 2-2 2H8q-2 0-2-2Z"/><path stroke="currentColor" stroke-width="5" d="M2.6 19v11m30.8-11v11M12 33v7m12-7v7"/><circle cx="12" cy="9" r="1.25" fill="white"/><circle cx="24" cy="9" r="1.25" fill="white"/></svg>
-<div><h2>Android</h2><small>v{{version}} · Android 8+ · 离线 APK</small></div></div>
-<a class="download" download href="./files/{{apk}}" aria-label="下载 Android 离线体验版"><svg><use href="#dl"/></svg>立即下载</a></article>
+<div><h2>Android</h2><small>v{{version}} · Android 8+ · APK</small></div></div>
+<a class="download" download href="./files/{{apk}}" aria-label="下载 Android 体验版"><svg><use href="#dl"/></svg>立即下载</a></article>
 </section>
 </main>
 <footer>
@@ -55,20 +55,20 @@
 <h3>只留下眼下要做的事</h3>
 <p>在电脑上，把某个分支固定成桌面小窗。调整背景、透明度和列宽，拖动卡片安排顺序。用 AI 助手整理好计划后，还可以导入带缩进的清单。</p>
 <h3>换台设备，继续做</h3>
-<p>在手机或电脑浏览器登录同一账号，即可查看最新进度。Windows 和 Mac 可以用设备密钥连接。Android 安装包目前为离线版，支持导出备份。</p>
+<p>在手机或电脑浏览器登录同一账号，即可查看最新进度。Windows、Mac 和 Android 应用也可以连接同一份云清单。想离线使用，直接保存在本机即可。</p>
 <a class="action" href="https://todoflow-cloud.teal-quail-5634.chatgpt.site/">进入云清单 →</a>
 </dialog>
 <dialog id="guide"><h2>使用指南</h2>
 <h3>登录与同步</h3><p>点「登录云清单」，再点「使用 ChatGPT 继续」。下一页输入邮箱或选择 Google，沿用注册 ChatGPT 时的方式。每个人只会看到自己的清单。下载应用无需登录。</p>
-<h3>连接桌面应用</h3><p>网页登录后点「我的云清单 → 连接 Windows 或 Mac」，为电脑生成密钥。打开桌面版「同步与备份 → 使用设备密钥」，分别粘贴服务地址和密钥。密钥 7 天有效，可以在网页撤销，请勿分享。</p>
+<h3>连接电脑或手机</h3><p>在 0.3.1 应用点「登录」，打开浏览器完成登录。网页点「我的云清单 → 连接设备」，输入设备名称，生成密钥。复制回应用，点「连接云清单」。密钥 7 天有效，完全退出后需重新粘贴。可在网页撤销，请勿分享。</p>
 <h3>Windows</h3><p>{{winHelp}}</p>
 <h3>macOS</h3><p>适用于 M 系列芯片。解压 ZIP，将 ToDoFlow Next 拖到「应用程序」。本次为本地签名测试版，未通过 Apple 公证。若系统阻止启动，请先核对来源和文件校验值。</p>
-<h3>Android</h3><p>下载 APK 后在安装器中打开。请使用已更新的系统 WebView。数据保存在本机，卸载前请在「更多操作 → 同步与备份」导出 JSON。</p>
+<h3>Android</h3><p>下载 APK 后在安装器中打开。请使用已更新的系统 WebView。本机清单与云清单分开保存，卸载前请在「更多操作 → 同步与备份」导出 JSON。</p>
 <h3>从第一个项目开始</h3><p>点「新建项目」，点名称进入下一层，点圆圈完成。桌面端可拖动标题排序。手机端可点底部路径回到上一级。</p>
-<h3>账号与数据</h3><p>官网示例仅供体验。桌面端本机体验账号、自建服务与云清单各自独立。需要迁移时先导出 JSON，登录后再从备份恢复。安卓用户可以使用浏览器同步。</p>
+<h3>账号与数据</h3><p>官网示例仅供体验。桌面端本机体验账号、自建服务与云清单各自独立。需要迁移时先导出 JSON，登录后再从备份恢复。首次连接不会自动上传本机清单。</p>
 <details><summary>检查下载文件的 SHA-256</summary>{{hashes}}</details>
 </dialog>
-<dialog id="history"><h2>更新记录</h2><h3>云清单开放测试 · 2026.12.20</h3><p>新增网页版登录、跨设备同步和桌面授权。ToDoFlow 采用 MIT 许可证开源。</p><h3>0.3.0 · 2026.12.20</h3><p>桌面版支持账号登录、查看设备和移除会话。上线 Windows、macOS 和 Android 下载。Windows 和 Android 首次发布，仍在收集真机反馈。</p>
+<dialog id="history"><h2>更新记录</h2><h3>0.3.1 · 2026.12.20</h3><p>新增网页版登录。Windows、Mac 和 Android 均可通过浏览器授权，连接同一份清单。空闲时降低查询频率。ToDoFlow 采用 MIT 许可证开源。</p><h3>0.3.0 · 2026.12.20</h3><p>桌面版支持账号登录、查看设备和移除会话。上线 Windows、macOS 和 Android 下载。Windows 和 Android 首次发布，仍在收集真机反馈。</p>
 <h3>0.2.0 · 2026.12.18</h3><p>新增同步冲突处理、备份恢复和桌面小窗外观设置。</p>
 <h3>0.1.0 · 2026.12.18</h3><p>加入多栏清单、十层子任务、拖动排序和已删除项目恢复。</p></dialog>
 <dialog id="about"><h2>试试多级清单</h2><p>选择项目，再点任务名称展开下一层。点击圆圈切换完成状态，点加号添加示例。示例只在当前页面临时保存，刷新后重置。</p><button class="action" id="reset">重置示例</button></dialog>

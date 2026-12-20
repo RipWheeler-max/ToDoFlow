@@ -55,7 +55,13 @@ async function handle(req,env){
       if(browser||req.headers.has('x-todoflow-space'))return fail(403,'ambiguous_identity')
       const owner=await deviceOwner(env.DB,auth)
       if(!owner)return fail(401,'unauthorized')
-      return syncWorkspace(req,store(env.DB,owner))
+      const result=await syncWorkspace(req,store(env.DB,owner))
+      if(result.ok&&req.method==='GET'&&!req.headers.has('x-todoflow-revision')){
+        // Different grants for the same account must reopen its own local drafts.
+        const workspace=await digest('todoflow:devices:local:'+owner)
+        return reply({...await result.json(),workspace})
+      }
+      return result
     }
     if(!browser)return fail(401,'sign_in_required')
     if(auth||req.headers.get('x-todoflow-space')!==browser)return fail(403,'session_changed')

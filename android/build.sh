@@ -23,7 +23,7 @@ trap 'rm -rf "$tmp"' EXIT
 mkdir -p "$tmp/assets" "$tmp/classes" "$tmp/res/drawable-nodpi"
 cp client/dist/ToDoFlow-Next.html "$tmp/assets/index.html"
 cp client/public/icon-512.png "$tmp/res/drawable-nodpi/app_icon.png"
-javac -encoding UTF-8 --release 8 -classpath "$ANDROID_JAR" -d "$tmp/classes" android/src/MainActivity.java
+javac -encoding UTF-8 --release 8 -classpath "$ANDROID_JAR" -d "$tmp/classes" android/src/MainActivity.java android/src/CloudTransport.java
 "$BUILD_TOOLS/d8" --release --lib "$ANDROID_JAR" --min-api 26 --output "$tmp" "$tmp"/classes/local/todoflow/next/*.class
 "$BUILD_TOOLS/aapt2" compile --dir "$tmp/res" -o "$tmp/res.zip"
 "$BUILD_TOOLS/aapt2" link -I "$ANDROID_JAR" --manifest android/AndroidManifest.xml -A "$tmp/assets" -o "$tmp/app.apk" "$tmp/res.zip"

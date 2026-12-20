@@ -40,6 +40,18 @@ def render():
     (dst/'index.html').write_text(html)
     (dst/'release.json').write_text(manifest)
     expected={'index.html','main.css','demo.js','icon.png','release.json'}|{'files/'+f for f in files.values()}
+    # Preserve previously published links only for files pinned in a release manifest.
+    for old in (root/'release').glob('v*.json'):
+        if old.name=='v'+version+'.json':
+            continue
+        for record in json.loads(old.read_text())['packages'].values():
+            name=record['file']
+            assert Path(name).name==name
+            path=dst/'files'/name
+            if path.is_file():
+                assert path.stat().st_size==record['size']
+                assert hashlib.sha256(path.read_bytes()).hexdigest()==record['sha256']
+                expected.add('files/'+name)
     assert {f.relative_to(dst).as_posix() for f in dst.rglob('*') if f.is_file()}==expected
     print('Verified',version,sorted(files.values()))
 

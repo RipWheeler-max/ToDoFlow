@@ -14,11 +14,11 @@ ToDoFlow 是一款开源的多级待办应用。桌面版像文件夹一样逐�
 | 平台 | 如何使用 | 数据与同步 |
 | --- | --- | --- |
 | [浏览器](https://todoflow-cloud.teal-quail-5634.chatgpt.site/) | 登录后直接使用，适配电脑和手机 | 同一账号跨浏览器同步 |
-| [Windows 10/11 x64](https://todoflow-next.teal-quail-5634.chatgpt.site/files/ToDoFlow-Windows-x64-0.3.0.zip) | 完整解压，双击 ToDoFlow.exe。保留 DLL 和 agent 目录，需要 WebView2 | 本地清单、设备密钥、自建账号服务 |
-| [macOS · Apple 芯片](https://todoflow-next.teal-quail-5634.chatgpt.site/files/ToDoFlow-macOS-arm64-0.3.0.zip) | 解压并将 ToDoFlow Next 拖入应用程序 | 本地清单、设备密钥、自建账号服务 |
-| [Android 8+](https://todoflow-next.teal-quail-5634.chatgpt.site/files/ToDoFlow-Android-0.3.0.apk) | 安装 APK，需要较新的系统 WebView | 0.3.0 为离线体验版，支持 JSON 导入导出。手机同步请使用浏览器 |
+| [Windows 10/11 x64](https://todoflow-next.teal-quail-5634.chatgpt.site/files/ToDoFlow-Windows-x64-0.3.1.zip) | 完整解压，双击 ToDoFlow.exe。保留 DLL 和 agent 目录，需要 WebView2 | 云清单、本机离线、自建账号服务 |
+| [macOS · Apple 芯片](https://todoflow-next.teal-quail-5634.chatgpt.site/files/ToDoFlow-macOS-arm64-0.3.1.zip) | 解压并将 ToDoFlow Next 拖入应用程序 | 云清单、本机离线、自建账号服务 |
+| [Android 8+](https://todoflow-next.teal-quail-5634.chatgpt.site/files/ToDoFlow-Android-0.3.1.apk) | 安装 APK，需要较新的系统 WebView | 云清单、本机离线、JSON 备份 |
 
-官网下载无需登录。Windows 包尚未进行代码签名，Mac 包为本地签名，未经 Apple 公证。Windows 和 Android 仍待真机验收。iOS 暂无独立安装包。下载后可核对[文件校验值](release/v0.3.0.json)。
+官网下载无需登录。Windows 包尚未进行代码签名，Mac 包为本地签名，未经 Apple 公证。Windows 和 Android 仍待真机验收。iOS 暂无独立安装包。下载后可核对[文件校验值](release/v0.3.1.json)。
 
 ## 日常使用
 
@@ -32,14 +32,14 @@ ToDoFlow 是一款开源的多级待办应用。桌面版像文件夹一样逐�
 
 1. 打开[云清单](https://todoflow-cloud.teal-quail-5634.chatgpt.site/)，选择「使用 ChatGPT 继续」。在 OpenAI 的登录页输入邮箱或选择 Google，沿用注册 ChatGPT 时的方式。
 2. 在另一台设备的浏览器登录同一账号。首次使用是空清单。已有本地数据时，先导出 JSON，再在网页「同步与备份」中预览并恢复。
-3. 要连接 Windows 或 Mac，在网页点「我的云清单 → 连接 Windows 或 Mac」。输入电脑名称，生成设备密钥。到桌面端「同步与备份 → 使用设备密钥」粘贴服务地址和密钥。首次连接不会自动上传本地清单。
-4. 每台电脑单独授权。密钥有效期 7 天，可提前撤销。密钥仅显示一次，持有人可读写清单，切勿发给他人或贴进问题反馈。完全退出桌面应用后可能需要重新连接。
+3. 在 Windows、Mac 或 Android 应用点「登录 → 邮箱或 Google 登录」，从系统浏览器进入云清单。点「我的云清单 → 连接设备」，输入设备名称并生成密钥。回到应用粘贴密钥，点「连接云清单」。首次连接不会自动上传本地清单。
+4. 每台设备单独授权。密钥有效期 7 天，可提前撤销。密钥仅显示一次，持有人可读写清单，切勿发给他人或贴进问题反馈。密钥仅保存在运行中的应用内，完全退出应用后需重新粘贴。
 
 桌面端「本机体验」的账号只保存在本机。公开云清单、独立的私人部署和自建账号服务分别存储数据。切换到不同账号或恢复备份前，先导出当前清单。详见[使用指南](docs/guide.md)和[隐私说明](https://todoflow-cloud.teal-quail-5634.chatgpt.site/privacy)。
 
 ## 参与开发
 
-前端使用 React 和 TypeScript，桌面端使用 Tauri、Rust 和 SQLite。Android 通过 Java 和 WebView 运行离线资源，云端使用托管的 Cloudflare Workers 与 D1。也可自行运行 Node.js 和 SQLite 账号服务。
+前端使用 React 和 TypeScript，桌面端使用 Tauri、Rust 和 SQLite。Android 通过 Java 和 WebView 运行本地界面，通过 HTTPS 访问云清单，云端使用托管的 Cloudflare Workers 与 D1。也可自行运行 Node.js 和 SQLite 账号服务。
 
 开发环境需要 Node.js 22.23 或更新版本。以下命令从仓库根目录运行，默认在本机启动。
 
@@ -58,7 +58,7 @@ npm start
 | --- | --- |
 | [client](client) | 多栏清单界面、桌面外壳、本机助手与测试 |
 | [android](android) | APK 构建、系统文件选择和备份 |
-| [cloud](cloud/README.md) | 网页登录、账号隔离、桌面授权和云端回归测试 |
+| [cloud](cloud/README.md) | 网页登录、账号隔离、设备授权和云端回归测试 |
 | [sync](sync/README.md) | 自建账号与同步服务 |
 | [release](release/README.md) | 官网源文件、打包程序和校验清单 |
 

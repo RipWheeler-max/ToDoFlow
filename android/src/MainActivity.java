@@ -15,13 +15,19 @@ import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.Collections;
 
-// No network or broad storage permissions. Only the bundled document is served.
+import java.util.concurrent.Executors;
+import java.util.concurrent.ExecutorService;
+import android.util.Base64;
+
+// Keep the document local and open sign-in only in the user's system browser.
 public final class MainActivity extends Activity {
     private static final int OPEN=10, SAVE=11;
     private static final String PAGE="https://appassets.androidplatform.net/index.html?preview=android";
     private WebView view;
     private ValueCallback<Uri[]> fileResult;
     private byte[] pending;
+    private volatile String deviceKey="";
+    private final ExecutorService requests=Executors.newSingleThreadExecutor();
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -75,6 +81,29 @@ public final class MainActivity extends Activity {
     }
 
     private final class BackupWriter {
+        @JavascriptInterface public void openCloud(){
+            runOnUiThread(()->{
+                try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(CloudTransport.SITE)));}
+                catch(Exception e){notice("无法打开系统浏览器");}
+            });
+        }
+        // Only retained in this Activity, including across document reloads.
+        @JavascriptInterface public String currentKey(){return deviceKey;}
+        @JavascriptInterface public void useKey(String key){
+            if("".equals(key)||CloudTransport.validKey(key))deviceKey=key;
+        }
+        @JavascriptInterface public void sync(String id,String key,String body,long revision){
+            if(id==null||!id.matches("[a-f0-9-]{36}")||!CloudTransport.validKey(key)||requests.isShutdown())return;
+            requests.execute(()->{
+                CloudTransport.Reply result;
+                try{result=CloudTransport.sync(key,body,revision);}
+                catch(Exception ignored){result=new CloudTransport.Reply(0,new byte[0]);}
+                // Data from the network must never become executable script.
+                String encoded=Base64.encodeToString(result.data,Base64.NO_WRAP);
+                String call="window.toDoFlowReply?.('"+id+"',"+result.status+",'"+encoded+"')";
+                runOnUiThread(()->{if(!isFinishing()&&!isDestroyed()&&PAGE.equals(view.getUrl()))view.evaluateJavascript(call,null);});
+            });
+        }
         @JavascriptInterface public void save(String json){
             if(json==null || json.length()>64*1024*1024 || !json.startsWith("{"))return;
             runOnUiThread(()->{
@@ -118,6 +147,7 @@ public final class MainActivity extends Activity {
     }
     @Override protected void onDestroy(){
         if(fileResult!=null)fileResult.onReceiveValue(null);
+        deviceKey="";requests.shutdownNow();
         view.removeJavascriptInterface("ToDoFlowAndroid");view.destroy();super.onDestroy();
     }
 }

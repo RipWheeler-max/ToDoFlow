@@ -1,10 +1,17 @@
+import {receive,cloudEndpoint,validKey,deviceScope,androidRequest,type AndroidBridge} from './devices.ts'
 import {invoke,isTauri} from '@tauri-apps/api/core'
 import {listen} from '@tauri-apps/api/event'
 import {changeBody,checkItems,type SyncItem} from './compat/workspace.ts'
 import {offlineRead,offlineSave,offlineSetting} from './portable.ts'
 import {auth,SignedOut,type Actor,type Pair} from './accounts.ts'
 export const native=isTauri()
-export const androidApp=(window as Window & {ToDoFlowAndroid?:{save:(json:string)=>void}}).ToDoFlowAndroid
+const appWindow=window as Window & {ToDoFlowAndroid?:AndroidBridge;toDoFlowReply?:typeof receive}
+export const androidApp=appWindow.ToDoFlowAndroid
+if(androidApp)appWindow.toDoFlowReply=receive
+export const openCloud=async()=>androidApp?androidApp.openCloud():invoke<void>('open_cloud')
+let grantSpace=''
+export const usingCloud=()=>connection[0]===cloudEndpoint
+export const localOnly=()=>(offline||native)&&!connection[0]
 export const offline=!native&&(location.protocol==='file:'||document.documentElement.hasAttribute('data-offline'))
 // Bound to the current signed-in page. The server verifies the identity on each request.
 export const cloud=!native&&!offline?document.documentElement.dataset.cloud||'':''
@@ -72,10 +79,20 @@ export let account:Actor|null=null
 export const isAccount=(pair:Pair)=>/^tf3_[a-zA-Z0-9_-]{43}$/.test(pair[1])
 export function scope(){
   if(cloud)return 'cloud-'+cloud+'-'
+  if(usingCloud()){if(!grantSpace)throw Error('未确认账号空间');return grantSpace}
   if(account)return 'account-'+account.id+'-'
   return connection[0]?'server-'+connection[0]+'-':'device-'
 }
 export async function session(pair?:Pair){
+  if(androidApp){
+    if(pair){
+      if((pair[0]||pair[1])&&(pair[0]!==cloudEndpoint||!validKey(pair[1])))throw Error('设备密钥格式有误')
+      androidApp.useKey(pair[1])
+    }
+    const key=androidApp.currentKey()
+    connection=key?[cloudEndpoint,key]:['','']
+    return connection
+  }
   if(offline||cloud)return connection
   if(native)connection=await invoke('session',{pair:pair??null})
   else{
@@ -108,8 +125,11 @@ export async function signOut(remote=true){
   location.reload()
 }
 async function request(body?:string,pair=connection,known=-1){
-  let status:number,data:Snap
-  if(native){
+  let status:number,data:Snap&{workspace?:string}
+  if(androidApp){
+    const result=await androidRequest(androidApp,pair[0],pair[1],body,known)
+    status=result.status;data=result.data
+  }else if(native){
     const result=await invoke<{status:number,data:Snap}>('sync_request',{url:pair[0],token:pair[1],body:body??null,known})
     status=result.status;data=result.data
   }else{
@@ -126,37 +146,50 @@ async function request(body?:string,pair=connection,known=-1){
     if(pair===connection)throw new SignedOut('本设备已退出，请重新登录')
     throw Error('登录已失效，请重试')
   }
+  if(status===401&&pair[0]===cloudEndpoint){
+    if(pair===connection)throw new SignedOut('设备授权已过期或被撤销，请重新登录')
+    throw Error('设备授权已过期或被撤销，请重新登录')
+  }
   if(status===401)throw Error('请登录或输入有效的设备密钥')
   if(status===422)throw Error('同步服务拒绝了本次修改，请检查层级或恢复缺失的项目')
   if(status!==200||!Number.isSafeInteger(data?.revision))throw Error('无法同步，服务状态 '+status)
+  if(pair[0]===cloudEndpoint&&!body&&known<0){
+    const space=deviceScope(data.workspace)
+    if(pair===connection){
+      if(grantSpace&&space!==grantSpace)throw new SignedOut('账号已变更')
+      grantSpace=space
+    }
+  }
   return data
 }
 export async function connect(pair:[string,string]){
+  if(validKey(pair[1])&&pair[0]!==cloudEndpoint)throw Error('云清单密钥仅可连接官网服务')
   if(native&&pair[1]&&!pair[0])throw Error('请填写同步服务地址')
   if(pair[0]||pair[1])checkItems((await request(undefined,pair)).items)
   await session(pair)
 }
 export async function localSnapshot(){
-  const result=await invoke<Snap>('snapshot',{known:-1})
+  const result=androidApp?await offlineRead(-1):await invoke<Snap>('snapshot',{known:-1})
+  if(!result)throw Error('未找到本机清单')
   checkItems(result.items)
   return result
 }
 export async function seedEmptyServer(source:Snap){
-  if(!native||!connection[0]||!connection[1])throw Error('请先连接已认证的同步服务')
+  if((!native&&!androidApp)||!connection[0]||!connection[1])throw Error('请先连接已认证的同步服务')
   if(source.revision!==(await localSnapshot()).revision)throw Error('本机清单发生变化，请重新确认')
   if(!source.items.length)throw Error('本机清单为空')
   try{return await request(changeBody(source.items,0,crypto.randomUUID()))}
   catch(e){if(String(e).includes('stale'))throw Error('服务器已有内容，未覆盖任何数据');throw e}
 }
 export async function read(known:number):Promise<Snap|null>{
-  const snap=offline?await offlineRead(known):native&&!connection[0]?await invoke<Snap|null>('snapshot',{known}):await request(undefined,connection,known)
+  const snap=offline&&!connection[0]?await offlineRead(known):native&&!connection[0]?await invoke<Snap|null>('snapshot',{known}):await request(undefined,connection,known)
   if(!snap||snap.revision===known)return null
   checkItems(snap.items)
   return snap
 }
 export async function save(items:SyncItem[],base:number,op:string){
   const body=changeBody(items,base,op)
-  if(offline)return offlineSave(items,base,op)
+  if(offline&&!connection[0])return offlineSave(items,base,op)
   if(native&&!connection[0])return invoke<number>('commit',{body})
   return (await request(body)).revision
 }

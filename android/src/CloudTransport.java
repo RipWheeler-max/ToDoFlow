@@ -1,0 +1,52 @@
+package local.todoflow.next;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import javax.net.ssl.HttpsURLConnection;
+
+// App-level transport only. The bundled WebView does not load any remote documents.
+final class CloudTransport {
+    static final String SITE="https://todoflow-cloud.teal-quail-5634.chatgpt.site/";
+    static boolean validKey(String s){return s!=null&&s.matches("tfd_[a-f0-9]{64}");}
+    static final class Reply {
+        final int status;
+        final byte[] data;
+        Reply(int status,byte[] data){this.status=status;this.data=data;}
+    }
+    static Reply sync(String key,String data,long revision) throws IOException {
+        return request((HttpsURLConnection)new URL(SITE+"v1/sync").openConnection(),key,data,revision);
+    }
+    static Reply request(HttpsURLConnection c,String key,String data,long revision) throws IOException {
+        if(!validKey(key)||!c.getURL().toString().equals(SITE+"v1/sync"))throw new IOException();
+        try {
+            c.setInstanceFollowRedirects(false);
+            c.setUseCaches(false);
+            c.setConnectTimeout(10000);
+            c.setReadTimeout(12000);
+            c.setRequestProperty("Content-Type","application/json");
+            c.setRequestProperty("Authorization","Bearer "+key);
+            if(data!=null){
+                byte[] bytes=data.getBytes(StandardCharsets.UTF_8);
+                if(bytes.length>1048576)throw new IOException();
+                c.setRequestMethod("PUT");
+                c.setDoOutput(true);
+                c.setFixedLengthStreamingMode(bytes.length);
+                try(OutputStream out=c.getOutputStream()){out.write(bytes);}
+            }else if(revision>=0)c.setRequestProperty("X-ToDoFlow-Revision",Long.toString(revision));
+            int status=c.getResponseCode();
+            if(status!=200)return new Reply(status,new byte[0]);
+            try(InputStream in=c.getInputStream();ByteArrayOutputStream result=new ByteArrayOutputStream()){
+                byte[] block=new byte[8192];int n;
+                while((n=in.read(block))!=-1){
+                    if(result.size()+n>1100000)throw new IOException();
+                    result.write(block,0,n);
+                }
+                return new Reply(status,result.toByteArray());
+            }
+        }finally{c.disconnect();}
+    }
+}

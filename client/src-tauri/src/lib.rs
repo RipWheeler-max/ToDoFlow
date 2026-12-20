@@ -351,6 +351,24 @@ async fn transport(
     }).await.map_err(|_|"同步超时")?
 }
 
+#[tauri::command]
+fn open_cloud() -> Result<()> {
+    // Only launch the public login page. No key or account data in the URL.
+    #[cfg(target_os = "macos")]
+    let launcher = "/usr/bin/open";
+    #[cfg(target_os = "windows")]
+    let launcher = std::path::PathBuf::from(std::env::var_os("SystemRoot").ok_or("无法定位系统目录")?)
+        .join("explorer.exe");
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    let launcher = "xdg-open";
+    let mut child = std::process::Command::new(launcher)
+        .arg("https://todoflow-cloud.teal-quail-5634.chatgpt.site/")
+        .spawn()
+        .map_err(|_| "无法打开系统浏览器")?;
+    std::thread::spawn(move || { let _ = child.wait(); });
+    Ok(())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let app = tauri::Builder::default()
@@ -393,6 +411,7 @@ pub fn run() {
             export_backup,
             register,
             sync_request,
+            open_cloud,
             auth_request,
             embedded::start_account_server,
             session

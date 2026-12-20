@@ -1,3 +1,4 @@
+import {refreshDelay} from './devices.ts'
 import {useEffect,useRef,useState} from 'react'
 import {checkItems,type LocalFields} from './compat/workspace.ts'
 import {change,sample,type Item,type Action} from './model.ts'
@@ -96,12 +97,12 @@ export function useWorkspace(){
     let alive=true
     async function init(){
       await io.session()
+      let state=await io.read(-1)
+      if(!state||!alive)return
       space.current=io.scope()
       const [prefs,extra,list,d]=await Promise.all([io.load(key('prefs'),defaults),
         io.load<LocalFields>(space.current+'extras',{preferences:{},images:{},trash:{}}),
         io.load<string[]>(space.current+'pins',[]),io.load<Draft|null>(key('draft'),null)])
-      let state=await io.read(-1)
-      if(!state||!alive)return
       if(!io.cloud && !state.revision && (!io.native||!io.connection[0]) && io.profile==='main' && (io.native||!io.connection[1])){
         const items=sample()
         try{state={items,revision:await io.save(items,0,crypto.randomUUID())}}
@@ -124,7 +125,40 @@ export function useWorkspace(){
       }
     }
     init().catch(e=>problem(String(e).replace(/^Error: /,'')))
-    const timer=setInterval(()=>{if(!io.cloud||!document.hidden)void refresh()},io.native?1600:io.cloud?5000:2400)
+    // On a remote workspace, writes and focus changes stay immediate. Avoid
+    // running a constant fast timer in background windows or idle clients.
+    let timer:number|undefined,pulling=false,active=Date.now(),checked=Date.now()
+    const remote=()=>!!io.cloud||io.usingCloud()
+    const tick=async()=>{
+      if(!alive||pulling||!loaded.current||remote()&&document.hidden)return
+      pulling=true
+      const rev=current.current.revision
+      try{await refresh()}finally{
+        if(rev!==current.current.revision)active=Date.now()
+        checked=Date.now();pulling=false
+      }
+    }
+    const schedule=()=>{
+      if(!alive)return
+      clearTimeout(timer)
+      timer=window.setTimeout(()=>{void tick().finally(schedule)},remote()?refreshDelay(Date.now()-active):io.native?1600:2400)
+    }
+    timer=window.setTimeout(schedule,1000)
+    const resume=()=>{
+      if(document.hidden)return
+      active=Date.now()
+      if(!remote()||active-checked>=1000)void tick()
+      if(remote())schedule()
+    }
+    const interact=()=>{
+      const now=Date.now()
+      const waking=remote()&&now-active>60000
+      active=now
+      if(waking){if(now-checked>=10000)void tick();schedule()}
+    }
+    document.addEventListener('visibilitychange',resume)
+    window.addEventListener('pointerdown',interact)
+    window.addEventListener('keydown',interact)
     const syncPins=async()=>{
       const next=await io.load<string[]>(space.current+'pins',[])
       pinRef.current=next;setPins(next)
@@ -137,8 +171,14 @@ export function useWorkspace(){
       }).catch(warn)
     }),io.on('changed',refresh),io.on('connection',()=>location.reload()),
       io.on('unpinned',id=>{if(io.profile==='main')pinList(pinRef.current.filter(t=>t!==id))})]
-    window.addEventListener('focus',refresh)
-    return ()=>{alive=false;clearInterval(timer);subscriptions.forEach(p=>p.then(f=>f()));window.removeEventListener('focus',refresh)}
+    window.addEventListener('focus',resume)
+    return ()=>{
+      alive=false;clearTimeout(timer);subscriptions.forEach(p=>p.then(f=>f()))
+      window.removeEventListener('focus',resume)
+      document.removeEventListener('visibilitychange',resume)
+      window.removeEventListener('pointerdown',interact)
+      window.removeEventListener('keydown',interact)
+    }
   },[])
   useEffect(()=>{if(!message)return;const tid=setTimeout(()=>tell(''),3300);return()=>clearTimeout(tid)},[message])
   async function write(items:Item[],mode:'undo'|'redo'|'normal'='normal',retry?:Draft,rebase=true){
@@ -197,7 +237,7 @@ export function useWorkspace(){
     const ids=new Set(next.map(t=>t.id))
     const missing=current.current.items.filter(t=>!ids.has(t.id))
     const added=missing.map(t=>({...t,deleted:!t.parent||ids.has(t.parent)?Date.now():t.deleted}))
-    const list=io.offline||io.native&&!io.connection[0]?next:[...next,...added]
+    const list=io.localOnly()?next:[...next,...added]
     if(await write(list,forward?'redo':'undo'))tell(forward?'已重做':'已撤销')
   }
   async function clearDraft(){await io.setting(key('draft'),null);remember(null);await refresh()}

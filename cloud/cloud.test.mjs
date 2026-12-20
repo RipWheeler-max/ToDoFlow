@@ -107,6 +107,28 @@ test('部署包内的脚本、样式、图标均可读取，页面不缓存，�
     assert.equal((await fetch(path,'A')).status,404)
 })
 if(publicSite){
+ test('安卓与桌面共用账号空间，重新配对恢复各自草稿，换账号不会混用',async t=>{
+  const {browser,fetch}=fixture(t)
+  const a=await browser('a'),b=await browser('b')
+  async function pair(user,label){
+   const {key}=await user.devices({action:'add',label}).then(r=>r.json())
+   const headers={authorization:'Bearer '+key,'content-type':'application/json'}
+   const read=()=>fetch('/v1/sync',null,{headers}).then(r=>r.json())
+   const write=data=>fetch('/v1/sync',null,{method:'PUT',headers,body:JSON.stringify(data)})
+   return {read,write}
+  }
+  const phone=await pair(a,'Android'),pc=await pair(a,'Windows'),other=await pair(b,'Android')
+  const id=(await phone.read()).workspace
+  assert.match(id,/^[0-9a-f]{64}$/)
+  assert.equal((await pc.read()).workspace,id)
+  assert.notEqual((await other.read()).workspace,id)
+  const data=change(0,[item('手机新建')])
+  assert.equal((await phone.write(data)).status,200)
+  assert.deepEqual((await pc.read()).items,data.items)
+  assert.equal((await pc.write(change(1,[{...data.items[0],done:true}]))).status,200)
+  assert.equal((await phone.read()).items[0].done,true)
+  assert.deepEqual((await other.read()).items,[])
+ })
  test('访客可访问登录和隐私说明，但无权查看或修改任何人的云端清单',async t=>{
   const {fetch}=fixture(t)
   const login=await (await fetch('/')).text()

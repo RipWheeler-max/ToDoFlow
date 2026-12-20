@@ -22,7 +22,7 @@ for(const f of ['index.html','icon.png','icon-512.png','manifest.webmanifest',..
   let data=readFileSync(join(web,f),type==='image/png'?'base64':'utf8')
   if(f==='index.html'){
     assert(data.includes('<html '))
-    data=data.replace('<title>ToDoFlow Next</title>','<title>ToDoFlow · 私人清单</title>')
+    data=data.replace('<title>ToDoFlow Next</title>',publicSite?'<title>ToDoFlow · 我的云清单</title>':'<title>ToDoFlow · 私人清单</title>')
   }
   assets['/'+f]=[type,data]
 }
