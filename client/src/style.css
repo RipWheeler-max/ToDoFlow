@@ -129,3 +129,11 @@ input.date{max-width:175px;min-height:44px}input.clock{max-width:120px}.outline{
 details[open]>summary svg{transform:rotate(180deg)}
 @media(max-width:760px){.accountBtn span{display:none}.accountBtn{padding:0;width:32px}.topbar .windowBtn{font-size:0;gap:0}}
 @media(max-width:440px){.bootPage .boot{padding:18px}.bootPage .boot input{font-size:16px}}
+.cloudPanel details[open]{display:flex;flex-direction:column;gap:10px}
+.cloudPanel details[open]>*:not(summary){margin-top:10px}
+.cloudPanel .serverLine{width:100%}
+.cloudPanel small,.cloudPanel .deviceLine .grow{overflow-wrap:anywhere}
+.cloudPanel a{color:var(--accent)}
+.cloudPanel .actions{justify-content:space-between}
+.cloudPanel [role=status]{color:var(--accent);font-weight:600}
+.cloudPanel input{max-width:100%}

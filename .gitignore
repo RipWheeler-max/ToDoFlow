@@ -26,3 +26,15 @@ local.properties
 build/
 
 .signing/
+*.pass
+*.pfx
+*.mobileprovision
+*.sqlite-wal
+*.sqlite-shm
+*.db
+*.db-*
+*.crt
+*.cer
+*.tfstate*
+*.secret
+*.credentials.json

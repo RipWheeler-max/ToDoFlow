@@ -1,6 +1,6 @@
 # ToDoFlow 下载与版本管理
 
-[公开下载页](https://todoflow-next.teal-quail-5634.chatgpt.site/) · [在线发布清单](https://todoflow-next.teal-quail-5634.chatgpt.site/release.json) · [私有问题跟踪](https://github.com/RipWheeler-max/ToDoFlow/issues)
+[公开下载页](https://todoflow-next.teal-quail-5634.chatgpt.site/) · [在线发布清单](https://todoflow-next.teal-quail-5634.chatgpt.site/release.json) · [问题跟踪](https://github.com/RipWheeler-max/ToDoFlow/issues)
 
 ## 0.3.0 三端体验版 · 2026 年 12 月 20 日
 
@@ -23,7 +23,7 @@ f433df2507290ad0bda9073474874547175d5c96a9627aba009d1236677ce57a  ToDoFlow-Andro
 - Windows 使用 x64 便携包。将整个 ZIP 解压到可写目录，打开 ToDoFlow 文件夹里的 ToDoFlow.exe。保留 WebView2Loader.dll 和 agent 文件夹。需要 Microsoft Edge WebView2 运行时。离线清单无须 Node.js。EXE 没有 Windows 代码签名，已检查可执行文件架构和依赖，待真机运行。
 - Mac 端支持 Apple 芯片。解压后为 ToDoFlow Next.app，与旧版 Swift 应用独立。已核对 arm64 和解压后的本地签名，未通过 Apple 公证。命令行测试在 macOS 注册图形应用时退出。解压后为独立测试副本设置不同的应用标识和数据目录，重新本地签名，经桌面启动验证主窗口、分栏和账号面板。未验证互联网下载后首次运行的系统限制。
 - Android 使用系统 WebView 和离线数据。APK 通过 v2、v3 签名验证和 zipalign 校验，待真机测试。卸载前先从「更多操作 → 同步与备份」导出 JSON。
-- iOS 暂不发布。下载页不提供公共账号服务。不同电脑上的本机账号独立，跨设备同步需连接同一台 HTTPS 账号服务器。本机账号和本地 Agent 需要 Node.js 22.23 或更新版本。
+- iOS 暂不发布。下载页不提供公共账号服务。不同电脑上的本机账号独立。可通过云清单的设备密钥配对，或连接同一台自建 HTTPS 账号服务器。本机账号和本地 Agent 需要 Node.js 22.23 或更新版本。
 - 已执行 40 项应用与同步测试和 3 项 Rust 测试，全部通过。
 
 在 Windows PowerShell 中可核对下载包，输出应和上表的 Windows 校验值一致。
@@ -48,7 +48,7 @@ Get-FileHash -Algorithm SHA256 -LiteralPath ./ToDoFlow-Windows-x64-0.3.0.zip
 
 ## 后续迭代
 
-1. 在私有 Issues 记录平台、版本、复现步骤、预期和实际结果。截图先遮住真实清单、账号和密钥。
+1. 在 GitHub Issues 记录平台、版本、复现步骤、预期和实际结果。截图先遮住真实清单、账号和密钥。
 2. 修复时关联问题编号，保留复现测试。新版本更新应用版本、安卓 versionCode 和更新记录。安卓续签使用同一份本地密钥。签名文件、密码、个人数据和备份都放在 Git 与发布目录之外。
 3. 先用新建的测试清单验证多层新增、勾选、拖动、重启保留、导出和恢复。桌面端另测同一服务器的登录、双向修改和冲突提示。
 4. 记录完整源码提交、版本标签、产物哈希与官网版本。用匿名下载核对三端文件后再关闭对应问题。

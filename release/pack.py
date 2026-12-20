@@ -1,7 +1,6 @@
 """Create the static download site from the three checked release builds."""
 from pathlib import Path
 import hashlib, json, re, shutil, zipfile, struct
-from html import escape
 root=Path(__file__).resolve().parents[1]
 web=root/'release/web'
 out=root.parent/'outputs'
@@ -63,22 +62,8 @@ assert dst.parent.name=='website' and (dst.parent/'.openai/hosting.json').is_fil
 dst.mkdir(parents=True,exist_ok=True)
 (dst/'files').mkdir(exist_ok=True)
 for f in files.values():shutil.copyfile(f,dst/'files'/f.name)
-for name in ['demo.js','main.css']:shutil.copyfile(web/name,dst/name)
-shutil.copyfile(root/'client/public/icon.png',dst/'icon.png')
-values={k:f.name for k,f in files.items()}
-values.update(version=version,winLabel='Windows x64 · ZIP',
-    winHelp='完整解压 ZIP 后打开 ToDoFlow.exe，保留同目录的 DLL 和 agent 文件夹。需要 Microsoft Edge WebView2 运行时。当前为未签名的 Windows x64 体验版。',
-    hashes=''.join('<p>'+escape(t['file'])+'</p><code>'+t['sha256']+'</code>' for t in table.values()))
-html=(web/'index.html').read_text()
-for key,value in values.items():html=html.replace('{{'+key+'}}',value)
-assert '{{' not in html
-assert html.count('class="download"')==3
-assert sorted(re.findall('href="./files/([^"]+)"',html))==sorted(f.name for f in files.values())
-(dst/'index.html').write_text(html)
 manifest=json.dumps({'version':version,'packages':table},indent=2)+'\n'
-(dst/'release.json').write_text(manifest)
 (root/'release'/('v'+version+'.json')).write_text(manifest)
-expected={'index.html','main.css','demo.js','icon.png','release.json'}|{'files/'+f.name for f in files.values()}
-assert {f.relative_to(dst).as_posix() for f in dst.rglob('*') if f.is_file()}==expected
-assert not any(f.is_symlink() for f in dst.rglob('*'))
+from render_site import render
+render()
 print(manifest)

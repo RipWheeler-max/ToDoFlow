@@ -3,13 +3,15 @@ import {test} from 'node:test'
 import {readFileSync} from 'node:fs'
 import {DatabaseSync} from 'node:sqlite'
 import worker from './worker.mjs'
+import {publicSite} from './generated/assets.mjs'
 const host='https://cloud.test'
 function fixture(t){
   const db=new DatabaseSync(':memory:')
   db.exec(readFileSync(new URL('drizzle/0000_cloud.sql',import.meta.url),'utf8'))
+  db.exec(readFileSync(new URL('drizzle/0001_devices.sql',import.meta.url),'utf8'))
   t.after(()=>db.close())
-  const env={DB:{prepare(sql){const stmt=db.prepare(sql)
-    return {bind(...args){return {first:async()=>stmt.get(...args),run:async()=>({meta:stmt.run(...args)})}}}
+  const env={DB:{batch:async queries=>Promise.all(queries.map(q=>q.run())),prepare(sql){const stmt=db.prepare(sql)
+    return {bind(...args){return {first:async()=>stmt.get(...args),all:async()=>({results:stmt.all(...args)}),run:async()=>({meta:stmt.run(...args)})}}}
   }}}
   function fetch(path,user,init={}){
     const headers=new Headers(init.headers)
@@ -24,6 +26,8 @@ function fixture(t){
     const headers={'x-todoflow-space':space,'content-type':'application/json'}
     return {
       html,space,
+      devices:data=>fetch('/v1/devices',user,{headers,method:data?'POST':'GET',body:data?JSON.stringify(data):undefined}),
+      clear:rev=>fetch('/v1/clear',user,{method:'DELETE',headers:{...headers,'x-confirm-clear':'clear-my-workspace','x-todoflow-revision':String(rev)}}),
       async get(revision){
         const h={...headers}
         if(revision!==undefined)h['x-todoflow-revision']=revision
@@ -44,7 +48,7 @@ function item(title,parent=null){
 const change=(base,items)=>({base,items,op:crypto.randomUUID()})
 test('未登录或缺少页面身份不能访问私人数据',async t=>{
   const {fetch,browser}=fixture(t)
-  assert.equal((await fetch('/')).status,401)
+  assert.equal((await fetch('/')).status,publicSite?200:401)
   assert.equal((await fetch('/v1/sync')).status,401)
   assert.equal((await fetch('/v1/sync','A')).status,403)
   const a=await browser('A')
@@ -102,3 +106,56 @@ test('部署包内的脚本、样式、图标均可读取，页面不缓存，�
   for(const path of ['/.openai/hosting.json','/worker/index.js','/drizzle/0000_cloud.sql'])
     assert.equal((await fetch(path,'A')).status,404)
 })
+if(publicSite){
+ test('访客可访问登录和隐私说明，但无权查看或修改任何人的云端清单',async t=>{
+  const {fetch}=fixture(t)
+  const login=await (await fetch('/')).text()
+  assert.match(login,/signin-with-chatgpt/)
+  assert.match(login,/Google/)
+  assert.doesNotMatch(login,/data-cloud=/)
+  assert.match(await (await fetch('/privacy')).text(),/details open/)
+  for(const route of ['/v1/sync','/v1/devices','/v1/clear'])
+   assert.equal((await fetch(route)).status,401)
+ })
+ test('桌面设备可同步所属账号，无法读写其他账号或发放密钥，撤销即时生效',async t=>{
+  const {browser,fetch}=fixture(t)
+  const a=await browser('first'),b=await browser('second')
+  const {key,id}=await (await a.devices({action:'add',label:'电脑'})).json()
+  assert.match(key,/^tfd_[a-f0-9]{64}$/)
+  const headers={authorization:'Bearer '+key,'content-type':'application/json'}
+  const desktop=(data)=>fetch('/v1/sync',null,{method:data?'PUT':'GET',headers,body:data?JSON.stringify(data):undefined})
+  assert.equal((await fetch('/v1/devices',null,{headers})).status,401)
+  assert.equal((await fetch('/v1/sync','second',{headers})).status,403)
+  assert.equal((await b.devices({action:'revoke',id})).status,404)
+  assert.equal((await b.devices().then(r=>r.json())).devices.length,0)
+  assert(!JSON.stringify(await a.devices().then(r=>r.json())).includes(key))
+  const data=change(0,[item('桌面发起')])
+  assert.equal((await desktop(data)).status,200)
+  assert.deepEqual((await a.get()).items,data.items)
+  assert.equal((await b.get()).revision,0)
+  assert.equal((await a.put(change(1,[{...data.items[0],done:true}]))).status,200)
+  assert((await (await desktop()).json()).items[0].done)
+  assert.equal((await a.devices({action:'revoke',id})).status,200)
+  assert.equal((await desktop()).status,401)
+ })
+ test('过期密钥失效，清空仅针对当前账号，其他标签页的过期内容不会恢复',async t=>{
+  const {browser,fetch}=fixture(t)
+  const a=await browser('a'),b=await browser('b')
+  const grant=()=>a.devices({action:'add',label:'桌面'}).then(r=>r.json())
+  const read=key=>fetch('/v1/sync',null,{headers:{authorization:'Bearer '+key}})
+  const {key}=await grant()
+  const now=Date.now()
+  t.mock.method(Date,'now',()=>now+8*86400000)
+  assert.equal((await read(key)).status,401)
+  const next=await grant()
+  const x=change(0,[item('公开站专用测试')])
+  await a.put(x);await b.put(x)
+  assert.equal((await a.clear(0)).status,409)
+  assert.equal((await read(next.key)).status,200)
+  assert.equal((await a.clear(1)).status,200)
+  assert.equal((await read(next.key)).status,401)
+  assert.deepEqual(await a.get(),{revision:2,items:[]})
+  assert.equal((await a.put(x)).status,409)
+  assert.equal((await b.get()).items.length,1)
+ })
+}

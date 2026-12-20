@@ -1,72 +1,69 @@
-# ToDoFlow Next 0.3.0
+<div align="center">
+  <img src="client/public/icon-512.png" width="92" alt="ToDoFlow">
+  <h1>ToDoFlow</h1>
+  <p>把一个大项目，拆成今天能完成的下一步。</p>
+  <p><a href="https://todoflow-next.teal-quail-5634.chatgpt.site/">官网与下载</a>　·　<a href="https://todoflow-cloud.teal-quail-5634.chatgpt.site/">登录云清单</a>　·　<a href="https://github.com/RipWheeler-max/ToDoFlow/releases">版本归档</a>　·　<a href="https://github.com/RipWheeler-max/ToDoFlow/issues">问题反馈</a></p>
+</div>
 
-## [下载体验版](https://todoflow-next.teal-quail-5634.chatgpt.site/)
+ToDoFlow 是一款开源的多级待办应用。桌面版像文件夹一样逐栏展开项目，选中一个任务，下一栏就会显示它的子项。往下拆得再细，也能看见它属于哪个项目。手机上使用单栏，点底部路径即可回到任意上级。
 
-- Windows 10/11 x64 用户完整解压 ZIP，保留 DLL 和 agent 文件夹，双击 ToDoFlow.exe。需要 Edge WebView2 运行时。清单离线可用，程序尚未进行 Windows 代码签名。
-- Apple 芯片 Mac 用户解压 ZIP，将 ToDoFlow Next 拖入应用程序。本地签名，未通过 Apple 公证。旧版 ToDoFlow 保持独立。
-- Android 8 及以上用户使用 APK，需较新的系统 WebView。只支持离线清单，可在「更多操作 → 同步与备份」导出 JSON。卸载、清除数据或换机前请先导出。
-- 官网只公开三个体验包和示例，未提供公共账号服务。iOS 保留预览。
+比如筹备一次旅行。第一栏选「夏日旅行」，第二栏打开「行前准备」，第三栏勾掉「购买旅行保险」。把行前清单单独固定在桌面，订酒店时就能随手核对。想先试试手感，可以直接操作[官网上的示例清单](https://todoflow-next.teal-quail-5634.chatgpt.site/)，刷新即可重置。
 
-## [私人同步网页版](https://todoflow-sync-tua4x7n.teal-quail-5634.chatgpt.site/)
+## 选一个入口
 
-用同一获准的 ChatGPT 账号在电脑和手机浏览器打开这个网址。私人站点目前仅对所有者开放。清单在前台约每 5 秒检查一次更新，窗口重新获得焦点也会检查。任务、层级、备注和完成状态会同步，背景图片及窗口设置保留在当前设备。
-
-首次打开没有示例项目。要迁移清单，在原设备导出 JSON，在网页中打开「私人清单 → 从备份恢复」并核对预览。导入可能把备份中没有的现有项目移入已删除，请先备份。官网 0.3.0 的桌面应用和安卓 APK 不会自动上传数据。桌面端的「其他服务器」使用不同的登录协议，请勿在其中填写私人网页地址。
-
-## 桌面账号第一次使用
-
-1. 打开 Mac 或 Windows 应用，点右上角「登录 → 注册」。本机体验需要 Node.js 22.23 或更新版本，账号只保存在当前电脑。用户名支持中文，密码 12 到 128 个字符。本版没有找回密码功能，请妥善保存。
-2. 登录后新建项目。要在同一台 Mac 的浏览器检查联动，点用户名，复制服务地址，在浏览器打开并登录同一账号。电脑应用关闭后，这个临时地址会停止工作，下次启动时地址可能变化。
-3. 如需把新版本机清单复制到空账号，点用户名，再点「从本机清单开始同步」，核对并确认。服务器已有数据时不会覆盖。退出登录后返回原本机清单。
-4. 在「账号与设备」查看会话，可移除另一台设备。改密码会退出所有会话。应用完全退出后需重新登录。浏览器登录状态按标签页保存，服务器会话最长 7 天。
-
-## 如何让两个桌面应用通过自建服务共享清单
-
-需要一台设备都能访问的常开服务器。按 sync/README.md 启动 HTTPS 账号服务。在桌面应用选择「登录 → 账号服务 → 其他服务器」，填写该服务的 HTTPS 根地址。Windows、iPhone 和 Android 可以在浏览器访问相同的 HTTPS 地址。只注册一次，之后在各端登录同一账号。没有默认公网服务器。
-
-每台电脑各自选择「本机体验」会生成互相独立的账号库。已有本机体验账号要迁移到新服务时，可先导出备份，再到新服务器的空账号确认恢复。不要在多台设备间直接拷贝运行中的 SQLite 文件。
-
-| 入口 | 用途 | 数据位置 |
+| 平台 | 如何使用 | 数据与同步 |
 | --- | --- | --- |
-| Windows 和 Mac 桌面应用 | 本机清单、账号登录、桌面小窗、四端预览 | 应用数据目录或登录的服务器 |
-| Account-Windows.cmd | 使用 Edge 独立窗口或默认浏览器测试账号，需要 Node.js 22.23 或更新版本 | Windows 用户的 LocalAppData 下 ToDoFlow Next/AccountService |
-| Account-Mac.command | 启动独立网页账号服务，使用固定端口 17832 | 解压目录下的 .runtime-server |
-| Start-Windows.cmd 或 Start-Mac.command | 开启旧的免登录网页演示，端口 17831。仅用于演示 | 解压目录下的 .runtime |
-| ToDoFlow-Next.html | 双击直接使用离线清单，不能登录账号 | 当前浏览器的 IndexedDB |
+| [浏览器](https://todoflow-cloud.teal-quail-5634.chatgpt.site/) | 登录后直接使用，适配电脑和手机 | 同一账号跨浏览器同步 |
+| [Windows 10/11 x64](https://todoflow-next.teal-quail-5634.chatgpt.site/files/ToDoFlow-Windows-x64-0.3.0.zip) | 完整解压，双击 ToDoFlow.exe。保留 DLL 和 agent 目录，需要 WebView2 | 本地清单、设备密钥、自建账号服务 |
+| [macOS · Apple 芯片](https://todoflow-next.teal-quail-5634.chatgpt.site/files/ToDoFlow-macOS-arm64-0.3.0.zip) | 解压并将 ToDoFlow Next 拖入应用程序 | 本地清单、设备密钥、自建账号服务 |
+| [Android 8+](https://todoflow-next.teal-quail-5634.chatgpt.site/files/ToDoFlow-Android-0.3.0.apk) | 安装 APK，需要较新的系统 WebView | 0.3.0 为离线体验版，支持 JSON 导入导出。手机同步请使用浏览器 |
 
-以下说明仅适用于源码目录中的 Account-Windows.cmd。运行脚本后保留终端窗口，浏览器未自动打开时访问 http://127.0.0.1:17832/ 。其他设备无法访问这个回环地址。使用远端已有服务器时，直接在浏览器访问该服务器即可，客户端无须安装 Node.js。不要转发免登录演示端口。
+官网下载无需登录。Windows 包尚未进行代码签名，Mac 包为本地签名，未经 Apple 公证。Windows 和 Android 仍待真机验收。iOS 暂无独立安装包。下载后可核对[文件校验值](release/v0.3.0.json)。
 
-离线版请固定文件位置并用同一浏览器打开。浏览器限制本地存储或禁止弹窗时，部分功能无法使用。移动文件、清理浏览数据或更换电脑前，请先导出 JSON。离线版不访问服务器，桌面置顶和本机 Agent 连接需要桌面应用。
+## 日常使用
 
-## 常用操作
+- **分层管理**　最多十层。项目与子项都可以完成，有未完成的子项时可以选择是否一并完成。
+- **随手整理**　拖动排序、跨目录移动、记录备注、设置截止时间，或从已删除列表中恢复误删的分支。
+- **桌面小窗**　只把正在做的分支固定在桌面。每个窗口可以单独调整透明度、背景和置顶状态。
+- **接入本机助手**　用 AI 入口导入带缩进的清单，也可以主动开启 MCP 接口，授权可信的本机助手操作桌面本地清单。
+- **保留自己的数据**　支持 JSON 备份与旧版 Mac 清单导入。旧版 Swift 应用独立保留。
 
-- 点击名称逐层进入，点击圆圈完成。遇到还有未完成子项的分支，可选择仅完成本项或连同子项完成。
-- 拖住标题调整顺序。跨栏拖动可改变层级，也可用「更多 → 移动到」。最多十层。
-- 点栏头图钉固定到桌面。各个小窗可分别设置背景、透明度和置顶。双击分隔线恢复自动列宽。
-- 手机布局使用单栏、底部路径和加号。右下角「更多操作」提供撤销、已删除、同步和切换布局等入口。
-- 点「AI」导入有缩进的清单。Agent 接口默认关闭。需要时在桌面应用中为可信的本机客户端开启，使用 Node.js 22.23 或更新版本。客户端注册需要单独确认，连接服务时 Agent 仍只操作桌面本机清单。
+## 连接云清单
 
-## 迁移和备份
+1. 打开[云清单](https://todoflow-cloud.teal-quail-5634.chatgpt.site/)，选择「使用 ChatGPT 继续」。在 OpenAI 的登录页输入邮箱或选择 Google，沿用注册 ChatGPT 时的方式。
+2. 在另一台设备的浏览器登录同一账号。首次使用是空清单。已有本地数据时，先导出 JSON，再在网页「同步与备份」中预览并恢复。
+3. 要连接 Windows 或 Mac，在网页点「我的云清单 → 连接 Windows 或 Mac」。输入电脑名称，生成设备密钥。到桌面端「同步与备份 → 使用设备密钥」粘贴服务地址和密钥。首次连接不会自动上传本地清单。
+4. 每台电脑单独授权。密钥有效期 7 天，可提前撤销。密钥仅显示一次，持有人可读写清单，切勿发给他人或贴进问题反馈。完全退出桌面应用后可能需要重新连接。
 
-旧 Swift 应用可继续单独使用。新版不会扫描或覆盖旧数据库。通过「同步与备份」先导出当前清单，再选旧版格式 1、2 或新版 JSON 备份。确认前可选择恢复背景、栏宽、卡片高度、选中位置和固定小窗。桌面和离线版的恢复会替换当前清单。服务器恢复会把备份以外的现有分支移入已删除。
+桌面端「本机体验」的账号只保存在本机。公开云清单、独立的私人部署和自建账号服务分别存储数据。切换到不同账号或恢复备份前，先导出当前清单。详见[使用指南](docs/guide.md)和[隐私说明](https://todoflow-cloud.teal-quail-5634.chatgpt.site/privacy)。
 
-本机自定义图片、窗口外观和连接密钥不参与网络同步。备份可能包含备注、图片和已删除的内容，请保存在私有位置。跨设备同步限 5000 项，单次清单请求最大 1 MiB。遇到冲突提示时可先导出草稿。
+## 参与开发
 
-## 开发和构建
+前端使用 React 和 TypeScript，桌面端使用 Tauri、Rust 和 SQLite。Android 通过 Java 和 WebView 运行离线资源，云端使用托管的 Cloudflare Workers 与 D1。也可自行运行 Node.js 和 SQLite 账号服务。
 
-项目使用 React、TypeScript、Tauri、Rust 和 SQLite。压缩包内有已构建的网页资源，启动本地服务无需安装 npm 依赖。重新构建客户端时，在 client 目录运行以下命令。
+开发环境需要 Node.js 22.23 或更新版本。以下命令从仓库根目录运行，默认在本机启动。
 
 ```sh
+cd client
 npm install
+npm run build
 npm test
-npm run portable
-cd src-tauri
-cargo test --lib
+cd ../sync
+npm start
 ```
 
-- 在 Mac 的 client 目录运行 `npm run tauri -- build --bundles app`。本次提供的 Mac 包使用本机临时签名，未经过 Apple 公证。
-- 在准备好 Rust MSVC、Visual Studio C++ 构建工具、WebView2 和 Node.js 的 Windows 开发机运行 Build-Windows.cmd。Start-Windows.cmd 用来打开网页演示。
-- Android 体验版使用系统 WebView。在 client 执行 npm run portable，再按 [发布说明](release/README.md) 编译签名 APK。iPhone 继续保留布局预览。
-- 不要将 .runtime、.runtime-server、SQLite 数据库、设备密钥、TLS 私钥或用户备份打进发布包。
+在浏览器打开 [本机账号服务](http://127.0.0.1:17832/)。构建桌面版还需对应平台的 Rust 与 Tauri 依赖。
 
-本版尚未在 Windows、iPhone 或 Android 真机上验收。发布和回退流程见 [release/README.md](release/README.md)，完整改动见 [CHANGELOG.md](CHANGELOG.md)。
+| 目录 | 内容 |
+| --- | --- |
+| [client](client) | 多栏清单界面、桌面外壳、本机助手与测试 |
+| [android](android) | APK 构建、系统文件选择和备份 |
+| [cloud](cloud/README.md) | 网页登录、账号隔离、桌面授权和云端回归测试 |
+| [sync](sync/README.md) | 自建账号与同步服务 |
+| [release](release/README.md) | 官网源文件、打包程序和校验清单 |
+
+欢迎[提交问题或改进建议](https://github.com/RipWheeler-max/ToDoFlow/issues/new/choose)。请附平台、版本、操作步骤和预期结果，截图前遮住个人信息。历史改动见[更新记录](CHANGELOG.md)。
+
+## 许可证
+
+ToDoFlow 自有代码采用 [MIT 许可证](LICENSE)，允许使用、修改、分发和商业使用，请保留版权和许可声明。第三方依赖沿用各自的许可条款，见[第三方声明](THIRD_PARTY_NOTICES.md)。

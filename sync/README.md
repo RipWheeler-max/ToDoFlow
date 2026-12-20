@@ -2,7 +2,7 @@
 
 ## 本机体验
 
-完整解压后，在 sync 目录用 Node.js 22.23 或更新版本运行 `npm start`，也可以在上级目录执行 Account-Windows.cmd 或 Account-Mac.command。网页已构建，无需安装 npm 依赖。默认只监听本机 127.0.0.1 的 17832 端口。浏览器访问 http://127.0.0.1:17832/ ，选择注册。Mac 应用也可选「其他服务器」并输入这个地址。
+从 Git 克隆后，请先在 client 目录运行 npm install 和 npm run build。然后在 sync 目录用 Node.js 22.23 或更新版本运行 `npm start`，也可以在上级目录执行 Account-Windows.cmd 或 Account-Mac.command。默认只监听本机 127.0.0.1 的 17832 端口。浏览器访问 http://127.0.0.1:17832/ ，选择注册。Mac 应用也可选「其他服务器」并输入这个地址。
 
 Mac 应用自带的「本机体验」会启动独立的子进程，数据位于应用数据目录内，端口由系统分配。可以在账号面板复制本次启动的地址。固定端口的独立服务与它各自保管账号。
 

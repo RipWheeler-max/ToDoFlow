@@ -8,6 +8,7 @@ export const androidApp=(window as Window & {ToDoFlowAndroid?:{save:(json:string
 export const offline=!native&&(location.protocol==='file:'||document.documentElement.hasAttribute('data-offline'))
 // Bound to the current signed-in page. The server verifies the identity on each request.
 export const cloud=!native&&!offline?document.documentElement.dataset.cloud||'':''
+export const community=!!cloud&&document.documentElement.dataset.community==='true'
 const q=new URLSearchParams(location.search)
 export const preview=q.get('preview')||''
 export const pin=q.get('pin')||''
