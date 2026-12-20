@@ -31,7 +31,9 @@ final class CloudTransport {
         HttpsURLConnection c=(HttpsURLConnection)new URL(target).openConnection();
         try{
             c.setInstanceFollowRedirects(false);c.setUseCaches(false);
-            c.setConnectTimeout(5500);c.setReadTimeout(7000);
+            // Registration can take longer than a public release check on a cold connection.
+            c.setConnectTimeout(target.startsWith(SITE)?8000:5500);
+            c.setReadTimeout(target.startsWith(SITE)?15000:7000);
             c.setRequestProperty("User-Agent","ToDoFlow-App");
             c.setRequestProperty("Accept","application/json");
             if(target.startsWith(SITE)){

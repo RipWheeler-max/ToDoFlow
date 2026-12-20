@@ -37,3 +37,11 @@ test('不接受无效邮箱、短密码，凭据不含原密码',async()=>{
  assert.equal(result.email,'a@example.test');assert.ok(!JSON.stringify(result).includes(pass))
  assert.deepEqual(await emailCredential('a@example.test',pass),result)
 })
+test('云清单接受六位密码，五位或全空格不通过，原有密码可继续登录',async()=>{
+ const address='phone@example.test'
+ for(const v of ['12345','      ','😀😀😀😀😀','a'.repeat(129)])await assert.rejects(emailCredential(address,v))
+ for(const v of ['123456','aB9*ze','longer-password-for-existing-accounts']){
+   const cur=await emailCredential(address,v)
+   assert.match(cur.proof,/^[0-9a-f]{64}$/)
+ }
+})

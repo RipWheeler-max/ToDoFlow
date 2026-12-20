@@ -39,20 +39,21 @@ export function dragCard(e:ReactPointerEvent,id:string,apply:(a:Action)=>unknown
     p.preventDefault()
     ghost.style.transform='translate('+dx+'px,'+dy+'px) scale(1.018)'
     const under=document.elementFromPoint(p.clientX,p.clientY)
-    const column=under?.closest<HTMLElement>('.column')
+    const column=under?.closest<HTMLElement>('.column,[data-android-list]')
     clear()
     if(!column)return
     const parent=column.dataset.parent==='root'?null:column.dataset.parent!
-    const scroll=column.querySelector<HTMLElement>('.tasks')!
+    const android=column.hasAttribute('data-android-list')
+    const scroll=android?column:column.querySelector<HTMLElement>('.tasks')!
     const r=scroll.getBoundingClientRect()
     if(p.clientY>r.bottom-25)scroll.scrollTop+=9
     if(p.clientY<r.top+25)scroll.scrollTop-=9
-    if(column!==row.closest('.column')||p.altKey){
+    if(!android&&(column!==row.closest('.column')||p.altKey)){
       target=under?.closest<HTMLElement>('.row')||column
       const into=target.dataset.item||parent
       if(id!==into){target.classList.add('drop');action={kind:'move',id,into}}
     }else{
-      const peers=Array.from(column.querySelectorAll<HTMLElement>('.row')).filter(el=>el.dataset.group===row.dataset.group)
+      const peers=Array.from(column.querySelectorAll<HTMLElement>('.row')).filter(el=>el.dataset.group===row.dataset.group&&(!android||el.dataset.parent===row.dataset.parent))
       const start=peers.indexOf(row)
       let dest=start
       peers.forEach((node,i)=>{

@@ -30,8 +30,8 @@ export function Editor({creating=false,item,parent,image,submit,close,focusNote=
  <div className="line"><input placeholder="输入文字或表情" className="grow" maxLength={20} value={it.character||''} onChange={e=>{setImg(undefined);patch({character:e.target.value||null,symbol:null})}}/><Files accept="image/*" onPick={f=>picture(f,128).then(v=>{setImg(v);patch({symbol:null,character:null})}).catch(()=>report('图片读取失败'))}><ImagePlus/>选择图片</Files></div></div>}
  <textarea rows={4} autoFocus={focusNote} placeholder="添加备注" maxLength={65536} value={it.note} onChange={e=>patch({note:e.target.value})} onKeyDown={e=>{if((e.metaKey||e.ctrlKey)&&e.key==='s'){e.preventDefault();save()}}}/>
  <div className="caption">截止日期</div>
- <div className="line wrap"><input className="date" aria-label="截止日期" type="date" min="0001-01-01" max="9999-12-31" value={it.deadline?.slice(0,10)||''} onChange={e=>patch({deadline:e.target.value?e.target.value+(it.deadline?.slice(10)||''):null})}/>
- {it.deadline?.includes('T')?<input className="clock" type="time" aria-label="截止时间" value={it.deadline.slice(11)} onChange={e=>patch({deadline:it.deadline!.slice(0,10)+(e.target.value?'T'+e.target.value:'')})}/>:<button className="soft" onClick={()=>patch({deadline:(it.deadline||today())+'T18:00'})}>添加时间</button>}
+ <div className="line wrap"><input className="date" aria-label="截止日期" type="date" min="0001-01-01" max="9999-12-31" value={it.deadline?.slice(0,10)||''} onInput={e=>patch({deadline:e.currentTarget.value?e.currentTarget.value+(it.deadline?.slice(10)||''):null})}/>
+ {it.deadline?.includes('T')?<input className="clock" type="time" aria-label="截止时间" value={it.deadline.slice(11)} onInput={e=>patch({deadline:it.deadline!.slice(0,10)+(e.currentTarget.value?'T'+e.currentTarget.value:'')})}/>:<button className="soft" onClick={()=>patch({deadline:(it.deadline||today())+'T18:00'})}>添加时间</button>}
  {it.deadline&&<button className="smalllink" onClick={()=>patch({deadline:null})}>清除</button>}</div>
  {error&&<p className="error">{error}</p>}<div className="actions"><button onClick={close}>取消</button><button className="primary" onClick={save}>保存</button></div>
  </Dialog>
@@ -51,8 +51,8 @@ export function AI({items,selected,close,importRows,agent}:{items:Item[];selecte
  try{if(text.trim())list=outline(text,where,t.path(where).length)}catch(e){error=(e as Error).message}
  const fragment=tree([...items,...list])
  const example='- 整理家庭相册\n  - 汇总照片\n    - 导入手机照片｜核对导入前后的照片总数\n  - 建立备份\n    - 复制到移动硬盘｜按年份归档'
- return <Dialog title="AI" close={close} wide>
- <div className="segments"><button className={!tab?'selected':''} onClick={()=>switchTo(0)}>聊天导入</button><button className={tab?'selected':''} onClick={()=>switchTo(1)}>Agent 连接</button></div>
+ return <Dialog title={agent?"AI":"AI 清单导入"} close={close} wide>
+ {agent&&<div className="segments"><button className={!tab?'selected':''} onClick={()=>switchTo(0)}>聊天导入</button><button className={tab?'selected':''} onClick={()=>switchTo(1)}>Agent 连接</button></div>}
  {tab?agent:<><p>粘贴聊天助手生成的清单，每深入一级缩进两个空格，用「｜」补充做法。</p>
  <div className="line wrap"><button className="soft" onClick={()=>navigator.clipboard.writeText('请把讨论的目标整理成项目、阶段、具体行动三级 Markdown 待办，每行以短横线和空格开头，每深入一层缩进两个空格。行动后用全角竖线「｜」写做法和验收标准。只输出清单。').then(()=>copy(true))}><Copy/>{copied?'已复制':'复制提示词'}</button>
  <Files accept=".zhixu,.md,.txt" onPick={async f=>set(await f.text())}><FileUp/>打开清单</Files><button className="smalllink" onClick={()=>set(example)}>使用示例</button></div>

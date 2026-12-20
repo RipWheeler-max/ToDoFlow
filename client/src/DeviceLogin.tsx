@@ -31,8 +31,8 @@ export function DeviceLogin({disabled}:{disabled:boolean}){
   <form className="accountForm" onSubmit={e=>{e.preventDefault();void run(false)}}>
    <div className="segments">{['邮箱登录','注册账号'].map((s,i)=><button key={s} type="button" className={create===!!i?'selected':''} disabled={busy} onClick={()=>{register(!!i);report('');secret('');repeat('')}}>{s}</button>)}</div>
    <label>邮箱地址<input type="email" required autoComplete="username" autoCapitalize="none" spellCheck={false} value={email} placeholder="name@example.com" onChange={e=>address(e.target.value)} maxLength={254}/></label>
-   <label>ToDoFlow 密码<input type="password" required autoComplete={create?'new-password':'current-password'} minLength={12} maxLength={128} value={password} placeholder={create?'设置 12 至 128 位独立密码':'输入应用专用密码'} onChange={e=>secret(e.target.value)}/></label>
-   {create&&<><label>确认密码<input type="password" required autoComplete="new-password" value={again} onChange={e=>repeat(e.target.value)}/></label><small>请勿输入邮箱本身的密码。公测版不验证邮箱归属，暂不支持邮件找回。</small></>}
+   <label>ToDoFlow 密码<input type="password" required autoComplete={create?'new-password':'current-password'} minLength={6} maxLength={128} value={password} placeholder={create?'设置至少 6 位的独立密码':'请输入 ToDoFlow 密码'} onChange={e=>secret(e.target.value)}/></label>
+   {create&&<><label>确认密码<input type="password" required autoComplete="new-password" value={again} onChange={e=>repeat(e.target.value)}/></label><small>建议使用更长的独立密码，请勿输入邮箱本身的密码。公测版不验证邮箱归属，暂不支持邮件找回。</small></>}
    <button type="submit" className="primary" disabled={disabled||busy}><Cloud/>{busy?'正在连接…':create?'注册并同步':'登录云清单'}</button>
    <small>首次连接不会自动上传本机清单。完全退出后需要重新登录。</small>
   </form>

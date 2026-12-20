@@ -139,8 +139,8 @@ export function outline(text:string,into:Parent,depth:number) {
   return out
 }
 export const today=(d=new Date())=>[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')
-export function deadline(value:string){
-  const now=new Date(),date=today(now),day=value.slice(0,10)
+export function deadline(value:string,now=new Date()){
+  const date=today(now),day=value.slice(0,10)
   const stamp=date+'T'+now.toTimeString().slice(0,5)
   const late=value.length===10?value<date:value<stamp
   const tomorrow=new Date(now);tomorrow.setDate(now.getDate()+1)

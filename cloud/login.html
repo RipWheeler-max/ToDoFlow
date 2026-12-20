@@ -35,9 +35,9 @@ button:disabled{opacity:.6}#submit{width:100%;border-radius:.88rem;padding:.75re
 <p>在不同设备上，接着完成同一份清单。</p>
 <form id="emailLogin" method="post">
 <label>邮箱地址<input id="email" type="email" placeholder="name@example.com" autocomplete="username" maxlength="254" required autocapitalize="none" spellcheck="false"></label>
-<label>ToDoFlow 密码<input id="password" type="password" autocomplete="current-password" minlength="12" maxlength="128" placeholder="输入应用专用密码" required></label>
+<label>ToDoFlow 密码<input id="password" type="password" autocomplete="current-password" minlength="6" maxlength="128" placeholder="请输入 ToDoFlow 密码" required></label>
 <label id="confirm" hidden>确认密码<input id="again" type="password" autocomplete="new-password" maxlength="128" placeholder="再次输入密码"></label>
-<p id="notice" hidden>使用 12 至 128 位的独立密码，请勿输入邮箱本身的密码。测试版暂不验证邮箱归属，也不支持邮件找回，请妥善保存密码。</p>
+<p id="notice" hidden>最少 6 位，建议使用更长的独立密码，请勿输入邮箱本身的密码。测试版暂不验证邮箱归属，也不支持邮件找回，请妥善保存密码。</p>
 <p id="error" role="alert"></p>
 <button id="submit" type="submit">邮箱登录</button>
 </form>

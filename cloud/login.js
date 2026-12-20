@@ -8,6 +8,7 @@ change.addEventListener('click',()=>{
  get('heading').textContent=create?'注册云清单':'登录云清单'
  get('confirm').hidden=!create
  get('again').required=create
+ get('password').placeholder=create?'设置至少 6 位的独立密码':'请输入 ToDoFlow 密码'
  get('password').autocomplete=create?'new-password':'current-password'
  get('password').value=get('again').value=error.textContent=''
  get('notice').hidden=!create

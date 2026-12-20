@@ -194,7 +194,7 @@ if(publicSite){
  }
  test('邮箱与密码登录跨平台同步，并保留原有登录的独立清单',async t=>{
   const {send,sync,browser}=client(t)
-  const creds=await emailCredential('QA@Example.test','test-'+crypto.randomUUID())
+  const creds=await emailCredential('QA@Example.test',crypto.randomUUID().slice(0,6))
   assert.equal(creds.email,'qa@example.test')
   const payload={...creds,client:'web'}
   const res=await send('register',payload)
