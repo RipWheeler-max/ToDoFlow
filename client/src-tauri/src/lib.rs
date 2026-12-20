@@ -399,9 +399,9 @@ pub fn run() {
         ])
         .build(tauri::generate_context!())
         .expect("ToDoFlow Next 启动失败");
-    app.run(|_app, event| {
+    app.run(|_app, _event| {
         #[cfg(target_os = "macos")]
-        if let tauri::RunEvent::Reopen { .. } = event {
+        if let tauri::RunEvent::Reopen { .. } = _event {
             if let Some(w) = _app.get_webview_window("main") {
                 let _ = w.show();
                 let _ = w.set_focus();

@@ -4,6 +4,7 @@ import {changeBody,checkItems,type SyncItem} from './compat/workspace.ts'
 import {offlineRead,offlineSave,offlineSetting} from './portable.ts'
 import {auth,SignedOut,type Actor,type Pair} from './accounts.ts'
 export const native=isTauri()
+export const androidApp=(window as Window & {ToDoFlowAndroid?:{save:(json:string)=>void}}).ToDoFlowAndroid
 export const offline=!native&&(location.protocol==='file:'||document.documentElement.hasAttribute('data-offline'))
 const q=new URLSearchParams(location.search)
 export const preview=q.get('preview')||''
@@ -51,6 +52,11 @@ export async function load<T>(key:string,fallback:T):Promise<T>{
 }
 export async function backup(data:unknown){
   const text=JSON.stringify(data,null,2)
+  if(offline&&androidApp){
+    if(text.length>64*1024*1024)throw Error('备份超过 64 MiB，请先减少本机图片')
+    androidApp.save(text)
+    return false // Android reports completion after the system file picker returns.
+  }
   if(isDesktop)return invoke<boolean>('export_backup',{data:text})
   const uri=URL.createObjectURL(new Blob([text],{type:'application/json'}))
   const a=document.createElement('a');a.href=uri;a.download='ToDoFlow-Next.json';a.click();setTimeout(()=>URL.revokeObjectURL(uri),5000)

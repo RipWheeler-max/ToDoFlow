@@ -24,3 +24,5 @@ node_modules/
 local.properties
 .gradle/
 build/
+
+.signing/

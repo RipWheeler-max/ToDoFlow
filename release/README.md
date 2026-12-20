@@ -36,7 +36,15 @@ Get-FileHash -Algorithm SHA256 -LiteralPath ./ToDoFlow-Windows-x64-0.3.0.zip
 
 - 账号同步开发基线为 [v0.3.0](https://github.com/RipWheeler-max/ToDoFlow/tree/v0.3.0)，提交 `fb37ae4982c01b6b45a792efbe210eba41f23729`。
 - 官网独立 Git 仓库的发布提交为 `2d275a886cd20d8857bf7fb0fdf9721be90830ce`，对应官网第 1 版。该提交保存静态页、下载文件和校验清单。
-- 本次发布时，Android 工程、桌面客户端改动与打包脚本尚待从开发机提交。请在收到完整源码并核对构建结果后再添加客户端发布标签，保留原基线标签。
+- 本次客户端发布标签为 `v0.3.0-preview.1`，包含桌面改动、Android 工程、官网下载页源文件、校验清单及打包脚本。
+
+## 构建体验包
+
+1. 在 client 目录安装依赖，运行 npm test 和 npm run portable。进入 src-tauri，运行 cargo test --lib --locked。
+2. Windows 使用 x86_64-pc-windows-gnu、LLVM-MinGW 和对应 Rust 标准库，编译 release 并启用 custom-protocol。保留同一份前端构建的 agent 目录及 WebView2Loader.dll。
+3. Mac 生成 arm64 应用包，运行 release/mac.sh。第一个参数为 release 可执行文件绝对路径，第二个参数为相对仓库根目录的 app 模板路径。发布编译设置 Rust 的 --remap-path-prefix 及 C 的 -ffile-prefix-map，清除个人目录路径。
+4. Android 使用 JDK 17 和 Android SDK 35。设置 JAVA_HOME、ANDROID_JAR、BUILD_TOOLS、TODOFLOW_SIGN_DIR 后运行 android/build.sh。已发布应用务必续用原签名，--init-key 仅用于全新应用。
+5. 在独立 website 目录中准备好托管配置，执行 python3 release/pack.py，核对 website/dist 仅包含静态页面、清单和三端文件。发布后执行 python3 release/verify.py https://todoflow-next.teal-quail-5634.chatgpt.site/ 验证实际下载。
 
 ## 后续迭代
 

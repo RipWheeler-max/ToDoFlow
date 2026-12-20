@@ -204,7 +204,7 @@ function App(){
    <button className="soft" disabled={connecting||!token.trim()||(native&&!url.trim())} onClick={()=>connect([native?url.trim():'',token.trim()])}>{connecting?'连接中…':'连接服务'}</button>
  </details>
  const seedButton=native&&!demo&&w.ready&&snap.revision===0&&<button className="soft" disabled={!!w.draft||w.busy} onClick={()=>io.localSnapshot().then(v=>{seedSource(v);open('seed')}).catch(warn)}>从本机清单开始同步</button>
- const syncForm=io.offline?<p>离线版只保存在当前浏览器。移动文件、更换浏览器或清理浏览数据前，请先导出备份。使用账号同步请打开完整版。</p>:hasAccount?<>{seedButton}<button className="soft" onClick={()=>open('account')}><CircleUserRound/>{io.account?.username} · 账号与设备</button></>:paired?<><p>{demo?'正在与本机网页共享演示清单。断开后回到原来的本机清单。':native?'当前使用服务器清单。本机清单独立保留。':'当前浏览器已连接同步服务。'}</p>
+ const syncForm=io.androidApp?<p>安卓体验版保存在这台设备。清除应用数据、卸载或更换设备前，请先导出 JSON 备份。</p>:io.offline?<p>离线版只保存在当前浏览器。移动文件、更换浏览器或清理浏览数据前，请先导出备份。使用账号同步请打开完整版。</p>:hasAccount?<>{seedButton}<button className="soft" onClick={()=>open('account')}><CircleUserRound/>{io.account?.username} · 账号与设备</button></>:paired?<><p>{demo?'正在与本机网页共享演示清单。断开后回到原来的本机清单。':native?'当前使用服务器清单。本机清单独立保留。':'当前浏览器已连接同步服务。'}</p>
    {seedButton}
    <div className="actions"><button disabled={connecting} onClick={()=>connect(['',''])}>{native?'断开并返回本机':'断开连接'}</button></div></>:<>
    {authAvailable?<button className="primary" onClick={()=>open('account')}><CircleUserRound/> 登录或注册</button>:<p>当前为演示清单。使用账号请打开已启用登录的服务。</p>}
@@ -289,7 +289,7 @@ function App(){
   if(kind==='more')return dialog('更多操作',<div className="choices">
     {authAvailable&&(!paired||hasAccount)&&<button onClick={()=>open('account')}><CircleUserRound/>{hasAccount?'账号与设备':'登录或注册'}</button>}
     <button onClick={()=>{w.history();close()}}><Undo2/>撤销</button><button onClick={()=>{w.history(true);close()}}><Redo2/>重做</button>
-    <button onClick={()=>open('sync')}><Cloud/>同步与备份</button><button onClick={()=>open('trash')}><Trash2/>已删除</button><button onClick={()=>open('platform')}><MonitorSmartphone/>四端预览</button>
+    <button onClick={()=>open('sync')}><Cloud/>同步与备份</button><button onClick={()=>open('trash')}><Trash2/>已删除</button>{!io.androidApp&&<button onClick={()=>open('platform')}><MonitorSmartphone/>四端预览</button>}
     {!io.isPhone&&<button onClick={()=>open('windows')}><PanelsTopLeft/>桌面小窗</button>}
     <button onClick={()=>open('settings')}><Settings2/>窗口设置</button></div>)
   if(kind==='draft'&&w.draft)return dialog('未保存的修改',<><p>{w.error||'有一份未保存的草稿。请先导出草稿，再放弃本地修改，或重新尝试保存。'}</p><div className="choices"><button onClick={()=>download(w.draft!.items)}><Download/>导出草稿</button><button onClick={async()=>{if(await w.write(w.draft!.items,'normal',w.draft!))close()}}>重试保存</button><button className="danger" onClick={()=>open('discard')}>放弃草稿</button></div></>)
