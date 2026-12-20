@@ -1,0 +1,55 @@
+import {useEffect,useState,useRef} from 'react'
+import {invoke} from '@tauri-apps/api/core'
+import {Download,RefreshCw,X} from 'lucide-react'
+import {version} from '../package.json'
+import {androidApp,native,mac,preview,pin,setting,load} from './io.ts'
+import {bridgeRequest} from './devices.ts'
+import {latest,notifyFor,type Release} from './updates.ts'
+const enabled=!!androidApp||native&&!preview&&!pin
+const every=8*3600000
+async function feed(github:boolean){
+ if(native)return invoke('check_release',{github})
+ const res=await bridgeRequest(id=>androidApp!.service(id,github?'github':'site',''))
+ return res.status===200?res.data:null
+}
+export function useUpdates(){
+ const [release,show]=useState<Release|null>(null),[status,say]=useState(''),[busy,setBusy]=useState(false)
+ const running=useRef(false),last=useRef(0)
+ async function check(manual=false){
+   if(!enabled||running.current)return
+   running.current=true;setBusy(true);say('')
+   try{
+     const [site,repo,skip]=await Promise.all([feed(false).catch(()=>null),feed(true).catch(()=>null),load('skip-release','').catch(()=>'')])
+     const best=latest(site,repo,androidApp?'apk':mac?'mac':'win')
+     last.current=best?Date.now():Date.now()-every+900000
+     if(!best){say('暂时无法检查更新，请稍后重试');return}
+     if(notifyFor(best,version,skip,manual)){
+       show(best);say('可更新至 '+best.version)
+     }else{
+       show(null);say(best.version===skip?'已忽略 '+skip:'当前已是最新版本')
+     }
+   }finally{running.current=false;setBusy(false)}
+ }
+ useEffect(()=>{
+   if(!enabled)return
+   const auto=()=>{if(!document.hidden&&Date.now()-last.current>=every)void check()}
+   const first=setTimeout(auto,1200),timer=setInterval(auto,15*60000)
+   window.addEventListener('focus',auto);window.addEventListener('online',auto)
+   document.addEventListener('visibilitychange',auto)
+   return ()=>{clearTimeout(first);clearInterval(timer);window.removeEventListener('focus',auto);window.removeEventListener('online',auto);document.removeEventListener('visibilitychange',auto)}
+ },[])
+ async function open(){
+   if(!release)return
+   try{
+     if(native)await invoke('open_release',{github:release.github})
+     else androidApp!.openRelease(release.github)
+   }catch{say('打开失败，请访问官网手动下载')}
+ }
+ const notice=enabled&&release&&<div className="updateNotice" role="status"><Download/><strong>发现新版本 {release.version}</strong>
+  <button onClick={open}>去下载</button><button onClick={()=>{void setting('skip-release',release.version).catch(()=>say('无法保存偏好'));show(null);say('已忽略 '+release.version)}}>跳过此版</button>
+  <button aria-label="稍后提醒" title="稍后提醒" onClick={()=>show(null)}><X/></button></div>
+ const controls=enabled&&<><div className="line wrap"><button className="soft" disabled={busy} onClick={()=>void check(true)}><RefreshCw/>{busy?'检查中…':'检查更新'}</button>
+  {release&&<button className="primary" onClick={open}>下载 {release.version}</button>}<span role="status">{status}</span></div>
+  <small>启动时和使用期间每 8 小时检查官网与 GitHub。仅提示，不自动安装。</small></>
+ return {notice,controls}
+}

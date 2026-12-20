@@ -1,6 +1,6 @@
 {
   "productName": "ToDoFlow Next",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "identifier": "local.todoflow.next",
   "build": {
     "beforeBuildCommand": "npm run build",

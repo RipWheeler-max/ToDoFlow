@@ -1,3 +1,4 @@
+import {emailAccess,webOwner} from './email.mjs'
 // Use only behind Sites' authenticated dispatch. Do not expose a standalone
 // HTTP server that forwards client-supplied infrastructure identity headers.
 import {syncWorkspace} from '../sync/worker/index.js'
@@ -44,13 +45,16 @@ async function clearWorkspace(req,db,owner){
 }
 async function handle(req,env){
   const url=new URL(req.url)
-  const path=url.pathname==='/'?'/index.html':url.pathname
+  let path=url.pathname==='/'?'/index.html':url.pathname
   const user=req.headers.get('oai-authenticated-user-id')
   const auth=req.headers.get('authorization')
-  const browser=user?await digest('todoflow:cloud:v1:'+user):null
+  const session=publicSite?req.headers.get('x-todoflow-session'):null
+  const browser=session?await webOwner(env.DB,session):user?await digest('todoflow:cloud:v1:'+user):null
   if(path.startsWith('/v1/')){
     const origin=req.headers.get('origin')
     if((origin&&origin!==url.origin)||req.headers.get('sec-fetch-site')==='cross-site')return fail(403,'cross_origin')
+    if(publicSite&&path.startsWith('/v1/auth/'))return emailAccess(req,env.DB,path.slice('/v1/auth/'.length))
+    if(session&&!browser)return fail(401,'session_expired')
     if(publicSite&&auth&&path==='/v1/sync'){
       if(browser||req.headers.has('x-todoflow-space'))return fail(403,'ambiguous_identity')
       const owner=await deviceOwner(env.DB,auth)
@@ -72,10 +76,14 @@ async function handle(req,env){
   }
   if(req.method!=='GET'&&req.method!=='HEAD')return fail(405,'method')
   if(!browser&&!publicSite)return fail(401,'sign_in_required')
-  if(publicSite&&(path==='/privacy'||(!browser&&path==='/index.html'))){
+  if(publicSite&&path==='/legacy'&&!browser)return Response.redirect(url.origin+'/',302)
+  if(publicSite&&(path==='/privacy'||path==='/index.html')){
     return new Response(req.method==='HEAD'?null:(path==='/privacy'?assets['/login.html'][1].replace('<details id="privacy">','<details open id="privacy">'):assets['/login.html'][1]),{headers:{...baseHeaders,'content-type':'text/html; charset=utf-8'}})
   }
-  if(!browser&&!['/icon.png','/icon-512.png','/manifest.webmanifest'].includes(path))return fail(401,'sign_in_required')
+  if(publicSite&&path==='/app'){
+    return new Response(req.method==='HEAD'?null:assets['/index.html'][1].replace('<html ','<html data-email="true" data-community="true" '),{headers:{...baseHeaders,'content-type':'text/html; charset=utf-8'}})
+  }
+  if(path==='/legacy'&&publicSite)path='/index.html'
   if(!Object.hasOwn(assets,path))return fail(404,'not_found')
   const [type,content]=assets[path]
   const data=path==='/index.html'?content.replace('<html ','<html data-cloud="'+browser+'" '+(publicSite?'data-community="true" ':'')):

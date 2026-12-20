@@ -1,4 +1,4 @@
-import {receive,cloudEndpoint,validKey,deviceScope,androidRequest,type AndroidBridge} from './devices.ts'
+import {receive,bridgeRequest,cloudEndpoint,validKey,deviceScope,androidRequest,type AndroidBridge} from './devices.ts'
 import {invoke,isTauri} from '@tauri-apps/api/core'
 import {listen} from '@tauri-apps/api/event'
 import {changeBody,checkItems,type SyncItem} from './compat/workspace.ts'
@@ -14,13 +14,20 @@ export const usingCloud=()=>connection[0]===cloudEndpoint
 export const localOnly=()=>(offline||native)&&!connection[0]
 export const offline=!native&&(location.protocol==='file:'||document.documentElement.hasAttribute('data-offline'))
 // Bound to the current signed-in page. The server verifies the identity on each request.
-export const cloud=!native&&!offline?document.documentElement.dataset.cloud||'':''
+export const emailWeb=!native&&!offline&&document.documentElement.dataset.email==='true'
+export const webToken=emailWeb?sessionStorage.getItem('tf.email.session')||'':''
+export const cloud=emailWeb?sessionStorage.getItem('tf.email.space')||'':!native&&!offline?document.documentElement.dataset.cloud||'':''
+export function leaveWeb(){
+  sessionStorage.removeItem('tf.email.session')
+  sessionStorage.removeItem('tf.email.space')
+  location.replace('/')
+}
 export const community=!!cloud&&document.documentElement.dataset.community==='true'
 const q=new URLSearchParams(location.search)
 export const preview=q.get('preview')||''
 export const pin=q.get('pin')||''
 export const profile=pin?'pin-'+pin:preview||'main'
-export const isPhone=preview==='ios'||preview==='android'
+export const isPhone=!!androidApp||preview==='ios'||preview==='android'||(!preview&&/Android|iPhone/.test(navigator.userAgent))
 export const isDesktop=native&&!isPhone&&!/Android|iPhone|iPad/.test(navigator.userAgent)
 export const mac=/Mac/.test(navigator.platform)
 export const system=preview||(/Android/.test(navigator.userAgent)?'android':/iPhone|iPad/.test(navigator.userAgent)?'ios':mac?'mac':'windows')
@@ -111,12 +118,26 @@ export async function session(pair?:Pair){
   }
   return connection
 }
+export async function cloudAction(action:'login'|'register'|'logout',body:string){
+  if(androidApp)return bridgeRequest(id=>androidApp.service(id,action,body))
+  if(!native)throw Error('请使用网页登录')
+  return invoke<{status:number,data:{token?:string}}>('auth_request',{
+    url:cloudEndpoint,action,body,token:action==='logout'?connection[1]:''
+  })
+}
+export async function disconnectCloud(){
+  if(!usingCloud())return
+  const {status}=await cloudAction('logout','{}')
+  if(status!==200&&status!==401)throw Error('无法退出，请检查网络后重试')
+  await signOut(false)
+}
 export async function signIn(url:string,create:boolean,username:string,password:string,device:string){
   const reply=await auth<Actor&{token:string}>(create?'register':'login',[url,''],{username,password,device})
   if(!isAccount([url,reply.token]))throw Error('登录响应无效')
   await connect([url,reply.token])
 }
 export async function signOut(remote=true){
+  if(emailWeb){leaveWeb();return}
   if(cloud){location.reload();return}
   if(remote&&isAccount(connection)){
     try{await auth('logout',connection,{})}catch(e){if(!(e instanceof SignedOut))throw e}
@@ -135,6 +156,7 @@ async function request(body?:string,pair=connection,known=-1){
   }else{
     const headers:Record<string,string>={'content-type':'application/json','X-ToDoFlow':'local'}
     if(cloud)headers['X-ToDoFlow-Space']=cloud
+    if(emailWeb)headers['X-ToDoFlow-Session']=webToken
     if(known>=0)headers['X-ToDoFlow-Revision']=String(known)
     if(pair[1])headers.Authorization='Bearer '+pair[1]
     const result=await fetch('/v1/sync',{method:body?'PUT':'GET',headers,body,cache:'no-store',redirect:'error',signal:AbortSignal.timeout(10000)})

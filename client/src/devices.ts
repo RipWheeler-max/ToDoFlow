@@ -9,6 +9,8 @@ export function refreshDelay(quietMs:number){
 }
 export type AndroidBridge={
   save:(json:string)=>void
+  service:(id:string,action:string,json:string)=>void
+  openRelease:(github:boolean)=>void
   openCloud:()=>void
   currentKey:()=>string
   useKey:(key:string)=>void
@@ -21,6 +23,9 @@ export function receive(id:string,status:number,text:string){
 }
 export function androidRequest(bridge:AndroidBridge,url:string,key:string,body:string|undefined,known:number){
   if(url!==cloudEndpoint||!validKey(key))throw Error('请从云清单复制有效的设备密钥')
+  return bridgeRequest(id=>bridge.sync(id,key,body??null,known))
+}
+export function bridgeRequest(send:(id:string)=>void){
   return new Promise<{status:number,data:any}>((resolve,reject)=>{
     const id=crypto.randomUUID()
     const finish=()=>{clearTimeout(timer);requests.delete(id)}
@@ -34,6 +39,6 @@ export function androidRequest(bridge:AndroidBridge,url:string,key:string,body:s
         resolve({status,data:JSON.parse(json)})
       }catch{reject(Error('云清单响应格式异常'))}
     })
-    try{bridge.sync(id,key,body??null,known)}catch(e){finish();reject(e)}
+    try{send(id)}catch(e){finish();reject(e)}
   })
 }

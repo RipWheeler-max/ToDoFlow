@@ -353,6 +353,40 @@ async fn transport(
 
 #[tauri::command]
 fn open_cloud() -> Result<()> {
+    launch_url("https://todoflow-cloud.teal-quail-5634.chatgpt.site/")
+}
+#[tauri::command]
+fn open_release(github: bool) -> Result<()> {
+    launch_url(if github {
+        "https://github.com/RipWheeler-max/ToDoFlow/releases"
+    } else {
+        "https://todoflow-next.teal-quail-5634.chatgpt.site/#downloads"
+    })
+}
+#[tauri::command]
+async fn check_release(github: bool) -> Result<Value> {
+    use http_body_util::{BodyExt, Empty, Limited};
+    use hyper::{body::Bytes, Request};
+    let url = if github {
+        "https://api.github.com/repos/RipWheeler-max/ToDoFlow/releases?per_page=10"
+    } else {
+        "https://todoflow-next.teal-quail-5634.chatgpt.site/release.json"
+    };
+    let tls = hyper_rustls::HttpsConnectorBuilder::new()
+        .with_webpki_roots().https_only().enable_http1().build();
+    let client = hyper_util::client::legacy::Client::builder(hyper_util::rt::TokioExecutor::new())
+        .build::<_,Empty<Bytes>>(tls);
+    let req = Request::get(url).header("User-Agent","ToDoFlow-Update")
+        .header("Accept","application/json").header("Cache-Control","no-cache")
+        .body(Empty::new()).map_err(err)?;
+    tokio::time::timeout(Duration::from_secs(8), async move {
+        let response = client.request(req).await.map_err(err)?;
+        if !response.status().is_success() { return Err("更新源暂不可用".into()); }
+        let bytes = Limited::new(response.into_body(), 524288).collect().await.map_err(err)?.to_bytes();
+        serde_json::from_slice(&bytes).map_err(err)
+    }).await.map_err(|_| "检查更新超时".to_string())?
+}
+fn launch_url(url: &'static str) -> Result<()> {
     // Only launch the public login page. No key or account data in the URL.
     #[cfg(target_os = "macos")]
     let launcher = "/usr/bin/open";
@@ -362,7 +396,7 @@ fn open_cloud() -> Result<()> {
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     let launcher = "xdg-open";
     let mut child = std::process::Command::new(launcher)
-        .arg("https://todoflow-cloud.teal-quail-5634.chatgpt.site/")
+        .arg(url)
         .spawn()
         .map_err(|_| "无法打开系统浏览器")?;
     std::thread::spawn(move || { let _ = child.wait(); });
@@ -412,6 +446,8 @@ pub fn run() {
             register,
             sync_request,
             open_cloud,
+            check_release,
+            open_release,
             auth_request,
             embedded::start_account_server,
             session

@@ -1,12 +1,13 @@
 import {useState} from 'react'
 import {ChevronDown,Copy,LogOut,Monitor,Cloud} from 'lucide-react'
-import {cloud,scope} from './io.ts'
+import {cloud,scope,emailWeb,webToken,leaveWeb} from './io.ts'
 type Grant={id:string,label:string,expires:number}
 type Issued=Grant&{key:string}
 
 async function api<T>(path:string,config:RequestInit={}):Promise<T>{
  const headers=new Headers(config.headers)
  headers.set('X-ToDoFlow-Space',cloud)
+ if(emailWeb)headers.set('X-ToDoFlow-Session',webToken)
  if(config.body)headers.set('Content-Type','application/json')
  const res=await fetch('/v1/'+path,{...config,headers,cache:'no-store',redirect:'error',signal:AbortSignal.timeout(12000)})
  const value=await res.json().catch(()=>null)
@@ -34,15 +35,15 @@ export function CloudPanel({locked,revision}:{locked:boolean,revision:number}){
    await api('clear',{method:'DELETE',headers:{'X-Confirm-Clear':'clear-my-workspace','X-ToDoFlow-Revision':String(revision)}})
    const prefix='tf:'+scope()
    for(const k of Object.keys(localStorage))if(k.startsWith(prefix))localStorage.removeItem(k)
-   location.reload()
+   if(emailWeb)leaveWeb();else location.reload()
   })
  }
  return <section className="profilePanel cloudPanel">
-  <p>已使用 ChatGPT 登录。在其他浏览器登录同一账号即可查看清单。外观和图片保留在本机。</p>
+  <p>{emailWeb?'已使用邮箱登录。在应用中输入相同邮箱和 ToDoFlow 密码即可同步。外观和图片保留在本机。':'这是原登录方式下的清单。请先导出备份，再用新邮箱账号登录并恢复，两个空间不会自动合并。'}</p>
   <button className="serverLine" disabled={working} onClick={()=>copy(location.origin+'/','已复制云清单网址')}><Cloud/><span className="grow">复制云清单网址</span><Copy/></button>
   <details onToggle={e=>{if(e.currentTarget.open)void run(reload);else{reveal(null);report('')}}}>
-   <summary><Monitor/>连接设备<ChevronDown/></summary>
-   <p>在 Windows、Mac 或 Android 上点「登录」，粘贴下方生成的密钥。每台设备请单独授权。密钥可读写清单，请勿分享。</p>
+   <summary><Monitor/>{emailWeb?'管理设备与旧版授权':'连接设备'}<ChevronDown/></summary>
+   <p>旧客户端可以粘贴下方生成的设备密钥。每台设备请单独授权。密钥可读写清单，请勿分享。</p>
    {issued?<div className="accountForm">
      <strong>{issued.label} 的密钥仅显示一次</strong>
      <input aria-label="设备密钥" type="password" autoComplete="off" value={issued.key} readOnly onFocus={e=>e.target.select()}/>
@@ -76,6 +77,6 @@ export function CloudPanel({locked,revision}:{locked:boolean,revision:number}){
   </details>
   {message&&<p role="status">{message}</p>}
   <div className="actions"><a href="/privacy" target="_blank" rel="noreferrer">隐私说明</a>
-   <button disabled={locked||working} className="soft" onClick={()=>location.assign('/signout-with-chatgpt?return_to=%2F')}><LogOut/>退出登录</button></div>
+   <button disabled={locked||working} className="soft" onClick={()=>emailWeb?run(async()=>{await api('auth/logout',{method:'POST',body:'{}'});leaveWeb()}):location.assign('/signout-with-chatgpt?return_to=%2F')}><LogOut/>退出登录</button></div>
  </section>
 }

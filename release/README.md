@@ -2,6 +2,18 @@
 
 [公开下载页](https://todoflow-next.teal-quail-5634.chatgpt.site/) · [在线发布清单](https://todoflow-next.teal-quail-5634.chatgpt.site/release.json) · [问题跟踪](https://github.com/RipWheeler-max/ToDoFlow/issues)
 
+## 0.3.2 · 2026 年 12 月 20 日
+
+- 重做 Android 单栏交互。系统栏与输入法占用的空间由原生容器处理。新建、编辑和菜单改用底部面板，放大勾选、菜单和导航按钮。点击标题进入子项，点「排序」后单独拖动手柄。
+- 修正旧版 WebView 缺少随机标识 API 时无法新建的问题。系统返回键按层级关闭面板、退出排序、返回上一级。
+- Windows、Mac、Android 和网页支持邮箱地址与 ToDoFlow 独立密码，保留旧版清单入口。暂不验证邮箱归属或发送找回邮件。
+- 应用启动与前台使用期间检查官网和 GitHub，发现平台对应的新版本时提示下载，可稍后提醒或跳过此版。旧版需手动更新一次。
+- Android 已完成窄屏页面交互、模拟键盘高度、登录同步、通信与 APK 签名检查，尚待真机验收。Windows 未在真机验收。
+
+[下载页面](https://todoflow-next.teal-quail-5634.chatgpt.site/) · [校验清单](v0.3.2.json) · [使用指南](../docs/guide.md)
+
+更新检查读取官网 release.json 和 GitHub Releases 的已发布附件。每次发布需递增三段版本号，标签可使用 v0.3.2-preview.1 的形式。只增加同版本的预览后缀不会触发新提示。单独修改网页介绍或提交 Git 代码也不会提示。下载后可核对 SHA-256。
+
 ## 0.3.1 云清单体验版 · 2026 年 12 月 20 日
 
 [下载页面](https://todoflow-next.teal-quail-5634.chatgpt.site/) · [校验清单](v0.3.1.json) · [登录与授权指南](../docs/guide.md)

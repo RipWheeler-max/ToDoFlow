@@ -16,6 +16,10 @@ const publicSite=process.argv.includes('--community')
 const checkoutArg=process.argv.slice(2).find(arg=>arg!=='--community')
 const assets={}
 if(publicSite)assets['/login.html']=['text/html; charset=utf-8',readFileSync(join(cloud,'login.html'),'utf8')]
+if(publicSite){
+  assets['/login.js']=['text/javascript; charset=utf-8',readFileSync(join(cloud,'login.js'),'utf8')]
+  assets['/email.mjs']=['text/javascript; charset=utf-8',readFileSync(join(client,'src/email.mjs'),'utf8')]
+}
 for(const f of ['index.html','icon.png','icon-512.png','manifest.webmanifest',...readdirSync(join(web,'assets')).map(f=>'assets/'+f)]){
   const type=mime[extname(f)]
   assert(type)

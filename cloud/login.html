@@ -10,26 +10,45 @@
 header,footer{display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:1.25rem 5vw}
 a{color:#185ddd;text-decoration:none}a:hover{text-decoration:underline}
 .logo{color:#0f1a2f;letter-spacing:-.04em;font-weight:750;font-size:1.43rem;display:flex;align-items:center;gap:.52rem}
-img{width:2rem}main{align-self:center;justify-self:center;width:min(92%,29rem);padding:2.4rem 2.3rem;background:#ffffffea;border:1px solid white;box-shadow:0 20px 70px #416eb82a;border-radius:2rem;text-align:center}
-main img{width:4.4rem}h1{margin:.4rem 0 .8rem;font-size:1.85rem;line-height:1.3;letter-spacing:-.03em}
+img{width:2rem}main{align-self:center;justify-self:center;width:min(92%,29rem);padding:2rem 2.3rem;background:#ffffffea;border:1px solid white;box-shadow:0 20px 70px #416eb82a;border-radius:2rem;text-align:center}
+main img{width:3.6rem}h1{margin:.4rem 0 .8rem;font-size:1.85rem;line-height:1.3;letter-spacing:-.03em}
 p{color:#51607a;margin:0}main>a{display:flex;align-items:center;justify-content:center;gap:.66rem;margin:1.7rem 0 .8rem;background:linear-gradient(145deg,#2775ff,#2455ef);padding:.85rem;border-radius:1rem;font-weight:600;color:white}main>a:hover{filter:brightness(.94);text-decoration:none}
 small,footer{color:#52617a;font-size:.9rem}details:target p{display:block}details{text-align:left;border-top:1px solid #dfe7f4;padding-top:1rem;margin-top:1.4rem}summary{cursor:pointer;color:#364965;font-size:.94rem}details p{font-size:.91rem;margin-top:.75rem}
 @media(max-width:480px){main{padding:1.8rem 1.2rem}header{font-size:.93rem}footer{justify-content:center}footer span{display:none}h1{font-size:1.6rem}}
+
+form{margin:1.45rem 0 .45rem;text-align:left}label{display:block;font-size:.94rem;font-weight:580;margin:.9rem 0 .4rem}
+label[hidden],p[hidden]{display:none}
+input,button{font:inherit}input{width:100%;padding:.68rem .9rem;margin-top:.28rem;border:1px solid #cbd8e9;border-radius:.78rem;background:#f9fbff;color:#13243d;font-size:1rem}
+input:focus{outline:3px solid #ddebff;border-color:#387dff}
+button{border:0;background:none;color:#144fc8;cursor:pointer;font-size:.94rem}
+button:disabled{opacity:.6}#submit{width:100%;border-radius:.88rem;padding:.75rem;background:linear-gradient(145deg,#2775ff,#2455ef);color:white;margin-top:.75rem;font-weight:650;font-size:1rem}
+#submit:hover{filter:brightness(.95)}#error{color:#b32a31;font-size:.94rem}#notice{font-size:.89rem}
+.secondary{display:flex;justify-content:space-between;align-items:center;margin-top:1rem;gap:.45rem;flex-wrap:wrap}
+.secondary button,.secondary a{font-size:.9rem;padding:0}.secondary a{color:#51607a}details a{font-size:.94rem}
+@media(max-height:720px){header,footer{padding:.72rem 5vw}main{padding-block:1.4rem}form{margin-top:1rem}}
 </style></head>
 <body>
 <header><a class="logo" href="https://todoflow-next.teal-quail-5634.chatgpt.site/"><img src="/icon.png" alt="">ToDoFlow</a><a href="https://todoflow-next.teal-quail-5634.chatgpt.site/#downloads">下载应用</a></header>
 <main>
 <img src="/icon-512.png" alt="">
-<h1>登录你的云清单</h1>
-<p>在电脑上拆分项目，<br>在手机上勾掉今天完成的任务。</p>
-<a href="/signin-with-chatgpt?return_to=%2F" target="_top">使用 ChatGPT 继续 <span aria-hidden="true">→</span></a>
-<small>下一页可输入邮箱，或选择 Google 账号。<br>请沿用注册 ChatGPT 时的登录方式。</small>
+<h1 id="heading">登录云清单</h1>
+<p>在不同设备上，接着完成同一份清单。</p>
+<form id="emailLogin" method="post">
+<label>邮箱地址<input id="email" type="email" placeholder="name@example.com" autocomplete="username" maxlength="254" required autocapitalize="none" spellcheck="false"></label>
+<label>ToDoFlow 密码<input id="password" type="password" autocomplete="current-password" minlength="12" maxlength="128" placeholder="输入应用专用密码" required></label>
+<label id="confirm" hidden>确认密码<input id="again" type="password" autocomplete="new-password" maxlength="128" placeholder="再次输入密码"></label>
+<p id="notice" hidden>使用 12 至 128 位的独立密码，请勿输入邮箱本身的密码。测试版暂不验证邮箱归属，也不支持邮件找回，请妥善保存密码。</p>
+<p id="error" role="alert"></p>
+<button id="submit" type="submit">邮箱登录</button>
+</form>
+<div class="secondary"><button id="change" type="button">第一次使用？注册账号</button><a href="/signin-with-chatgpt?return_to=%2Flegacy" target="_top">找回旧版清单</a></div>
+<script type="module" src="/login.js"></script>
 <details id="privacy"><summary>我的数据会保存在哪里？</summary>
-<p>登录由 OpenAI 提供。ToDoFlow 用站点账号标识的摘要区分清单，不保存你的登录密码。每位用户只可访问自己的清单。</p>
+<p>邮箱仅用作登录名，后台保存邮箱摘要及加盐的密码校验值。登录状态保留在当前浏览器标签页中，最长 7 天。登录不需要购买订阅。</p>
 <p>清单内容、备注、已删除项目和已授权设备信息保存在 Cloudflare D1，用于跨设备同步。背景图片、外观和未提交草稿保存在当前设备。站点由 GitHub 用户 RipWheeler-max 运营，管理员具有数据库管理权限。请勿存入密码或敏感资料。</p>
-<p>清单内容会保留至你主动清空。清空后保留空间标识摘要、版本号和修改标记，防止旧设备重新上传已清空的数据。登录后可在「同步与备份」中导出、撤销设备授权或清空云端清单。清空不会删除其他设备上的本地备份。共用设备上请退出并清除站点数据。</p>
+<p>清单内容会保留至你主动清空。清空后保留账号、空间标识摘要、版本号和修改标记，防止旧设备重新上传已清空的数据。登录后可在「同步与备份」中导出、撤销设备授权或清空云端清单。旧版用户可以通过原登录方式打开旧清单并导出备份，再登录新账号恢复。相同邮箱不会自动合并。清空不会删除其他设备上的本地备份。共用设备上请退出并清除站点数据。</p>
 <p><a href="https://openai.com/policies/privacy-policy/">OpenAI 隐私政策</a> · <a href="https://github.com/RipWheeler-max/ToDoFlow/issues">联系维护者</a>。反馈中请勿公开个人信息。</p>
 </details>
 </main>
-<footer><span>ToDoFlow · 多级待办</span><a href="https://github.com/RipWheeler-max/ToDoFlow">GitHub 开源项目 ↗</a></footer>
+<footer><span>ToDoFlow · 多级待办</span><a href="https://github.com/RipWheeler-max/ToDoFlow">GitHub 开源项目</a></footer>
 </body></html>

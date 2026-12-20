@@ -1,7 +1,10 @@
+import './compat/webview.ts'
+import {usePhoneViewport} from './phone.ts'
+import {useUpdates} from './useUpdates.tsx'
 import {DeviceLogin} from './DeviceLogin.tsx'
 import {CloudPanel} from './CloudPanel.tsx'
 import {SignIn,Profile} from './AccountPanel.tsx'
-import {CircleUserRound} from 'lucide-react'
+import {CircleUserRound,GripVertical} from 'lucide-react'
 import React,{useState,useEffect,useMemo,useRef,useLayoutEffect,type CSSProperties} from 'react'
 import {createRoot} from 'react-dom/client'
 import {ChevronLeft,ChevronRight,ChevronDown,MoreHorizontal,X,LayoutGrid,Trash2,Pin,Plus,Search,Sparkles,PanelsTopLeft,Settings2,Check,CalendarDays,SquarePen,Pause,Play,ArrowUp,ArrowDown,FolderInput,Database,Cloud,MonitorSmartphone,Undo2,Redo2,FileUp,Download,ImagePlus,RefreshCw,Copy,Smartphone,Monitor,ChevronsRight,Clock,PanelTopClose} from 'lucide-react'
@@ -20,6 +23,7 @@ const names=['晴空','青岚','晚霞','鸢尾','素净']
 const platforms=[['mac','Mac'],['windows','Windows'],['ios','iPhone'],['android','Android']]
 const idOf=(id:Parent)=>id||'root'
 function App(){
+ const updates=useUpdates()
  const w=useWorkspace(),{snap,prefs:p,local,update,tell,warn}=w
  const [modal,m]=useState<Modal|null>(null),[width,size]=useState(innerWidth)
  const [future,ahead]=useState<Parent[]>([]),[adding,add]=useState<Parent|undefined>(),[name,rename]=useState('')
@@ -36,6 +40,8 @@ function App(){
  const path=[null,...selectedPath.map(n=>n.id)]
  const group=selectedPath[0]?groups.indexOf(statusOf(selectedPath[0])):p.tab
  const mobile=io.isPhone||width<580
+ const [sorting,sort]=useState(false)
+ usePhoneViewport(mobile&&!pin)
  const visible=mobile||pin?1:Math.min(p.limit,Math.max(1,Math.floor((width-10)/192)))
  const columns=pin?[selected]:path
  const item=modal?.id?t.index.get(modal.id):undefined
@@ -44,6 +50,7 @@ function App(){
  const open=(kind:string,id?:Parent)=>{if(kind==='new'&&adding===undefined)rename('');m({kind,id,original:id?t.index.get(id):undefined})}
  const edit=(id:Parent,note=false)=>open(note?'note':'edit',id)
  const jump=(id:Parent,history=true)=>{
+   sort(false)
    if(pin){panel('show',idOf(id));return}
    if(!t.active(id))return
    if(history)ahead([])
@@ -57,21 +64,33 @@ function App(){
  const quickAdd=(id:Parent)=>{
    if(t.path(id).length>=10)return tell('最多支持十层')
    if(!id&&group!==0)update({selected:null,tab:0})
-   add(id);rename('')
+   sort(false);add(id);rename('')
  }
  const stopQuick=()=>{add(undefined);rename('')}
  const submitQuick=async()=>{
    if(adding===undefined)return
-   const label=name.trim(),parent=adding;stopQuick()
+   const label=name.trim(),parent=adding
+   if(mobile){
+     if(w.busy)return
+     if(!label)return stopQuick()
+     const created=make(label,parent,{color:parent?0:t.children(null).length%10})
+     if(await w.apply({kind:'create',rows:[created]})){
+       stopQuick()
+       light(created.id)
+       requestAnimationFrame(()=>container.current?.querySelector('[data-item="'+created.id+'"]')?.scrollIntoView({block:'nearest'}))
+     }
+     return
+   }
+   stopQuick()
    if(label)await w.apply({kind:'create',rows:[make(label,parent,{color:parent?0:t.children(null).length%10})]})
  }
  useEffect(()=>{
-   if(adding===undefined)return
+   if(adding===undefined||mobile)return
    quick.current?.scrollIntoView({block:'nearest'})
    const blur=(e:PointerEvent)=>{if(!quick.current?.contains(e.target as Node))submitQuick()}
    document.addEventListener('pointerdown',blur,true)
    return()=>document.removeEventListener('pointerdown',blur,true)
- },[adding,name])
+ },[adding,name,mobile])
  useLayoutEffect(()=>{if(container.current)container.current.scrollLeft=container.current.scrollWidth;if(bar.current)bar.current.scrollLeft=bar.current.scrollWidth},[selected,width,visible,w.ready])
  useEffect(()=>{
   const resize=()=>size(innerWidth)
@@ -94,6 +113,19 @@ function App(){
    const timer=setTimeout(()=>light(''),1150)
    return()=>clearTimeout(timer)
  },[flash])
+ useEffect(()=>{
+  if(!io.androidApp)return
+  const leave=(e:Event)=>{
+    if(modal)close()
+    else if(adding!==undefined)stopQuick()
+    else if(sorting)sort(false)
+    else if(selected)back()
+    else return
+    e.preventDefault()
+  }
+  window.addEventListener('todoflow-back',leave)
+  return()=>window.removeEventListener('todoflow-back',leave)
+ })
  useEffect(()=>{
   const key=(e:KeyboardEvent)=>{
     if(e.key==='Escape'){if(modal)close();else stopQuick();return}
@@ -137,10 +169,10 @@ function App(){
  function row(n:Item){
   const children=t.children(n.id),count=children.filter(c=>c.done).length
   const current=path.includes(n.id),date=n.deadline&&!n.done?deadline(n.deadline):null
-  return <div key={n.id} data-item={n.id} data-group={statusOf(n)} className={'row '+(current?'active ':'')+(n.done?'done ':'')+(flash===n.id?'flash':'')} style={{minHeight:p.heights[n.id]||undefined}} onContextMenu={e=>menu(e,n)}>
+  return <div key={n.id} data-item={n.id} data-group={statusOf(n)} className={'row '+(current?'active ':'')+(n.done?'done ':'')+(flash===n.id?'flash':'')} style={{minHeight:mobile?undefined:p.heights[n.id]||undefined}} onContextMenu={mobile?undefined:e=>menu(e,n)}>
     {circle(n)}
     <div className="grow bodytext">
-      <button className="headline" onPointerDown={e=>dragCard(e,n.id,action)} onClick={()=>jump(n.id)}>
+      <button className="headline" onPointerDown={mobile?undefined:e=>dragCard(e,n.id,action)} onClick={()=>jump(n.id)}>
        {(!n.parent||n.symbol||n.character||local.images[n.id])&&<Badge item={n} img={local.images[n.id]}/>}
        <span className="grow"><span className="title">{n.title}</span>{!n.parent&&children.length>0&&<small>已完成 {count} / {children.length}</small>}</span>
        {n.parent&&children.length>0&&<span className="bubble">{count}/{children.length}</span>}<ChevronRight className="to" size={15}/>
@@ -148,11 +180,11 @@ function App(){
       {date&&<button className={'due '+(date.late?'late':'')} onClick={()=>edit(n.id)}><Clock/>{date.label}</button>}
       {n.note&&<div className="memo"><button className={expanded.includes(n.id)?'full':''} onClick={()=>edit(n.id,true)}>{n.note}</button>{(n.note.length>26||n.note.includes('\n'))&&<button className="smalllink" onClick={()=>expand(expanded.includes(n.id)?expanded.filter(id=>id!==n.id):[...expanded,n.id])}>{expanded.includes(n.id)?'收起':'展开'}</button>}</div>}
     </div>
-    {more(n)}
-    <div className="height" title="拖动改变高度，双击复原" onDoubleClick={()=>update({heights:{...p.heights,[n.id]:0}})} onPointerDown={e=>{
+    {mobile&&sorting?<button className="icon sortHandle" aria-label={'拖动排序 '+n.title} onPointerDown={e=>dragCard(e,n.id,action)} onClick={e=>menu(e,n)}><GripVertical/></button>:more(n)}
+    {!mobile&&<div className="height" title="拖动改变高度，双击复原" onDoubleClick={()=>update({heights:{...p.heights,[n.id]:0}})} onPointerDown={e=>{
       const box=e.currentTarget.parentElement!,h=box.offsetHeight;let height=h
       track(e,(_,y)=>{height=Math.min(520,Math.max(36,h+y));box.style.minHeight=height+'px'},()=>update({heights:{...p.heights,[n.id]:height}}))
-    }}/>
+    }}/>}
   </div>
  }
  function column(id:Parent,i:number){
@@ -164,17 +196,18 @@ function App(){
     <header data-tauri-drag-region={pin?'true':undefined} className="columnHeader" onWheel={e=>{if(container.current&&Math.abs(e.deltaY)>Math.abs(e.deltaX)&&!e.shiftKey)container.current.scrollLeft+=e.deltaY}}>
       {n?circle(n):<LayoutGrid className="gridicon"/>}
       <strong className="grow" data-tauri-drag-region={pin?'true':undefined} title={n?.title||'我的项目'}>{n?.title||'我的项目'}</strong>
+      {mobile&&!pin&&(sorting||tasks.filter(c=>n||statusOf(c)===groups[group]).length>1)&&<button className="sortToggle" aria-pressed={sorting} onClick={()=>sort(!sorting)}>{sorting?'完成':'排序'}</button>}
       {n&&more(n)}
       {pin?<><button title="显示主窗口" className="icon" onClick={()=>panel('show',key)}><PanelsTopLeft/></button><button className="icon" title="窗口设置" onClick={()=>open('settings')}><Settings2/></button><button title="取消固定" className="icon" onClick={()=>panel('close')}><X/></button></>:<>
       {!mobile&&<button className={'icon '+(w.pins.includes(key)?'marked':'')} title={w.pins.includes(key)?'取消固定':'固定到桌面'} onClick={()=>pinIt(id)}><Pin/></button>}
       {n&&!mobile&&<button title="关闭此子项" className="icon" onClick={()=>{ahead([selected]);jump(n.parent,false)}}><X/></button>}</>}
     </header>
-    {!n?<div className="segments">{groups.map((g,j)=><button key={g} className={group===j?'selected':''} onClick={()=>{stopQuick();update({selected:null,tab:j})}}>{g} {tasks.filter(c=>statusOf(c)===g).length}</button>)}</div>
+    {!n?<div className="segments">{groups.map((g,j)=><button key={g} className={group===j?'selected':''} onClick={()=>{stopQuick();sort(false);update({selected:null,tab:j})}}>{g} {tasks.filter(c=>statusOf(c)===g).length}</button>)}</div>
     :<div className="progress"><span className="ring" style={{'--angle':(total?done.length/total*360:0)+'deg'} as CSSProperties}/><span className="grow">子项 {done.length} / {total}</span><span className="state">{n.done?'✓':'◯'} {statusOf(n)}</span></div>}
     <div className="tasks">
       {tasks.filter(c=>n?!c.done:statusOf(c)===groups[group]).map(row)}
       {!n&&group!==0&&!tasks.some(c=>statusOf(c)===groups[group])&&<p className="empty">暂无{groups[group]}的项目</p>}
-      {adding===id?<div className="quick" ref={quick}>
+      {!mobile&&adding===id?<div className="quick" ref={quick}>
         <input autoFocus value={name} maxLength={2048} onChange={e=>rename(e.target.value)} placeholder={id?'子项名称':'项目名称'} onKeyDown={e=>{if(e.key==='Enter'&&!e.nativeEvent.isComposing)submitQuick()}}/>
         <button className="icon" title="添加备注、日期与图标" onClick={()=>{open('new',id);add(undefined)}}><CalendarDays/></button><button className="icon" title="保存" onClick={submitQuick}><Check/></button><button title="取消" className="icon" onClick={stopQuick}><X/></button>
       </div>:canAdd?<button className="add" onClick={()=>quickAdd(id)}><span><Plus/></span>{n?'添加子项':'新建项目'}</button>:n?<p className="caption">已到第十层</p>:null}
@@ -207,12 +240,13 @@ function App(){
  </details>
  const seedButton=(native||io.androidApp)&&paired&&!demo&&w.ready&&snap.revision===0&&<button className="soft" disabled={!!w.draft||w.busy} onClick={()=>io.localSnapshot().then(v=>{seedSource(v);open('seed')}).catch(warn)}>从本机清单开始同步</button>
  const canPair=!!(native||io.androidApp)
- const deviceButton=<button className="primary" onClick={()=>open('account')}><Cloud/>邮箱或 Google 登录</button>
+ const deviceButton=<button className="primary" onClick={()=>open('account')}><Cloud/>邮箱登录</button>
  const syncForm=io.usingCloud()?<>
-   <p>已连接我的云清单。断开后返回本机清单，网页中仍可撤销设备授权。</p>
+   <p>已连接云清单。退出登录会撤销本次连接并返回本机清单。</p>
    {seedButton}
    <button className="soft" onClick={()=>io.openCloud().catch(warn)}>在浏览器管理设备</button>
-   <button disabled={connecting||w.busy} onClick={()=>connect(['',''])}>断开并返回本机</button>
+   <button disabled={connecting||w.busy||!!w.draft} onClick={()=>{locking(true);io.disconnectCloud().catch(e=>{warn(e);locking(false)})}}>退出登录并返回本机</button>
+   <button className="smalllink" disabled={connecting||w.busy} onClick={()=>connect(['',''])}>仅断开本机连接</button>
   </>:io.community?<CloudPanel locked={w.busy||!!w.draft} revision={snap.revision}/>:io.cloud?<><p>已用 ChatGPT 账号登录。在电脑和手机浏览器打开同一网址，登录同一账号即可同步。桌面应用和离线 APK 的清单需手动导入。</p>
    <div className="actions"><button className="soft" onClick={()=>navigator.clipboard.writeText(location.origin+'/').then(()=>tell('已复制私人清单网址')).catch(()=>tell('请从浏览器地址栏复制网址'))}>复制清单网址</button>
    <button disabled={w.busy||!!w.draft} className="soft" onClick={()=>location.assign('/signout-with-chatgpt')}>退出登录</button></div></>:io.androidApp?<>{deviceButton}<p>当前清单保存在这台设备。清除应用数据或卸载前，请先导出 JSON 备份。</p></>:io.offline?<p>离线版只保存在当前浏览器。移动文件、更换浏览器或清理浏览数据前，请先导出备份。使用账号同步请打开完整版。</p>:hasAccount?<>{seedButton}<button className="soft" onClick={()=>open('account')}><CircleUserRound/>{io.account?.username} · 账号与设备</button></>:paired?<><p>{demo?'正在与本机网页共享演示清单。断开后回到原来的本机清单。':native?'当前使用服务器清单。本机清单独立保留。':'当前浏览器已连接同步服务。'}</p>
@@ -226,6 +260,7 @@ function App(){
    return <div className="bootPage"><div className="boot">
     <img src="/icon.png" width={52}/><h2>ToDoFlow Next</h2>
     {needsLogin?<><SignIn/>{credentials}</>:w.error?<><p role="alert">{w.error}</p>
+     {io.emailWeb&&<button className="soft" onClick={io.leaveWeb}>返回邮箱登录</button>}
      {paired&&<button className="soft" onClick={()=>io.signOut(false)}>断开此设备</button>}
      <button className="soft" onClick={()=>location.reload()}>重新载入</button></>:<small>正在打开清单…</small>}
     {w.message&&<p>{w.message}</p>}</div></div>
@@ -254,8 +289,9 @@ function App(){
     <label className="option">深色模式<input type="checkbox" checked={p.dark} onChange={()=>update({dark:!p.dark})}/></label>
     <label className="option">隐藏已完成子项<input type="checkbox" checked={p.hideDone} onChange={()=>update({hideDone:!p.hideDone})}/></label>
     {(authAvailable||canPair)&&(!paired||hasAccount)&&<button className="soft" onClick={()=>open('account')}><CircleUserRound/>{hasAccount?'账号与设备':'登录或注册'}</button>}
-    <div className="line wrap"><button className="soft" onClick={()=>open('sync')}><Database/>同步与备份</button><button className="soft" onClick={()=>open('platform')}><MonitorSmartphone/>四端预览</button></div>
-    <button className="smalllink" onClick={()=>open('changes')}>ToDoFlow Next　0.3.1 · 更新记录 <ChevronRight/></button></>)
+    <div className="line wrap"><button className="soft" onClick={()=>open('sync')}><Database/>同步与备份</button>{!io.androidApp&&<button className="soft" onClick={()=>open('platform')}><MonitorSmartphone/>四端预览</button>}</div>
+    {updates.controls}
+    <button className="smalllink" onClick={()=>open('changes')}>ToDoFlow Next　0.3.2 · 更新记录 <ChevronRight/></button></>)
  }
  function overlay(){
   const kind=modal?.kind
@@ -268,6 +304,9 @@ function App(){
   if(kind==='account'||kind==='customAccount')return dialog(hasAccount?'账号与设备':'账号同步',hasAccount?<><Profile disabled={w.busy}/>{seedButton}</>:<SignIn disabled={w.busy}/>)
   if(kind==='settings')return preferences()
   if(kind==='changes')return dialog('更新记录',<>
+   <b>0.3.2　邮箱登录与更新提醒</b>
+   <p>Android 新建与编辑改用底部面板，键盘弹出时按可用空间调整。点标题进入子项，点「排序」后拖动右侧手柄。</p>
+   <p>使用邮箱和 ToDoFlow 专用密码登录。应用启动后检查官网和 GitHub 的新版本，窗口设置中也可手动检查。</p>
    <b>0.3.1　云清单</b>
    <p>Windows、Mac、Android 可通过系统浏览器登录并连接同一份云清单。闲置时减少查询，回到应用时检查更新。</p>
    <b>0.3.0　账号与设备</b>
@@ -329,7 +368,7 @@ function App(){
   if(kind==='complete')return dialog('还有未完成的子项',<><p>「{n.title}」下还有 {t.below(id).filter(c=>!c.done).length} 个未完成的子项。</p><div className="actions wrap"><button onClick={close}>取消</button><button className="soft" onClick={()=>action({kind:'toggle',id})}>仅关闭本项</button><button className="primary" onClick={()=>action({kind:'toggle',id,all:true})}>连同子项完成</button></div></>)
   if(kind==='remove')return dialog('移入已删除？',<><p>「{n.title}」和 {t.below(id).length} 个子项将一起移入已删除，之后可以恢复。</p><div className="actions"><button onClick={close}>取消</button><button className="danger" onClick={()=>action({kind:'remove',id})}>移入已删除</button></div></>)
   const peers=t.children(n.parent).filter(c=>statusOf(c)===statusOf(n)),at=peers.indexOf(n)
-  return <div className="shade clear" onPointerDown={e=>{if(e.target===e.currentTarget)close()}}><div className="popover choices" style={{left:Math.max(6,Math.min(width-198,modal!.x!-20)),top:Math.max(6,Math.min(innerHeight-344,modal!.y!+6))}}>
+  return <div className="shade clear" onClick={e=>{if(e.target===e.currentTarget)close()}}><div className="popover choices" style={{left:Math.max(6,Math.min(width-198,modal!.x!-20)),top:Math.max(6,Math.min(innerHeight-344,modal!.y!+6))}}>
    <button onClick={()=>edit(id)}><SquarePen/>编辑详情</button><button onClick={()=>open('new',id)} disabled={t.path(id).length>=10}><Plus/>添加子项</button>
    <button onClick={()=>edit(id)}><CalendarDays/>截止日期</button>
    {!n.parent&&!n.done&&<button onClick={()=>action({kind:'pause',id})}>{n.paused?<Play/>:<Pause/>}{n.paused?'继续项目':'暂停项目'}</button>}
@@ -349,7 +388,7 @@ function App(){
      <button className="icon" title="上一级" disabled={!selected} onClick={back}><ChevronLeft/></button><button className="icon forward" title="前进" disabled={!future.length} onClick={forward}><ChevronRight/></button>
      <span data-tauri-drag-region className="grow"/>
      {io.cloud&&<button className="accountBtn" aria-label={io.community?'我的云清单':'私人清单'} title={io.community?'同步与设备':'私人云清单'} onClick={()=>open('sync')}><Cloud/><span>{mobile?'云端':io.community?'我的云清单':'私人清单'}</span></button>}
-     {canPair&&(io.usingCloud()||mobile&&!paired)&&<button className="accountBtn" aria-label={paired?'我的云清单':'登录云清单'} onClick={()=>open(paired?'sync':'account')}><Cloud/><span>{paired?'我的云清单':'登录'}</span></button>}
+     {canPair&&(io.usingCloud()||mobile&&!paired)&&<button className="accountBtn" aria-label={paired?'我的云清单':'登录云清单'} onClick={()=>open(paired?'sync':'account')}><Cloud/><span>{paired?(mobile?'云端':'我的云清单'):'登录'}</span></button>}
      {!mobile&&authAvailable&&(!paired||hasAccount)&&<button className="accountBtn" onClick={()=>open('account')} title={hasAccount?'账号与设备':'登录或注册'}><CircleUserRound/><span>{io.account?.username||'登录'}</span></button>}
      <button className="ai" onClick={()=>open('ai')}><Sparkles/> AI</button>
      <button className="icon" title="搜索" onClick={()=>{query('');open('search')}}><Search/></button>
@@ -358,16 +397,28 @@ function App(){
      <button className="icon" title="窗口设置" onClick={()=>open('settings')}><Settings2/></button>
      {!mobile&&<button className="windowBtn" onClick={()=>open('windows')}><PanelsTopLeft/>桌面小窗{w.pins.length?' '+w.pins.length:''}</button>}
    </nav>}
+   {updates.notice}
    {(w.error||w.draft)&&<button className="banner" onClick={()=>open(w.draft?'draft':'sync')}>{w.draft?'有未保存的修改，点击处理':w.error}<ChevronRight/></button>}
    <div ref={container} className="board" onWheel={e=>{if(e.shiftKey&&Math.abs(e.deltaY)>Math.abs(e.deltaX)){e.currentTarget.scrollLeft+=e.deltaY}}}>
     {pin&&!t.active(selected)?<button className="soft" onClick={()=>panel('close')}>此项已被删除，关闭小窗</button>:(mobile&&!pin?[selected]:columns).map(column)}
     {!mobile&&!pin&&columns.length<visible&&<div className="welcome"><div className="emptyGlyph"><ChevronsRight/></div>{io.cloud&&snap.items.length===0?<><b>开始你的第一份清单</b><span>在左侧新建项目，或从其他设备导入备份。</span><button className="soft" onClick={()=>open('sync')}><FileUp/>导入备份</button></>:<><b>选择{selected?'子项':'项目'}，展开下一栏</b><span>点击名称逐层查看，点击圆圈标记完成</span></>}</div>}
    </div>
-   {!pin&&<footer><div ref={bar} className="crumb grow">{path.map((id,i)=><button className={i===path.length-1?'current':''} key={idOf(id)} onClick={()=>jump(id)}>{i?<ChevronRight/>:<LayoutGrid/>}{id?t.index.get(id)?.title:'我的项目'}</button>)}</div>
+   {!pin&&<footer><div ref={bar} className="crumb grow">{path.map((id,i)=><button className={i===path.length-1?'current':''} key={idOf(id)} onClick={()=>jump(id)}>{i?<ChevronRight/>:<LayoutGrid/>}<span>{id?t.index.get(id)?.title:'我的项目'}</span></button>)}</div>
     {mobile&&t.path(selected).length<10&&<button className="fab" title="添加" onClick={()=>quickAdd(selected)}><Plus/></button>}
     {!mobile&&<button className="syncbtn" title="同步与备份" onClick={()=>open('sync')}><span/>{w.draft?'有草稿':w.error?'连接异常':w.busy?'保存中':io.cloud||io.usingCloud()?'云端已同步':io.offline?'离线已保存':demo?'演示已同步':paired?'已同步':native?'本机已保存':'演示已同步'}</button>}
     <button className="icon" title="更多操作" onClick={()=>open('more')}><MoreHorizontal/></button></footer>}
-   {overlay()}{w.message&&<div role="status" className="toast">{w.message}</div>}
+   {mobile&&adding!==undefined&&<Dialog title={adding?'添加子项':'新建项目'} close={stopQuick} outside={submitQuick}>
+     <input autoFocus value={name} maxLength={2048} enterKeyHint="done" placeholder={adding?'子项名称':'项目名称'} onChange={e=>rename(e.target.value)} onKeyDown={e=>{
+       if(e.key==='Enter'&&!e.nativeEvent.isComposing&&e.nativeEvent.keyCode!==229){e.preventDefault();if(name.trim())void submitQuick()}
+     }}/>
+     <div className="actions quickActions">
+       <button className="soft" disabled={w.busy} onClick={()=>{open('new',adding);add(undefined)}}><CalendarDays/>详情</button>
+       <span className="grow"/><button disabled={w.busy} onClick={stopQuick}>取消</button>
+       <button className="primary" disabled={!name.trim()||w.busy} onClick={submitQuick}>保存</button>
+     </div>
+   </Dialog>}
+   {overlay()}{mobile&&w.draft&&w.error&&(adding!==undefined||['new','edit','note'].includes(modal?.kind||''))&&<div className="toast" role="alert">修改已存为草稿，请关闭面板后点顶部提示重试</div>}{w.message&&<div role="status" className="toast">{w.message}</div>}
  </main>
 }
-createRoot(document.getElementById('root')!).render(<App/>)
+if(io.emailWeb&&(!io.cloud||!io.webToken))io.leaveWeb()
+else createRoot(document.getElementById('root')!).render(<App/>)

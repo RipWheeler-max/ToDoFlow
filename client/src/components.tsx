@@ -10,8 +10,8 @@ export function Badge({item,img}:{item:Item,img?:string}){
  const Glyph=symbols[(alias[key]||key) as keyof typeof symbols]||Folder
  return <span className="badge" style={{backgroundColor:colors[item.color]}}>{item.character||(img&&!item.symbol?<img src={imageURI(img)}/>:<Glyph size={17}/>)}</span>
 }
-export function Dialog({title,close,children,wide=false}:{title:string;close:()=>void;children:ReactNode;wide?:boolean}){
- return <div className="shade" onPointerDown={e=>{if(e.target===e.currentTarget)close()}}><section className={'dialog'+(wide?' wide':'')} role="dialog" aria-modal="true" aria-label={title}><header><strong>{title}</strong><button className="icon" title="关闭" onClick={close}><X/></button></header>{children}</section></div>
+export function Dialog({title,close,children,wide=false,outside=close}:{title:string;close:()=>void;children:ReactNode;wide?:boolean;outside?:()=>void}){
+ return <div className="shade" onClick={e=>{if(e.target===e.currentTarget)outside()}}><section className={'dialog'+(wide?' wide':'')} role="dialog" aria-modal="true" aria-label={title}><header><strong>{title}</strong><button className="icon" title="关闭" onClick={close}><X/></button></header>{children}</section></div>
 }
 export function Files({accept,onPick,children}:{accept:string;onPick:(f:File)=>void;children:ReactNode}){
  const input=useRef<HTMLInputElement>(null)
@@ -23,7 +23,7 @@ export function Editor({creating=false,item,parent,image,submit,close,focusNote=
  const save=()=>{if(!it.title.trim())return report('请填写名称');submit({...it,title:it.title.trim()},img)}
  return <Dialog title={!creating?'编辑详情':parent?'添加子项':'新建项目'} close={close}>
  <div className="line"><button title="图标与颜色" onClick={()=>show(!open)}><Badge item={it} img={img}/></button>
- <input className="grow" autoFocus={!focusNote} placeholder="名称" maxLength={2048} value={it.title} onChange={e=>patch({title:e.target.value})} onKeyDown={e=>{if(e.key==='Enter'&&!e.nativeEvent.isComposing)save()}}/></div>
+ <input className="grow" autoFocus={!focusNote} placeholder="名称" maxLength={2048} value={it.title} onChange={e=>patch({title:e.target.value})} onKeyDown={e=>{if(e.key==='Enter'&&!e.nativeEvent.isComposing&&e.nativeEvent.keyCode!==229)save()}}/></div>
  <button className="smalllink" onClick={()=>show(!open)}>图标与颜色 <ChevronRight size={14}/></button>
  {open&&<div className="pickers"><div className="swatches">{colors.map((c,i)=><button key={c} title={'颜色 '+(i+1)} style={{background:c}} onClick={()=>patch({color:i})}>{it.color===i&&<Check size={15}/>}</button>)}</div>
  <div className="symbols">{Object.entries(symbols).map(([s,G])=><button key={s} title={s} className={it.symbol===s?'active':''} onClick={()=>{setImg(undefined);patch({symbol:s,character:null})}}><G size={18}/></button>)}</div>

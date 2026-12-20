@@ -9,6 +9,7 @@ function fixture(t){
   const db=new DatabaseSync(':memory:')
   db.exec(readFileSync(new URL('drizzle/0000_cloud.sql',import.meta.url),'utf8'))
   db.exec(readFileSync(new URL('drizzle/0001_devices.sql',import.meta.url),'utf8'))
+  db.exec(readFileSync(new URL('drizzle/0002_email.sql',import.meta.url),'utf8'))
   t.after(()=>db.close())
   const env={DB:{batch:async queries=>Promise.all(queries.map(q=>q.run())),prepare(sql){const stmt=db.prepare(sql)
     return {bind(...args){return {first:async()=>stmt.get(...args),all:async()=>({results:stmt.all(...args)}),run:async()=>({meta:stmt.run(...args)})}}}
@@ -19,7 +20,7 @@ function fixture(t){
     return worker.fetch(new Request(host+path,{...init,headers}),env)
   }
   async function browser(user){
-    const page=await fetch('/',user)
+    const page=await fetch(publicSite?'/legacy':'/',user)
     assert.equal(page.status,200)
     const html=await page.text()
     const space=html.match(/data-cloud="([a-f0-9]{64})"/)[1]
@@ -133,7 +134,8 @@ if(publicSite){
   const {fetch}=fixture(t)
   const login=await (await fetch('/')).text()
   assert.match(login,/signin-with-chatgpt/)
-  assert.match(login,/Google/)
+  assert.match(login,/邮箱登录/)
+  assert.doesNotMatch(login,/使用 ChatGPT 继续/)
   assert.doesNotMatch(login,/data-cloud=/)
   assert.match(await (await fetch('/privacy')).text(),/details open/)
   for(const route of ['/v1/sync','/v1/devices','/v1/clear'])
@@ -179,5 +181,60 @@ if(publicSite){
   assert.deepEqual(await a.get(),{revision:2,items:[]})
   assert.equal((await a.put(x)).status,409)
   assert.equal((await b.get()).items.length,1)
+ })
+}
+
+import {emailCredential} from '../client/src/email.mjs'
+if(publicSite){
+ function client(t){
+  const {fetch,browser}=fixture(t)
+  const send=(action,data,extra={})=>fetch('/v1/auth/'+action,undefined,{method:'POST',headers:{'content-type':'application/json',...extra},body:JSON.stringify(data)})
+  const sync=(info,data)=>fetch('/v1/sync',null,{method:data?'PUT':'GET',headers:{'content-type':'application/json',...(info.space?{'x-todoflow-session':info.token,'x-todoflow-space':info.space}:{authorization:'Bearer '+info.token})},body:data?JSON.stringify(data):undefined})
+  return {send,sync,browser,fetch}
+ }
+ test('邮箱与密码登录跨平台同步，并保留原有登录的独立清单',async t=>{
+  const {send,sync,browser}=client(t)
+  const creds=await emailCredential('QA@Example.test','test-'+crypto.randomUUID())
+  assert.equal(creds.email,'qa@example.test')
+  const payload={...creds,client:'web'}
+  const res=await send('register',payload)
+  assert.equal(res.status,200)
+  const web=await res.json()
+  assert.match(web.token,/^tfw_/)
+  assert.equal((await send('register',payload)).status,409)
+  assert.equal((await send('login',{...payload,proof:'0'.repeat(64)})).status,401)
+  const data=change(0,[item('邮箱测试')])
+  assert.equal((await sync(web,data)).status,200)
+  for(const name of ['Mac','Android','Windows']){
+   const login=await send('login',{...creds,client:name})
+   assert.equal(login.status,200)
+   const device=await login.json()
+   assert.match(device.token,/^tfd_/)
+   assert.deepEqual((await sync(device).then(r=>r.json())).items,data.items)
+   assert.equal((await send('logout',{}, {authorization:'Bearer '+device.token})).status,200)
+   assert.equal((await sync(device)).status,401)
+  }
+  const other=await send('register',{...payload,email:'nobody@example.test'}).then(r=>r.json())
+  assert.deepEqual((await sync(other).then(r=>r.json())).items,[])
+  assert.equal((await sync({...web,space:other.space})).status,403)
+  assert.deepEqual((await (await browser(creds.email)).get()).items,[])
+  await send('logout',{}, {'x-todoflow-session':web.token})
+  assert.equal((await sync(web)).status,401)
+ })
+ test('邮箱登录拒绝跨站提交、无效格式和过于频繁的尝试',async t=>{
+  const {send}=client(t)
+  const payload={email:'qa@example.test',proof:'0'.repeat(64),client:'web'}
+  assert.equal((await send('login',payload,{origin:'https://test.invalid'})).status,403)
+  assert.equal((await send('register',{...payload,email:'invalid'})).status,400)
+  for(let i=0;i<15;i++)assert.equal((await send('login',payload)).status,401)
+  assert.equal((await send('login',payload)).status,429)
+ })
+ test('旧登录与新入口独立，未通过验证无法打开任何清单数据',async t=>{
+  const {fetch}=client(t)
+  assert.match(await (await fetch('/','A')).text(),/邮箱登录/)
+  assert.match(await (await fetch('/legacy','A')).text(),/data-cloud/)
+  assert.equal((await fetch('/legacy')).status,302)
+  assert.equal((await fetch('/v1/sync',null,{headers:{'x-todoflow-session':'bad'}})).status,401)
+  for(const url of ['/app','/login.js','/email.mjs'])assert.equal((await fetch(url)).status,200)
  })
 }

@@ -14,11 +14,11 @@ ToDoFlow 是一款开源的多级待办应用。桌面版像文件夹一样逐�
 | 平台 | 如何使用 | 数据与同步 |
 | --- | --- | --- |
 | [浏览器](https://todoflow-cloud.teal-quail-5634.chatgpt.site/) | 登录后直接使用，适配电脑和手机 | 同一账号跨浏览器同步 |
-| [Windows 10/11 x64](https://todoflow-next.teal-quail-5634.chatgpt.site/files/ToDoFlow-Windows-x64-0.3.1.zip) | 完整解压，双击 ToDoFlow.exe。保留 DLL 和 agent 目录，需要 WebView2 | 云清单、本机离线、自建账号服务 |
-| [macOS · Apple 芯片](https://todoflow-next.teal-quail-5634.chatgpt.site/files/ToDoFlow-macOS-arm64-0.3.1.zip) | 解压并将 ToDoFlow Next 拖入应用程序 | 云清单、本机离线、自建账号服务 |
-| [Android 8+](https://todoflow-next.teal-quail-5634.chatgpt.site/files/ToDoFlow-Android-0.3.1.apk) | 安装 APK，需要较新的系统 WebView | 云清单、本机离线、JSON 备份 |
+| [Windows 10/11 x64](https://todoflow-next.teal-quail-5634.chatgpt.site/files/ToDoFlow-Windows-x64-0.3.2.zip) | 完整解压，双击 ToDoFlow.exe。保留 DLL 和 agent 目录，需要 WebView2 | 云清单、本机离线、自建账号服务 |
+| [macOS · Apple 芯片](https://todoflow-next.teal-quail-5634.chatgpt.site/files/ToDoFlow-macOS-arm64-0.3.2.zip) | 解压并将 ToDoFlow Next 拖入应用程序 | 云清单、本机离线、自建账号服务 |
+| [Android 8+](https://todoflow-next.teal-quail-5634.chatgpt.site/files/ToDoFlow-Android-0.3.2.apk) | 安装 APK，需要较新的系统 WebView | 云清单、本机离线、JSON 备份 |
 
-官网下载无需登录。Windows 包尚未进行代码签名，Mac 包为本地签名，未经 Apple 公证。Windows 和 Android 仍待真机验收。iOS 暂无独立安装包。下载后可核对[文件校验值](release/v0.3.1.json)。
+官网下载无需登录。Windows 包尚未进行代码签名，Mac 包为本地签名，未经 Apple 公证。Windows 和 Android 仍待真机验收。iOS 暂无独立安装包。下载后可核对[文件校验值](release/v0.3.2.json)。
 
 ## 日常使用
 
@@ -30,10 +30,12 @@ ToDoFlow 是一款开源的多级待办应用。桌面版像文件夹一样逐�
 
 ## 连接云清单
 
-1. 打开[云清单](https://todoflow-cloud.teal-quail-5634.chatgpt.site/)，选择「使用 ChatGPT 继续」。在 OpenAI 的登录页输入邮箱或选择 Google，沿用注册 ChatGPT 时的方式。
-2. 在另一台设备的浏览器登录同一账号。首次使用是空清单。已有本地数据时，先导出 JSON，再在网页「同步与备份」中预览并恢复。
-3. 在 Windows、Mac 或 Android 应用点「登录 → 邮箱或 Google 登录」，从系统浏览器进入云清单。点「我的云清单 → 连接设备」，输入设备名称并生成密钥。回到应用粘贴密钥，点「连接云清单」。首次连接不会自动上传本地清单。
-4. 每台设备单独授权。密钥有效期 7 天，可提前撤销。密钥仅显示一次，持有人可读写清单，切勿发给他人或贴进问题反馈。密钥仅保存在运行中的应用内，完全退出应用后需重新粘贴。
+1. 在 Android、Windows、macOS 点「登录」，或打开[云清单](https://todoflow-cloud.teal-quail-5634.chatgpt.site/)。第一次用请选择「注册账号」，填写自己的邮箱并设置 12 至 128 位的 ToDoFlow 独立密码。请勿输入邮箱本身的密码。
+2. QQ、163、Gmail 和企业邮箱等常见地址均可使用。体验版将邮箱地址用作登录名，暂未验证邮箱归属，也没有邮件找回功能。请保存好密码。若地址已被注册且并非本人操作，请勿在该账号保存数据。
+3. 其他设备用同一邮箱和 ToDoFlow 密码登录。首次登录时本机清单仍留在本机。若云端为空，可在「同步与备份」里点「从本机清单开始同步」。退出后回到本机清单。应用完全退出后需要重新登录，单次授权最长 7 天。
+4. 旧版 ChatGPT 登录用户可在网页版点「找回旧版清单」，登录原账号并导出 JSON，再用新账号恢复备份。恢复会替换目标清单，请先备份。新旧账号不会因邮箱相同自动合并。
+
+旧版本需手动更新一次。0.3.2 起，应用启动及使用期间约每 8 小时检查官网和 GitHub 的安装包。也可在「窗口设置」中点「检查更新」。提醒后由你决定是否下载。
 
 桌面端「本机体验」的账号只保存在本机。公开云清单、独立的私人部署和自建账号服务分别存储数据。切换到不同账号或恢复备份前，先导出当前清单。详见[使用指南](docs/guide.md)和[隐私说明](https://todoflow-cloud.teal-quail-5634.chatgpt.site/privacy)。
 

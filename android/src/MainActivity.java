@@ -9,6 +9,7 @@ import android.view.View;
 import android.view.WindowInsets;
 import android.webkit.*;
 import android.widget.Toast;
+import android.widget.FrameLayout;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.OutputStream;
@@ -19,13 +20,14 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ExecutorService;
 import android.util.Base64;
 
-// Keep the document local and open sign-in only in the user's system browser.
+// The bundled document is local. Only explicit, fixed destinations open externally.
 public final class MainActivity extends Activity {
     private static final int OPEN=10, SAVE=11;
     private static final String PAGE="https://appassets.androidplatform.net/index.html?preview=android";
     private WebView view;
     private ValueCallback<Uri[]> fileResult;
     private byte[] pending;
+    private final ExecutorService feeds=Executors.newFixedThreadPool(2);
     private volatile String deviceKey="";
     private final ExecutorService requests=Executors.newSingleThreadExecutor();
 
@@ -35,15 +37,24 @@ public final class MainActivity extends Activity {
         view.setBackgroundColor(Color.rgb(230,242,255));
         getWindow().setStatusBarColor(Color.rgb(230,242,255));
         getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
-        if(android.os.Build.VERSION.SDK_INT>=35){
-            view.setOnApplyWindowInsetsListener((v,insets)->{
+        // Insets must reduce the WebView's actual viewport. WebView padding alone
+        // can leave CSS fixed controls and the native touch surface out of sync.
+        FrameLayout root=new FrameLayout(this);
+        root.setBackgroundColor(Color.rgb(230,242,255));
+        root.addView(view,new FrameLayout.LayoutParams(-1,-1));
+        view.setHorizontalScrollBarEnabled(false);
+        view.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        if(android.os.Build.VERSION.SDK_INT>=30){
+            getWindow().setDecorFitsSystemWindows(false);
+            root.setOnApplyWindowInsetsListener((v,insets)->{
                 android.graphics.Insets bar=insets.getInsets(WindowInsets.Type.systemBars()|
                         WindowInsets.Type.displayCutout()|WindowInsets.Type.ime());
                 v.setPadding(bar.left,bar.top,bar.right,bar.bottom);
                 return WindowInsets.CONSUMED;
             });
         }
-        setContentView(view);
+        setContentView(root);
+        root.requestApplyInsets();
         WebSettings s=view.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
@@ -81,9 +92,11 @@ public final class MainActivity extends Activity {
     }
 
     private final class BackupWriter {
-        @JavascriptInterface public void openCloud(){
+        @JavascriptInterface public void openCloud(){launch(CloudTransport.SITE);}
+        @JavascriptInterface public void openRelease(boolean github){launch(github?CloudTransport.REPO:CloudTransport.HOME+"#downloads");}
+        private void launch(String url){
             runOnUiThread(()->{
-                try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(CloudTransport.SITE)));}
+                try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(url)));}
                 catch(Exception e){notice("无法打开系统浏览器");}
             });
         }
@@ -98,11 +111,23 @@ public final class MainActivity extends Activity {
                 CloudTransport.Reply result;
                 try{result=CloudTransport.sync(key,body,revision);}
                 catch(Exception ignored){result=new CloudTransport.Reply(0,new byte[0]);}
+                deliver(id,result);
+            });
+        }
+        @JavascriptInterface public void service(String id,String action,String json){
+            if(id==null||!id.matches("[a-f0-9-]{36}")||action==null||requests.isShutdown())return;
+            boolean update="github".equals(action)||"site".equals(action);
+            String token="logout".equals(action)?deviceKey:"";
+            (update?feeds:requests).execute(()->{
+                try{deliver(id,CloudTransport.service(action,json,token));}
+                catch(Exception ignored){deliver(id,new CloudTransport.Reply(0,new byte[0]));}
+            });
+        }
+        private void deliver(String id,CloudTransport.Reply result){
                 // Data from the network must never become executable script.
                 String encoded=Base64.encodeToString(result.data,Base64.NO_WRAP);
                 String call="window.toDoFlowReply?.('"+id+"',"+result.status+",'"+encoded+"')";
                 runOnUiThread(()->{if(!isFinishing()&&!isDestroyed()&&PAGE.equals(view.getUrl()))view.evaluateJavascript(call,null);});
-            });
         }
         @JavascriptInterface public void save(String json){
             if(json==null || json.length()>64*1024*1024 || !json.startsWith("{"))return;
@@ -142,12 +167,12 @@ public final class MainActivity extends Activity {
     }
 
     @Override public void onBackPressed(){
-        view.evaluateJavascript("(()=>{const b=document.querySelector('[role=dialog] button[title=关闭]')||document.querySelector('.topbar button[title=上一级]:not(:disabled)');if(!b)return false;b.click();return true})()",
+        view.evaluateJavascript("!window.dispatchEvent(new Event('todoflow-back',{cancelable:true}))",
                 handled->{if(!"true".equals(handled))moveTaskToBack(true);});
     }
     @Override protected void onDestroy(){
         if(fileResult!=null)fileResult.onReceiveValue(null);
-        deviceKey="";requests.shutdownNow();
+        deviceKey="";requests.shutdownNow();feeds.shutdownNow();
         view.removeJavascriptInterface("ToDoFlowAndroid");view.destroy();super.onDestroy();
     }
 }

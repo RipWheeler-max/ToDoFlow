@@ -9,11 +9,12 @@ export function track(e:ReactPointerEvent,move:(dx:number,dy:number)=>void,finis
 }
 export function dragCard(e:ReactPointerEvent,id:string,apply:(a:Action)=>unknown){
   if(e.button!==0)return
+  const handle=e.currentTarget
   const row=e.currentTarget.closest<HTMLElement>('.row')!
   const box=row.getBoundingClientRect(),x=e.clientX,y=e.clientY
   let ghost:HTMLElement|undefined,target:HTMLElement|null=null,action:Action|undefined
   let dragging=false,blocked=false
-  const touch=e.pointerType==='touch'
+  const touch=e.pointerType==='touch'&&!e.currentTarget.classList.contains('sortHandle')
   const timer=touch?setTimeout(()=>begin(),340):0
   function begin(){
     if(blocked||dragging)return
@@ -21,7 +22,8 @@ export function dragCard(e:ReactPointerEvent,id:string,apply:(a:Action)=>unknown
     ghost=row.cloneNode(true) as HTMLElement
     ghost.classList.add('ghost')
     ghost.style.cssText='width:'+box.width+'px;height:'+box.height+'px;left:'+box.left+'px;top:'+box.top+'px;'
-    document.body.append(ghost);row.classList.add('lifted')
+    const host=row.closest('main')||document.body
+    host.append(ghost);row.classList.add('lifted')
     document.body.classList.add('dragging')
   }
   function clear(){
@@ -76,7 +78,11 @@ export function dragCard(e:ReactPointerEvent,id:string,apply:(a:Action)=>unknown
     if(!dragging)return
     dragging=false;clear()
     ghost?.remove();row.classList.remove('lifted');document.body.classList.remove('dragging')
-    const stop=(event:MouseEvent)=>{event.preventDefault();event.stopPropagation()}
+    // Only suppress the synthetic click associated with this drag, never
+    // another control tapped immediately after the user drops the card.
+    const stop=(event:MouseEvent)=>{
+      if(handle.contains(event.target as Node)){event.preventDefault();event.stopPropagation()}
+    }
     window.addEventListener('click',stop,true);setTimeout(()=>window.removeEventListener('click',stop,true),120)
   }
   const up=()=>{const op=action;end();if(op)apply(op)}

@@ -46,7 +46,7 @@
 </main>
 <footer>
 <div class="siteLinks"><button data-open="intro">软件介绍</button><button data-open="history">更新记录</button><a href="https://github.com/RipWheeler-max/ToDoFlow">MIT 开源</a><a href="https://github.com/RipWheeler-max/ToDoFlow/issues">问题反馈</a><a href="https://todoflow-cloud.teal-quail-5634.chatgpt.site/privacy">隐私说明</a></div>
-<p>无需登录即可下载 · 云清单通过 ChatGPT 登录，可选择邮箱或 Google</p>
+<p>无需登录即可下载 · 用邮箱和 ToDoFlow 密码同步清单</p>
 </footer>
 <dialog id="intro"><h2>关于 ToDoFlow</h2>
 <p>ToDoFlow 是一款开源的多级待办应用。它把一个项目里的大任务、小步骤和完成进度放在同一个视野里。</p>
@@ -59,16 +59,19 @@
 <a class="action" href="https://todoflow-cloud.teal-quail-5634.chatgpt.site/">进入云清单 →</a>
 </dialog>
 <dialog id="guide"><h2>使用指南</h2>
-<h3>登录与同步</h3><p>点「登录云清单」，再点「使用 ChatGPT 继续」。下一页输入邮箱或选择 Google，沿用注册 ChatGPT 时的方式。每个人只会看到自己的清单。下载应用无需登录。</p>
-<h3>连接电脑或手机</h3><p>在 0.3.1 应用点「登录」，打开浏览器完成登录。网页点「我的云清单 → 连接设备」，输入设备名称，生成密钥。复制回应用，点「连接云清单」。密钥 7 天有效，完全退出后需重新粘贴。可在网页撤销，请勿分享。</p>
+<h3>邮箱登录与同步</h3><p>打开应用或网页，点「登录云清单 → 注册账号」。使用自己的邮箱和 12 至 128 位 ToDoFlow 独立密码。QQ、163、Gmail 和企业邮箱等常见地址均可使用。请勿输入邮箱本身的密码。体验版暂不验证邮箱归属，也不支持邮件找回。</p>
+<h3>连接其他设备</h3><p>用同一邮箱和密码登录即可。云端为空时可点「同步与备份 → 从本机清单开始同步」。应用完全退出后需要重新登录。单次授权最长 7 天。</p>
+<h3>原有清单</h3><p>网页点「找回旧版清单」，用原账号登录后导出 JSON。再用新邮箱账号恢复，操作前请备份目标清单。两个账号不会自动合并。</p>
+<h3>检查更新</h3><p>旧版需手动安装本次更新。0.3.2 起，应用启动及使用期间约每 8 小时检查官网和 GitHub。也可在「窗口设置」里点「检查更新」。</p>
+
 <h3>Windows</h3><p>{{winHelp}}</p>
 <h3>macOS</h3><p>适用于 M 系列芯片。解压 ZIP，将 ToDoFlow Next 拖到「应用程序」。本次为本地签名测试版，未通过 Apple 公证。若系统阻止启动，请先核对来源和文件校验值。</p>
-<h3>Android</h3><p>下载 APK 后在安装器中打开。请使用已更新的系统 WebView。本机清单与云清单分开保存，卸载前请在「更多操作 → 同步与备份」导出 JSON。</p>
+<h3>Android</h3><p>升级前请先导出 JSON 备份，再直接覆盖安装 APK，保留本机数据。请使用已更新的系统 WebView。本机清单与云清单分开保存，卸载前请在「更多操作 → 同步与备份」导出 JSON。</p>
 <h3>从第一个项目开始</h3><p>点「新建项目」，点名称进入下一层，点圆圈完成。桌面端可拖动标题排序。手机端可点底部路径回到上一级。</p>
 <h3>账号与数据</h3><p>官网示例仅供体验。桌面端本机体验账号、自建服务与云清单各自独立。需要迁移时先导出 JSON，登录后再从备份恢复。首次连接不会自动上传本机清单。</p>
 <details><summary>检查下载文件的 SHA-256</summary>{{hashes}}</details>
 </dialog>
-<dialog id="history"><h2>更新记录</h2><h3>0.3.1 · 2026.12.20</h3><p>新增网页版登录。Windows、Mac 和 Android 均可通过浏览器授权，连接同一份清单。空闲时降低查询频率。ToDoFlow 采用 MIT 许可证开源。</p><h3>0.3.0 · 2026.12.20</h3><p>桌面版支持账号登录、查看设备和移除会话。上线 Windows、macOS 和 Android 下载。Windows 和 Android 首次发布，仍在收集真机反馈。</p>
+<dialog id="history"><h2>更新记录</h2><h3>0.3.2 · 2026.12.20</h3><p>Android 重做新建与编辑面板，调整键盘避让、按钮点击范围和排序手柄。三端新增邮箱登录和更新提醒。Android 与 Windows 仍在收集真机反馈。</p><h3>0.3.1 · 2026.12.20</h3><p>新增网页版登录。Windows、Mac 和 Android 均可通过浏览器授权，连接同一份清单。空闲时降低查询频率。ToDoFlow 采用 MIT 许可证开源。</p><h3>0.3.0 · 2026.12.20</h3><p>桌面版支持账号登录、查看设备和移除会话。上线 Windows、macOS 和 Android 下载。Windows 和 Android 首次发布，仍在收集真机反馈。</p>
 <h3>0.2.0 · 2026.12.18</h3><p>新增同步冲突处理、备份恢复和桌面小窗外观设置。</p>
 <h3>0.1.0 · 2026.12.18</h3><p>加入多栏清单、十层子任务、拖动排序和已删除项目恢复。</p></dialog>
 <dialog id="about"><h2>试试多级清单</h2><p>选择项目，再点任务名称展开下一层。点击圆圈切换完成状态，点加号添加示例。示例只在当前页面临时保存，刷新后重置。</p><button class="action" id="reset">重置示例</button></dialog>
