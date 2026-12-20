@@ -6,6 +6,8 @@ import {auth,SignedOut,type Actor,type Pair} from './accounts.ts'
 export const native=isTauri()
 export const androidApp=(window as Window & {ToDoFlowAndroid?:{save:(json:string)=>void}}).ToDoFlowAndroid
 export const offline=!native&&(location.protocol==='file:'||document.documentElement.hasAttribute('data-offline'))
+// Bound to the current signed-in page. The server verifies the identity on each request.
+export const cloud=!native&&!offline?document.documentElement.dataset.cloud||'':''
 const q=new URLSearchParams(location.search)
 export const preview=q.get('preview')||''
 export const pin=q.get('pin')||''
@@ -68,11 +70,12 @@ export let connection:[string,string]=['','']
 export let account:Actor|null=null
 export const isAccount=(pair:Pair)=>/^tf3_[a-zA-Z0-9_-]{43}$/.test(pair[1])
 export function scope(){
+  if(cloud)return 'cloud-'+cloud+'-'
   if(account)return 'account-'+account.id+'-'
   return connection[0]?'server-'+connection[0]+'-':'device-'
 }
 export async function session(pair?:Pair){
-  if(offline)return connection
+  if(offline||cloud)return connection
   if(native)connection=await invoke('session',{pair:pair??null})
   else{
     if(pair)sessionStorage.setItem('tf-pair',pair[1])
@@ -96,6 +99,7 @@ export async function signIn(url:string,create:boolean,username:string,password:
   await connect([url,reply.token])
 }
 export async function signOut(remote=true){
+  if(cloud){location.reload();return}
   if(remote&&isAccount(connection)){
     try{await auth('logout',connection,{})}catch(e){if(!(e instanceof SignedOut))throw e}
   }
@@ -109,11 +113,13 @@ async function request(body?:string,pair=connection,known=-1){
     status=result.status;data=result.data
   }else{
     const headers:Record<string,string>={'content-type':'application/json','X-ToDoFlow':'local'}
+    if(cloud)headers['X-ToDoFlow-Space']=cloud
     if(known>=0)headers['X-ToDoFlow-Revision']=String(known)
     if(pair[1])headers.Authorization='Bearer '+pair[1]
     const result=await fetch('/v1/sync',{method:body?'PUT':'GET',headers,body,cache:'no-store',redirect:'error',signal:AbortSignal.timeout(10000)})
     status=result.status;data=await result.json().catch(()=>null)
   }
+  if(cloud&&(status===401||status===403))throw new SignedOut('登录已变更，请重新打开清单')
   if(status===409)throw Error('stale')
   if(status===401&&isAccount(pair)){
     if(pair===connection)throw new SignedOut('本设备已退出，请重新登录')

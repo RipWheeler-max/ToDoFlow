@@ -51,16 +51,32 @@ async function authorized(request, env) {
 async function handle(req,env) {
   if (new URL(req.url).pathname!=='/v1/sync') return reject(404,'not_found');
   if (!await authorized(req,env)) return reject(401,'unauthorized');
+  const db=env.DB;
+  return syncWorkspace(req,{
+    read:small=>db.prepare(small?'SELECT revision FROM workspace WHERE id=1':
+      'SELECT revision,last_op,payload FROM workspace WHERE id=1').first(),
+    commit(revision,op,payload){
+      // One compare-and-swap statement, including the first writer race.
+      return db.prepare(
+        'INSERT INTO workspace (id,revision,last_op,payload,changed_ms) VALUES (1,?1,?2,?3,?4) '+
+        'ON CONFLICT(id) DO UPDATE SET revision=excluded.revision,last_op=excluded.last_op,'+
+        'payload=excluded.payload,changed_ms=excluded.changed_ms WHERE workspace.revision=?5'
+      ).bind(revision+1,op,payload,Date.now(),revision).run();
+    }
+  });
+}
+// Only call after authenticating the request and scoping the store to its owner.
+export async function syncWorkspace(req,store) {
   if (req.method!=='GET' && req.method!=='PUT') return reject(405,'method');
   if(req.method==='GET'){
     const known=req.headers.get('x-todoflow-revision')
     if(known!==null&&/^\d+$/.test(known)){
-      const current=await env.DB.prepare('SELECT revision FROM workspace WHERE id=1').first()
+      const current=await store.read(true)
       const revision=current?.revision??0
       if(Number(known)===revision)return reply(200,{revision})
     }
   }
-  const row=await env.DB.prepare('SELECT revision,last_op,payload FROM workspace WHERE id=1').first();
+  const row=await store.read(false);
   const revision=row?.revision??0;
   const items=row?JSON.parse(row.payload):[];
   if(req.method==='GET') return reply(200,{revision,items});
@@ -80,12 +96,7 @@ async function handle(req,env) {
   }
   if(change.base!==revision) return reject(409,'stale');
   if(!valid(change.items,items)) return reject(422,'invalid_tree');
-  // One compare-and-swap statement, including the first writer race.
-  const result=await env.DB.prepare(
-    'INSERT INTO workspace (id,revision,last_op,payload,changed_ms) VALUES (1,?1,?2,?3,?4) '+
-    'ON CONFLICT(id) DO UPDATE SET revision=excluded.revision,last_op=excluded.last_op,'+
-    'payload=excluded.payload,changed_ms=excluded.changed_ms WHERE workspace.revision=?5'
-  ).bind(revision+1,change.op,payload,Date.now(),revision).run();
+  const result=await store.commit(revision,change.op,payload);
   return result.meta.changes===1?reply(200,{revision:revision+1}):reject(409,'stale');
 }
 export default { async fetch(req,env){

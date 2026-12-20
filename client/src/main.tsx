@@ -196,7 +196,7 @@ function App(){
    try{await io.connect(pair);location.reload()}
    catch(e){warn(e);locking(false)}
  }
- const authAvailable=!io.offline&&(native||location.port!=='17831')
+ const authAvailable=!io.cloud&&!io.offline&&(native||location.port!=='17831')
  const hasAccount=!!io.account
  const credentials=<details className="advanced"><summary>使用设备密钥 <ChevronDown/></summary>
    {native&&<input aria-label="同步服务地址" placeholder="HTTPS 服务地址" value={url} onChange={e=>address(e.target.value)}/>}
@@ -204,7 +204,9 @@ function App(){
    <button className="soft" disabled={connecting||!token.trim()||(native&&!url.trim())} onClick={()=>connect([native?url.trim():'',token.trim()])}>{connecting?'连接中…':'连接服务'}</button>
  </details>
  const seedButton=native&&!demo&&w.ready&&snap.revision===0&&<button className="soft" disabled={!!w.draft||w.busy} onClick={()=>io.localSnapshot().then(v=>{seedSource(v);open('seed')}).catch(warn)}>从本机清单开始同步</button>
- const syncForm=io.androidApp?<p>安卓体验版保存在这台设备。清除应用数据、卸载或更换设备前，请先导出 JSON 备份。</p>:io.offline?<p>离线版只保存在当前浏览器。移动文件、更换浏览器或清理浏览数据前，请先导出备份。使用账号同步请打开完整版。</p>:hasAccount?<>{seedButton}<button className="soft" onClick={()=>open('account')}><CircleUserRound/>{io.account?.username} · 账号与设备</button></>:paired?<><p>{demo?'正在与本机网页共享演示清单。断开后回到原来的本机清单。':native?'当前使用服务器清单。本机清单独立保留。':'当前浏览器已连接同步服务。'}</p>
+ const syncForm=io.cloud?<><p>已用 ChatGPT 账号登录。在电脑和手机浏览器打开同一网址，登录同一账号即可同步。桌面应用和离线 APK 的清单需手动导入。</p>
+   <div className="actions"><button className="soft" onClick={()=>navigator.clipboard.writeText(location.origin+'/').then(()=>tell('已复制私人清单网址')).catch(()=>tell('请从浏览器地址栏复制网址'))}>复制清单网址</button>
+   <button disabled={w.busy||!!w.draft} className="soft" onClick={()=>location.assign('/signout-with-chatgpt')}>退出登录</button></div></>:io.androidApp?<p>安卓体验版保存在这台设备。清除应用数据、卸载或更换设备前，请先导出 JSON 备份。</p>:io.offline?<p>离线版只保存在当前浏览器。移动文件、更换浏览器或清理浏览数据前，请先导出备份。使用账号同步请打开完整版。</p>:hasAccount?<>{seedButton}<button className="soft" onClick={()=>open('account')}><CircleUserRound/>{io.account?.username} · 账号与设备</button></>:paired?<><p>{demo?'正在与本机网页共享演示清单。断开后回到原来的本机清单。':native?'当前使用服务器清单。本机清单独立保留。':'当前浏览器已连接同步服务。'}</p>
    {seedButton}
    <div className="actions"><button disabled={connecting} onClick={()=>connect(['',''])}>{native?'断开并返回本机':'断开连接'}</button></div></>:<>
    {authAvailable?<button className="primary" onClick={()=>open('account')}><CircleUserRound/> 登录或注册</button>:<p>当前为演示清单。使用账号请打开已启用登录的服务。</p>}
@@ -272,7 +274,7 @@ function App(){
       try{await io.seedEmptyServer(seed);await w.refresh();close();tell('已复制到服务器')}catch(e){warn(e)}finally{locking(false)}
     }}>确认复制</button></div></>)
   if(kind==='sync')return dialog('同步与备份',<>
-    <div className="line"><Database/>{io.offline?'离线存储':hasAccount?'账号清单':demo?'本机网页演示':paired?'已连接服务器':native?'本机 SQLite':'本机网页演示'} · 版本 {snap.revision}<button className="icon" onClick={()=>w.refresh().then(()=>tell('已检查更新'))}><RefreshCw/></button></div>
+    <div className="line"><Database/>{io.cloud?'私人云清单':io.offline?'离线存储':hasAccount?'账号清单':demo?'本机网页演示':paired?'已连接服务器':native?'本机 SQLite':'本机网页演示'} · 版本 {snap.revision}<button className="icon" onClick={()=>w.refresh().then(()=>tell('已检查更新'))}><RefreshCw/></button></div>
     <div className="line wrap"><button className="soft" onClick={()=>download()}><Download/>导出备份</button><Files accept=".json" onPick={async f=>{try{if(f.size>64000000)throw Error('备份超过 64 MB');restoreLayout(false);prepare(fromMac(JSON.parse(await f.text())));open('import')}catch(e){warn(e)}}}><FileUp/>从备份恢复</Files></div>{syncForm}</>)
   if(kind==='import'&&stage)return dialog('从备份恢复？',<>
    <p>共 {stage.items.length} 项，含 {stage.items.filter(n=>n.deleted).length} 个已删除分支。{io.offline||native&&!io.connection[0]?'将替换当前清单，建议先导出备份。':'备份以外的现有项目将移入已删除。'}</p>
@@ -330,6 +332,7 @@ function App(){
      <b data-tauri-drag-region>ToDoFlow</b>
      <button className="icon" title="上一级" disabled={!selected} onClick={back}><ChevronLeft/></button><button className="icon forward" title="前进" disabled={!future.length} onClick={forward}><ChevronRight/></button>
      <span data-tauri-drag-region className="grow"/>
+     {io.cloud&&<button className="accountBtn" title="私人云清单" onClick={()=>open('sync')}><Cloud/><span>{mobile?'云端':'私人清单'}</span></button>}
      {!mobile&&authAvailable&&(!paired||hasAccount)&&<button className="accountBtn" onClick={()=>open('account')} title={hasAccount?'账号与设备':'登录或注册'}><CircleUserRound/><span>{io.account?.username||'登录'}</span></button>}
      <button className="ai" onClick={()=>open('ai')}><Sparkles/> AI</button>
      <button className="icon" title="搜索" onClick={()=>{query('');open('search')}}><Search/></button>
@@ -341,11 +344,11 @@ function App(){
    {(w.error||w.draft)&&<button className="banner" onClick={()=>open(w.draft?'draft':'sync')}>{w.draft?'有未保存的修改，点击处理':w.error}<ChevronRight/></button>}
    <div ref={container} className="board" onWheel={e=>{if(e.shiftKey&&Math.abs(e.deltaY)>Math.abs(e.deltaX)){e.currentTarget.scrollLeft+=e.deltaY}}}>
     {pin&&!t.active(selected)?<button className="soft" onClick={()=>panel('close')}>此项已被删除，关闭小窗</button>:(mobile&&!pin?[selected]:columns).map(column)}
-    {!mobile&&!pin&&columns.length<visible&&<div className="welcome"><div className="emptyGlyph"><ChevronsRight/></div><b>选择{selected?'子项':'项目'}，展开下一栏</b><span>点击名称逐层查看，点击圆圈标记完成</span></div>}
+    {!mobile&&!pin&&columns.length<visible&&<div className="welcome"><div className="emptyGlyph"><ChevronsRight/></div>{io.cloud&&snap.items.length===0?<><b>开始你的第一份清单</b><span>在左侧新建项目，或从其他设备导入备份。</span><button className="soft" onClick={()=>open('sync')}><FileUp/>导入备份</button></>:<><b>选择{selected?'子项':'项目'}，展开下一栏</b><span>点击名称逐层查看，点击圆圈标记完成</span></>}</div>}
    </div>
    {!pin&&<footer><div ref={bar} className="crumb grow">{path.map((id,i)=><button className={i===path.length-1?'current':''} key={idOf(id)} onClick={()=>jump(id)}>{i?<ChevronRight/>:<LayoutGrid/>}{id?t.index.get(id)?.title:'我的项目'}</button>)}</div>
     {mobile&&t.path(selected).length<10&&<button className="fab" title="添加" onClick={()=>quickAdd(selected)}><Plus/></button>}
-    {!mobile&&<button className="syncbtn" title="同步与备份" onClick={()=>open('sync')}><span/>{w.draft?'有草稿':w.error?'连接异常':w.busy?'保存中':io.offline?'离线已保存':demo?'演示已同步':paired?'已同步':native?'本机已保存':'演示已同步'}</button>}
+    {!mobile&&<button className="syncbtn" title="同步与备份" onClick={()=>open('sync')}><span/>{w.draft?'有草稿':w.error?'连接异常':w.busy?'保存中':io.cloud?'云端已同步':io.offline?'离线已保存':demo?'演示已同步':paired?'已同步':native?'本机已保存':'演示已同步'}</button>}
     <button className="icon" title="更多操作" onClick={()=>open('more')}><MoreHorizontal/></button></footer>}
    {overlay()}{w.message&&<div role="status" className="toast">{w.message}</div>}
  </main>

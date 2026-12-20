@@ -102,7 +102,7 @@ export function useWorkspace(){
         io.load<string[]>(space.current+'pins',[]),io.load<Draft|null>(key('draft'),null)])
       let state=await io.read(-1)
       if(!state||!alive)return
-      if(!state.revision && (!io.native||!io.connection[0]) && io.profile==='main' && (io.native||!io.connection[1])){
+      if(!io.cloud && !state.revision && (!io.native||!io.connection[0]) && io.profile==='main' && (io.native||!io.connection[1])){
         const items=sample()
         try{state={items,revision:await io.save(items,0,crypto.randomUUID())}}
         catch(e){if(!String(e).includes('stale'))throw e;state=(await io.read(-1))!}
@@ -124,7 +124,7 @@ export function useWorkspace(){
       }
     }
     init().catch(e=>problem(String(e).replace(/^Error: /,'')))
-    const timer=setInterval(refresh,io.native?1600:2400)
+    const timer=setInterval(()=>{if(!io.cloud||!document.hidden)void refresh()},io.native?1600:io.cloud?5000:2400)
     const syncPins=async()=>{
       const next=await io.load<string[]>(space.current+'pins',[])
       pinRef.current=next;setPins(next)

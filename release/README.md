@@ -10,7 +10,7 @@
 | macOS Apple 芯片 | [ToDoFlow-macOS-arm64-0.3.0.zip](https://todoflow-next.teal-quail-5634.chatgpt.site/files/ToDoFlow-macOS-arm64-0.3.0.zip) | 6233808 |
 | Android 8+ 离线版 | [ToDoFlow-Android-0.3.0.apk](https://todoflow-next.teal-quail-5634.chatgpt.site/files/ToDoFlow-Android-0.3.0.apk) | 283194 |
 
-官网下载文件均已从公网匿名获取，逐一核对文件长度和 SHA-256。以下记录可独立于网站使用。
+[GitHub 预发布归档](https://github.com/RipWheeler-max/ToDoFlow/releases/tag/v0.3.0-preview.1) 已保存三端原始安装文件和校验清单。官网下载文件均已从公网匿名获取，逐一核对文件长度和 SHA-256。以下记录可独立于网站使用。
 
 ```text
 83f34a0c06764fa93ce0f9fe45ec7b8e736c8a35e1ac4d85ff951be29532e60a  ToDoFlow-Windows-x64-0.3.0.zip
@@ -21,7 +21,7 @@ f433df2507290ad0bda9073474874547175d5c96a9627aba009d1236677ce57a  ToDoFlow-Andro
 ### 安装与验证
 
 - Windows 使用 x64 便携包。将整个 ZIP 解压到可写目录，打开 ToDoFlow 文件夹里的 ToDoFlow.exe。保留 WebView2Loader.dll 和 agent 文件夹。需要 Microsoft Edge WebView2 运行时。离线清单无须 Node.js。EXE 没有 Windows 代码签名，已检查可执行文件架构和依赖，待真机运行。
-- Mac 端支持 Apple 芯片。解压后为 ToDoFlow Next.app，与旧版 Swift 应用独立。已核对 arm64 和解压后的本地签名，未通过 Apple 公证。命令行测试在 macOS 注册图形应用时退出，桌面启动有待复核。
+- Mac 端支持 Apple 芯片。解压后为 ToDoFlow Next.app，与旧版 Swift 应用独立。已核对 arm64 和解压后的本地签名，未通过 Apple 公证。命令行测试在 macOS 注册图形应用时退出。解压后为独立测试副本设置不同的应用标识和数据目录，重新本地签名，经桌面启动验证主窗口、分栏和账号面板。未验证互联网下载后首次运行的系统限制。
 - Android 使用系统 WebView 和离线数据。APK 通过 v2、v3 签名验证和 zipalign 校验，待真机测试。卸载前先从「更多操作 → 同步与备份」导出 JSON。
 - iOS 暂不发布。下载页不提供公共账号服务。不同电脑上的本机账号独立，跨设备同步需连接同一台 HTTPS 账号服务器。本机账号和本地 Agent 需要 Node.js 22.23 或更新版本。
 - 已执行 40 项应用与同步测试和 3 项 Rust 测试，全部通过。

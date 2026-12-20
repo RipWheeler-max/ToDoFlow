@@ -1,0 +1,104 @@
+import assert from 'node:assert/strict'
+import {test} from 'node:test'
+import {readFileSync} from 'node:fs'
+import {DatabaseSync} from 'node:sqlite'
+import worker from './worker.mjs'
+const host='https://cloud.test'
+function fixture(t){
+  const db=new DatabaseSync(':memory:')
+  db.exec(readFileSync(new URL('drizzle/0000_cloud.sql',import.meta.url),'utf8'))
+  t.after(()=>db.close())
+  const env={DB:{prepare(sql){const stmt=db.prepare(sql)
+    return {bind(...args){return {first:async()=>stmt.get(...args),run:async()=>({meta:stmt.run(...args)})}}}
+  }}}
+  function fetch(path,user,init={}){
+    const headers=new Headers(init.headers)
+    if(user)headers.set('oai-authenticated-user-id',user)
+    return worker.fetch(new Request(host+path,{...init,headers}),env)
+  }
+  async function browser(user){
+    const page=await fetch('/',user)
+    assert.equal(page.status,200)
+    const html=await page.text()
+    const space=html.match(/data-cloud="([a-f0-9]{64})"/)[1]
+    const headers={'x-todoflow-space':space,'content-type':'application/json'}
+    return {
+      html,space,
+      async get(revision){
+        const h={...headers}
+        if(revision!==undefined)h['x-todoflow-revision']=revision
+        const r=await fetch('/v1/sync',user,{headers:h})
+        assert.equal(r.status,200)
+        return r.json()
+      },
+      put(data,as=user,origin=host){
+        return fetch('/v1/sync',as,{method:'PUT',headers:{...headers,origin},body:JSON.stringify(data)})
+      }
+    }
+  }
+  return {fetch,browser}
+}
+function item(title,parent=null){
+  return {id:crypto.randomUUID(),title,parent,done:false,paused:false,rank:0,color:1,deadline:null,note:'',symbol:null,character:null,deleted:null}
+}
+const change=(base,items)=>({base,items,op:crypto.randomUUID()})
+test('未登录或缺少页面身份不能访问私人数据',async t=>{
+  const {fetch,browser}=fixture(t)
+  assert.equal((await fetch('/')).status,401)
+  assert.equal((await fetch('/v1/sync')).status,401)
+  assert.equal((await fetch('/v1/sync','A')).status,403)
+  const a=await browser('A')
+  assert.equal((await a.put(change(0,[]),'A','https://other.test')).status,403)
+  assert.equal((await a.put(change(0,[]),'B')).status,403)
+  assert.equal((await a.put(change(0,[]),null)).status,401)
+})
+test('同一账号跨浏览器双向同步，另一账号和切换前的标签页隔离',async t=>{
+  const {browser}=fixture(t)
+  const win=await browser('A'),android=await browser('A'),other=await browser('B')
+  assert.equal(win.space,android.space)
+  assert.notEqual(win.space,other.space)
+  assert.deepEqual(await win.get(),{revision:0,items:[]})
+  const root=item('项目'),child=item('任务',root.id),sub=item('子项',child.id)
+  const data=change(0,[root,child,sub])
+  assert.equal((await win.put(data)).status,200)
+  assert.deepEqual(await android.get(),{revision:1,items:data.items})
+  assert.deepEqual(await win.get(1),{revision:1})
+  assert.equal((await android.put(change(1,[root,child,{...sub,done:true}]))).status,200)
+  assert.equal((await win.get()).items[2].done,true)
+  assert.deepEqual(await other.get(),{revision:0,items:[]})
+  assert.equal((await win.put(data,'B')).status,403)
+})
+test('首次并发写入只有一个成功，重复提交幂等且过期版本被拒绝',async t=>{
+  const {browser}=fixture(t)
+  const a=await browser('A'),b=await browser('A')
+  const x=change(0,[item('清单一')]),y=change(0,[item('清单二')])
+  const responses=await Promise.all([a.put(x),b.put(y)])
+  assert.deepEqual(responses.map(r=>r.status).sort(),[200,409])
+  const winner=responses[0].ok?x:y
+  assert.equal((await b.put(winner)).status,200)
+  assert.equal((await b.put(change(0,[]))).status,409)
+  assert.deepEqual(await a.get(),{revision:1,items:winner.items})
+})
+test('拒绝无效层级、硬删除和将本地图片随清单上传',async t=>{
+  const a=await fixture(t).browser('A')
+  const root=item('项目')
+  assert.equal((await a.put(change(0,[item('孤立',root.id)]))).status,422)
+  assert.equal((await a.put(change(0,[{...root,image:'data:'}]))).status,422)
+  assert.equal((await a.put(change(0,[root]))).status,200)
+  assert.equal((await a.put(change(1,[]))).status,422)
+  assert.equal((await a.get()).revision,1)
+})
+test('部署包内的脚本、样式、图标均可读取，页面不缓存，任意路径不能下载源文件',async t=>{
+  const {browser,fetch}=fixture(t)
+  const {html}=await browser('A')
+  const paths=Array.from(html.matchAll(/(?:href|src)="(\/[^"]+)"/g),m=>m[1])
+  assert(paths.some(p=>p.endsWith('.js'))&&paths.some(p=>p.endsWith('.css')))
+  for(const path of paths){
+    const resp=await fetch(path,'A')
+    assert.equal(resp.status,200)
+    assert.match(resp.headers.get('cache-control'),/no-store/)
+    assert((await resp.arrayBuffer()).byteLength>0)
+  }
+  for(const path of ['/.openai/hosting.json','/worker/index.js','/drizzle/0000_cloud.sql'])
+    assert.equal((await fetch(path,'A')).status,404)
+})
