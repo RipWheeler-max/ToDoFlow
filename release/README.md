@@ -1,0 +1,47 @@
+# ToDoFlow 下载与版本管理
+
+[公开下载页](https://todoflow-next.teal-quail-5634.chatgpt.site/) · [在线发布清单](https://todoflow-next.teal-quail-5634.chatgpt.site/release.json) · [私有问题跟踪](https://github.com/RipWheeler-max/ToDoFlow/issues)
+
+## 0.3.0 三端体验版 · 2026 年 12 月 20 日
+
+| 平台 | 下载 | 字节数 |
+| --- | --- | ---: |
+| Windows x64 | [ToDoFlow-Windows-x64-0.3.0.zip](https://todoflow-next.teal-quail-5634.chatgpt.site/files/ToDoFlow-Windows-x64-0.3.0.zip) | 8869403 |
+| macOS Apple 芯片 | [ToDoFlow-macOS-arm64-0.3.0.zip](https://todoflow-next.teal-quail-5634.chatgpt.site/files/ToDoFlow-macOS-arm64-0.3.0.zip) | 6233808 |
+| Android 8+ 离线版 | [ToDoFlow-Android-0.3.0.apk](https://todoflow-next.teal-quail-5634.chatgpt.site/files/ToDoFlow-Android-0.3.0.apk) | 283194 |
+
+官网下载文件均已从公网匿名获取，逐一核对文件长度和 SHA-256。以下记录可独立于网站使用。
+
+```text
+83f34a0c06764fa93ce0f9fe45ec7b8e736c8a35e1ac4d85ff951be29532e60a  ToDoFlow-Windows-x64-0.3.0.zip
+33e61b4cb84489649b3e99ccd2716740bbee167b31e7e07391a8d7c632a81781  ToDoFlow-macOS-arm64-0.3.0.zip
+f433df2507290ad0bda9073474874547175d5c96a9627aba009d1236677ce57a  ToDoFlow-Android-0.3.0.apk
+```
+
+### 安装与验证
+
+- Windows 使用 x64 便携包。将整个 ZIP 解压到可写目录，打开 ToDoFlow 文件夹里的 ToDoFlow.exe。保留 WebView2Loader.dll 和 agent 文件夹。需要 Microsoft Edge WebView2 运行时。离线清单无须 Node.js。EXE 没有 Windows 代码签名，已检查可执行文件架构和依赖，待真机运行。
+- Mac 端支持 Apple 芯片。解压后为 ToDoFlow Next.app，与旧版 Swift 应用独立。已核对 arm64 和解压后的本地签名，未通过 Apple 公证。命令行测试在 macOS 注册图形应用时退出，桌面启动有待复核。
+- Android 使用系统 WebView 和离线数据。APK 通过 v2、v3 签名验证和 zipalign 校验，待真机测试。卸载前先从「更多操作 → 同步与备份」导出 JSON。
+- iOS 暂不发布。下载页不提供公共账号服务。不同电脑上的本机账号独立，跨设备同步需连接同一台 HTTPS 账号服务器。本机账号和本地 Agent 需要 Node.js 22.23 或更新版本。
+- 已执行 40 项应用与同步测试和 3 项 Rust 测试，全部通过。
+
+在 Windows PowerShell 中可核对下载包，输出应和上表的 Windows 校验值一致。
+
+```powershell
+Get-FileHash -Algorithm SHA256 -LiteralPath ./ToDoFlow-Windows-x64-0.3.0.zip
+```
+
+### 构建记录
+
+- 账号同步开发基线为 [v0.3.0](https://github.com/RipWheeler-max/ToDoFlow/tree/v0.3.0)，提交 `fb37ae4982c01b6b45a792efbe210eba41f23729`。
+- 官网独立 Git 仓库的发布提交为 `2d275a886cd20d8857bf7fb0fdf9721be90830ce`，对应官网第 1 版。该提交保存静态页、下载文件和校验清单。
+- 本次发布时，Android 工程、桌面客户端改动与打包脚本尚待从开发机提交。请在收到完整源码并核对构建结果后再添加客户端发布标签，保留原基线标签。
+
+## 后续迭代
+
+1. 在私有 Issues 记录平台、版本、复现步骤、预期和实际结果。截图先遮住真实清单、账号和密钥。
+2. 修复时关联问题编号，保留复现测试。新版本更新应用版本、安卓 versionCode 和更新记录。安卓续签使用同一份本地密钥。签名文件、密码、个人数据和备份都放在 Git 与发布目录之外。
+3. 先用新建的测试清单验证多层新增、勾选、拖动、重启保留、导出和恢复。桌面端另测同一服务器的登录、双向修改和冲突提示。
+4. 记录完整源码提交、版本标签、产物哈希与官网版本。用匿名下载核对三端文件后再关闭对应问题。
+5. 如需回退官网，重新发布上一次已验证的网站版本，并核对该版本的清单。回退客户端前先导出数据，先在独立目录验证恢复。不要覆盖旧版 Swift 数据或移动已发布标签。
