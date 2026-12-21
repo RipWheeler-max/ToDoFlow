@@ -1,6 +1,8 @@
+import {identity,config} from './identity.mjs'
+import {ingest,accountDay,count,prune} from './insights.mjs'
 import {emailAccess,webOwner} from './email.mjs'
-// Use only behind Sites' authenticated dispatch. Do not expose a standalone
-// HTTP server that forwards client-supplied infrastructure identity headers.
+// Standalone deployments never trust platform identity headers. The legacy
+// TRUST_SITES_IDENTITY opt-in requires Sites' authenticated dispatch.
 import {syncWorkspace} from '../sync/worker/index.js'
 import {assets,publicSite} from './generated/assets.mjs'
 import {devices,deviceOwner,digest,fail,reply} from './devices.mjs'
@@ -39,37 +41,58 @@ async function clearWorkspace(req,db,owner){
     Number(rev)===0
       ?db.prepare("INSERT OR IGNORE INTO personal_workspaces(owner,revision,last_op,payload,changed_ms) VALUES (?,1,?,'[]',?)").bind(owner,op,Date.now())
       :db.prepare("UPDATE personal_workspaces SET revision=revision+1,last_op=?,payload='[]',changed_ms=? WHERE owner=? AND revision=?").bind(op,Date.now(),owner,Number(rev)),
+    db.prepare('DELETE FROM device_approvals WHERE owner=? AND EXISTS (SELECT 1 FROM personal_workspaces WHERE owner=? AND last_op=?)').bind(owner,owner,op),
     db.prepare('DELETE FROM desktop_devices WHERE owner=? AND EXISTS (SELECT 1 FROM personal_workspaces WHERE owner=? AND last_op=?)').bind(owner,owner,op)
   ])
   return changed.meta.changes===1?reply({ok:true}):fail(409,'stale')
 }
-async function handle(req,env){
+async function recorded(req,env,owner,ctx){
+ const result=await syncWorkspace(req,store(env.DB,owner))
+ if(publicSite&&ctx?.waitUntil){
+   const metric=result.status===409?'conflict':!result.ok?'sync_error':req.method==='PUT'?'write':!req.headers.has('x-todoflow-revision')?'open':result.headers.get('x-todoflow-snapshot')==='1'?'pull':null
+   if(metric)ctx.waitUntil(Promise.all([count(env.DB,metric),...(result.ok?[accountDay(env.DB,owner)]:[])]).catch(()=>{}))
+ }
+ return result
+}
+async function handle(req,env,ctx){
   const url=new URL(req.url)
   let path=url.pathname==='/'?'/index.html':url.pathname
-  const user=req.headers.get('oai-authenticated-user-id')
+  const user=env.TRUST_SITES_IDENTITY==='true'||!publicSite?req.headers.get('oai-authenticated-user-id'):null
   const auth=req.headers.get('authorization')
   const session=publicSite?req.headers.get('x-todoflow-session'):null
   const browser=session?await webOwner(env.DB,session):user?await digest('todoflow:cloud:v1:'+user):null
+  if(publicSite&&path==='/v1/auth/usage'&&!auth&&!session&&!req.headers.has('origin'))return ingest(req,env,false)
+  if(publicSite&&path==='/v1/download'&&!auth&&!session)return ingest(req,env,true)
+  if(publicSite&&path==='/v1/config'&&req.method==='GET')return reply({firebase:config(env),legacy:env.LEGACY_EMAIL==='true'&&!config(env),sites:env.TRUST_SITES_IDENTITY==='true'})
   if(path.startsWith('/v1/')){
     const origin=req.headers.get('origin')
     if((origin&&origin!==url.origin)||req.headers.get('sec-fetch-site')==='cross-site')return fail(403,'cross_origin')
-    if(publicSite&&path.startsWith('/v1/auth/'))return emailAccess(req,env.DB,path.slice('/v1/auth/'.length))
+    if(publicSite&&path.startsWith('/v1/auth/')){
+      const action=path.slice('/v1/auth/'.length)
+      if(['firebase','admin','redeem'].includes(action)){
+        const result=await identity(req,env,action)
+        if(action==='admin'&&result.ok)return reply({snapshot:await result.json(),layout:assets['/ops.html'][1]})
+        return result
+      }
+      if(action!=='logout'&&(env.LEGACY_EMAIL!=='true'||config(env)))return fail(403,'verified_login_required')
+      return emailAccess(req,env.DB,action)
+    }
     if(session&&!browser)return fail(401,'session_expired')
     if(publicSite&&auth&&path==='/v1/sync'){
       if(browser||req.headers.has('x-todoflow-space'))return fail(403,'ambiguous_identity')
       const owner=await deviceOwner(env.DB,auth)
       if(!owner)return fail(401,'unauthorized')
-      const result=await syncWorkspace(req,store(env.DB,owner))
+      const result=await recorded(req,env,owner,ctx)
       if(result.ok&&req.method==='GET'&&!req.headers.has('x-todoflow-revision')){
         // Different grants for the same account must reopen its own local drafts.
         const workspace=await digest('todoflow:devices:local:'+owner)
-        return reply({...await result.json(),workspace})
+        return reply({...await result.json(),workspace,delta:true})
       }
       return result
     }
     if(!browser)return fail(401,'sign_in_required')
     if(auth||req.headers.get('x-todoflow-space')!==browser)return fail(403,'session_changed')
-    if(path==='/v1/sync')return syncWorkspace(req,store(env.DB,browser))
+    if(path==='/v1/sync')return recorded(req,env,browser,ctx)
     if(publicSite&&path==='/v1/devices')return devices(req,env.DB,browser)
     if(publicSite&&path==='/v1/clear')return clearWorkspace(req,env.DB,browser)
     return fail(404,'not_found')
@@ -78,18 +101,21 @@ async function handle(req,env){
   if(!browser&&!publicSite)return fail(401,'sign_in_required')
   if(publicSite&&path==='/legacy'&&!browser)return Response.redirect(url.origin+'/',302)
   if(publicSite&&(path==='/privacy'||path==='/index.html')){
-    return new Response(req.method==='HEAD'?null:(path==='/privacy'?assets['/login.html'][1].replace('<details id="privacy">','<details open id="privacy">'):assets['/login.html'][1]),{headers:{...baseHeaders,'content-type':'text/html; charset=utf-8'}})
+    const cfg=config(env)
+    const csp=cfg?baseHeaders['content-security-policy'].replace("script-src 'self'", "script-src 'self' https://www.gstatic.com https://apis.google.com").replace("connect-src 'self'", "connect-src 'self' https://*.googleapis.com https://apis.google.com https://api.github.com https://"+cfg.authDomain+"; frame-src https://"+cfg.authDomain+" https://accounts.google.com"):baseHeaders['content-security-policy']
+    return new Response(req.method==='HEAD'?null:(path==='/privacy'?assets['/login.html'][1].replace('<details id="privacy">','<details open id="privacy">'):assets['/login.html'][1]),{headers:{...baseHeaders,'content-security-policy':csp,'content-type':'text/html; charset=utf-8'}})
   }
   if(publicSite&&path==='/app'){
     return new Response(req.method==='HEAD'?null:assets['/index.html'][1].replace('<html ','<html data-email="true" data-community="true" '),{headers:{...baseHeaders,'content-type':'text/html; charset=utf-8'}})
   }
   if(path==='/legacy'&&publicSite)path='/index.html'
+  if(path==='/ops.html')return fail(404,'not_found')
   if(!Object.hasOwn(assets,path))return fail(404,'not_found')
   const [type,content]=assets[path]
   const data=path==='/index.html'?content.replace('<html ','<html data-cloud="'+browser+'" '+(publicSite?'data-community="true" ':'')):
     type==='image/png'?Uint8Array.from(atob(content),ch=>ch.charCodeAt(0)):content
   return new Response(req.method==='HEAD'?null:data,{headers:{...baseHeaders,'content-type':type}})
 }
-export default {async fetch(req,env){
-  try{return await handle(req,env)}catch{return fail(503,'unavailable')}
+export default {async scheduled(event,env){await prune(env.DB)},async fetch(req,env,ctx){
+  try{return await handle(req,env,ctx)}catch{return fail(503,'unavailable')}
 }}

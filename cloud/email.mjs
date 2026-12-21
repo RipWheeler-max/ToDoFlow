@@ -15,7 +15,7 @@ async function matches(a,b){
  const data=encode('todoflow:verify:v1')
  return crypto.subtle.verify('HMAC',key,await crypto.subtle.sign('HMAC',candidate,data),data)
 }
-async function permit(db,bucket,limit,now,period){
+export async function permit(db,bucket,limit,now,period){
  const row=await db.prepare('INSERT INTO login_limits(bucket,ends_ms,attempts) VALUES(?,?,1) ON CONFLICT(bucket) DO UPDATE SET attempts=CASE WHEN ends_ms<=? THEN 1 ELSE attempts+1 END, ends_ms=CASE WHEN ends_ms<=? THEN excluded.ends_ms ELSE ends_ms END RETURNING attempts').bind(bucket,now+period,now,now).first()
  return row.attempts<=limit
 }
@@ -53,8 +53,11 @@ export async function emailAccess(req,db,action){
    const created=await db.prepare('INSERT INTO email_accounts(address_hash,owner,salt,verifier,created_ms) VALUES(?,?,?,?,?) ON CONFLICT(address_hash) DO NOTHING').bind(address,owner,salt,verifier,now).run()
    if(!created.meta.changes)return fail(409,'registration_failed')
  }else if(!await matches(row?.verifier||random(),verifier)||!row)return fail(401,'invalid_login')
- const web=body.client==='web',token=(web?'tfw_':'tfd_')+random(),id=crypto.randomUUID(),expires=now+ttl
- const label=web?'网页 · 浏览器':body.client+' · 应用'
+ return issue(db,owner,body.client,now)
+}
+export async function issue(db,owner,client,now){
+ const web=client==='web',token=(web?'tfw_':'tfd_')+random(),id=crypto.randomUUID(),expires=now+ttl
+ const label=web?'网页 · 浏览器':client+' · 应用'
  await db.batch([
    db.prepare('DELETE FROM login_limits WHERE bucket IN (SELECT bucket FROM login_limits WHERE ends_ms<=? LIMIT 100)').bind(now),
    db.prepare('DELETE FROM desktop_devices WHERE owner=? AND expires_ms<=?').bind(owner,now),

@@ -108,8 +108,14 @@ fn setting(
 ) -> Result<Option<String>> {
     let db = open(&state.0)?;
     if let Some(s) = value {
+        // Never reassign a device's first automatic import to a different account.
+        let sql = if key == "first-sync-owner" {
+            "INSERT OR IGNORE INTO settings VALUES(?1,?2)"
+        } else {
+            "INSERT OR REPLACE INTO settings VALUES(?1,?2)"
+        };
         db.execute(
-            "INSERT OR REPLACE INTO settings VALUES(?1,?2)",
+            sql,
             params![key, s],
         )
         .map_err(err)?;
@@ -267,7 +273,7 @@ async fn auth_request(
 ) -> Result<Value> {
     if !matches!(
         action.as_str(),
-        "login" | "register" | "me" | "devices" | "logout" | "revoke" | "password"
+        "login" | "register" | "usage" | "redeem" | "me" | "devices" | "logout" | "revoke" | "password"
     ) || body.as_ref().is_some_and(|s| s.len() > 4096)
         || matches!(action.as_str(), "me" | "devices") != body.is_none()
     {
@@ -275,6 +281,7 @@ async fn auth_request(
     }
     transport(url, token, body, None, Some(&action)).await
 }
+const CLOUD_ORIGIN: &str = "https://todoflow-cloud.roguesky029.workers.dev/";
 async fn transport(
     url: String,
     token: String,
@@ -284,6 +291,11 @@ async fn transport(
 ) -> Result<Value> {
     use http_body_util::{BodyExt, Full, Limited};
     use hyper::{body::Bytes, Request, Uri};
+    if (token.starts_with("tfd_") || matches!(auth, Some("redeem" | "usage")))
+        && url != format!("{CLOUD_ORIGIN}v1/sync")
+    {
+        return Err("请使用指定的云清单服务".into());
+    }
     let uri = url.parse::<Uri>().map_err(err)?;
     if (uri.scheme_str() != Some("https")
         && !(uri.scheme_str() == Some("http")
@@ -294,7 +306,7 @@ async fn transport(
     {
         return Err("请使用 HTTPS 或本机同步地址".into());
     }
-    let public_auth = matches!(auth, Some("register" | "login"));
+    let public_auth = matches!(auth, Some("register" | "login" | "redeem" | "usage"));
     let local_preview =
         auth.is_none() && url == "http://127.0.0.1:17831/v1/sync" && token.is_empty();
     if !local_preview
@@ -352,8 +364,14 @@ async fn transport(
 }
 
 #[tauri::command]
-fn open_cloud() -> Result<()> {
-    launch_url("https://todoflow-cloud.teal-quail-5634.chatgpt.site/")
+fn open_cloud(challenge: Option<String>) -> Result<()> {
+    let base = CLOUD_ORIGIN;
+    match challenge {
+        None => launch_url(base),
+        Some(s) if s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit()) =>
+            launch_url(&format!("{base}#pair={s}")),
+        _ => Err("无效的设备授权请求".into()),
+    }
 }
 #[tauri::command]
 fn open_release(github: bool) -> Result<()> {
@@ -386,7 +404,7 @@ async fn check_release(github: bool) -> Result<Value> {
         serde_json::from_slice(&bytes).map_err(err)
     }).await.map_err(|_| "检查更新超时".to_string())?
 }
-fn launch_url(url: &'static str) -> Result<()> {
+fn launch_url(url: &str) -> Result<()> {
     // Only launch the public login page. No key or account data in the URL.
     #[cfg(target_os = "macos")]
     let launcher = "/usr/bin/open";

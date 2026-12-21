@@ -150,7 +150,7 @@ export function AndroidHome(props:HomeProps){
  const settingsRow=(kind:string,label:string,icon:ReactNode,extra='')=><button className="ah-setting" onClick={()=>open(kind)}>{icon}<span>{label}</span>{extra&&<small>{extra}</small>}<ChevronRight/></button>
  const settings=<>
    <section className="ah-group">
-    {props.canLogin&&!props.connected&&settingsRow('account','邮箱登录 / 注册',<Cloud/>)}
+    {props.canLogin&&!props.connected&&settingsRow('account','立即登录 · 云同步',<Cloud/>)}
     {props.connected&&settingsRow('sync','我的云清单',<CloudCheck/>,w.error?'连接异常':w.busy?'保存中':'已连接')}
     {settingsRow('sync','同步与备份',<Database/>,props.connected?'':'仅本机')}
    </section>
@@ -161,7 +161,7 @@ export function AndroidHome(props:HomeProps){
    </section>
    <section className="ah-group">
     <div className="ah-history"><button onClick={()=>w.history()}><Undo2/>撤销</button><button onClick={()=>w.history(true)}><Redo2/>重做</button></div>
-    {settingsRow('versions','版本与更新',<RefreshCw/>,'0.3.3')}
+    {settingsRow('versions','版本与更新',<RefreshCw/>,'0.4.0')}
    </section>
    <p className="ah-signature">ToDoFlow</p>
  </>

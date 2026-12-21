@@ -79,7 +79,11 @@ export async function syncWorkspace(req,store) {
   const row=await store.read(false);
   const revision=row?.revision??0;
   const items=row?JSON.parse(row.payload):[];
-  if(req.method==='GET') return reply(200,{revision,items});
+  if(req.method==='GET'){
+    const snapshot=reply(200,{revision,items});
+    snapshot.headers.set('x-todoflow-snapshot','1');
+    return snapshot;
+  }
   if (req.headers.get('content-type')?.split(';')[0].trim()!=='application/json') return reject(415,'json_required');
   if (+req.headers.get('content-length')>maxBytes) return reject(413,'too_large');
   const body=await req.arrayBuffer();
@@ -88,8 +92,22 @@ export async function syncWorkspace(req,store) {
   try {change=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(body));} catch {return reject(400,'invalid_json');}
   if (!change || typeof change.op!=='string' || !uuid.test(change.op) ||
       !Number.isSafeInteger(change.base) || change.base<0 ||
-      Object.keys(change).some(key=>!['op','base','items'].includes(key))) return reject(400,'bad_request');
+      Object.keys(change).some(key=>!['op','base','items','changes'].includes(key)) ||
+      ('items' in change)===('changes' in change)) return reject(400,'bad_request');
+  if('changes' in change){
+    if(!Array.isArray(change.changes)||!change.changes.length||change.changes.length>5000)
+      return reject(400,'bad_patch');
+    const merged=new Map(items.map(item=>[item.id,item]));
+    const seen=new Set();
+    for(const t of change.changes){
+      if(!t||typeof t.id!=='string'||seen.has(t.id))return reject(422,'invalid_patch');
+      seen.add(t.id);
+      merged.set(t.id,t);
+    }
+    change.items=[...merged.values()];
+  }
   const payload=JSON.stringify(change.items);
+  if(new TextEncoder().encode(payload).byteLength>maxBytes)return reject(413,'too_large');
   if(row?.last_op===change.op){
     if (row.payload!==payload || change.base!==revision-1) return reject(409,'op_reused');
     return reply(200,{revision});

@@ -9,5 +9,6 @@ const body=await html.text()
 if(body.includes('id="emailLogin"')){
  assert.match(readFileSync('dist/drizzle/0002_email.sql','utf8'),/email_accounts/)
  assert.match(body,/邮箱登录/)
+ assert.match(readFileSync('dist/drizzle/0003_insights.sql','utf8'),/identity_links/)
 }else assert.match(body,/data-cloud="[a-f0-9]{64}"/)
-console.log('Private client and Worker verified')
+console.log('Community client and Worker verified')

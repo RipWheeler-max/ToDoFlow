@@ -92,6 +92,9 @@ public final class MainActivity extends Activity {
     }
 
     private final class BackupWriter {
+        @JavascriptInterface public void pair(String challenge){
+            if(challenge!=null&&challenge.matches("[0-9a-f]{64}"))launch(CloudTransport.SITE+"#pair="+challenge);
+        }
         @JavascriptInterface public void openCloud(){launch(CloudTransport.SITE);}
         @JavascriptInterface public void openRelease(boolean github){launch(github?CloudTransport.REPO:CloudTransport.HOME+"#downloads");}
         private void launch(String url){

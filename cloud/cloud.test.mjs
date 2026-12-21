@@ -10,8 +10,9 @@ function fixture(t){
   db.exec(readFileSync(new URL('drizzle/0000_cloud.sql',import.meta.url),'utf8'))
   db.exec(readFileSync(new URL('drizzle/0001_devices.sql',import.meta.url),'utf8'))
   db.exec(readFileSync(new URL('drizzle/0002_email.sql',import.meta.url),'utf8'))
+  db.exec(readFileSync(new URL('drizzle/0003_insights.sql',import.meta.url),'utf8'))
   t.after(()=>db.close())
-  const env={DB:{batch:async queries=>Promise.all(queries.map(q=>q.run())),prepare(sql){const stmt=db.prepare(sql)
+  const env={LEGACY_EMAIL:'true',TRUST_SITES_IDENTITY:'true',DB:{batch:async queries=>Promise.all(queries.map(q=>q.run())),prepare(sql){const stmt=db.prepare(sql)
     return {bind(...args){return {first:async()=>stmt.get(...args),all:async()=>({results:stmt.all(...args)}),run:async()=>({meta:stmt.run(...args)})}}}
   }}}
   function fetch(path,user,init={}){
@@ -41,7 +42,7 @@ function fixture(t){
       }
     }
   }
-  return {fetch,browser}
+  return {fetch,browser,env,db}
 }
 function item(title,parent=null){
   return {id:crypto.randomUUID(),title,parent,done:false,paused:false,rank:0,color:1,deadline:null,note:'',symbol:null,character:null,deleted:null}
@@ -238,3 +239,159 @@ if(publicSite){
   for(const url of ['/app','/login.js','/email.mjs'])assert.equal((await fetch(url)).status,200)
  })
 }
+
+// Use a local, deterministic provider response. No real Firebase identity or network access.
+import {digest} from './devices.mjs'
+import {report,prune,day} from './insights.mjs'
+function isolated(t){
+ const {fetch,env,db}=fixture(t)
+ delete env.LEGACY_EMAIL
+ delete env.TRUST_SITES_IDENTITY
+ Object.assign(env,{FIREBASE_PROJECT:'fixture-app',FIREBASE_KEY:'fixture',FIREBASE_APP:'test',OWNER_UID:'owner'})
+ const issued=new Map(),now=Math.floor(Date.now()/1000)
+ const token=(sub,patch={},user={})=>{
+   const claims={sub,iss:'https://securetoken.google.com/fixture-app',aud:'fixture-app',exp:now+3600,
+      auth_time:now,iat:now,email_verified:true,firebase:{sign_in_provider:'google.com'},...patch}
+   const value='fixture.'+Buffer.from(JSON.stringify(claims)).toString('base64url')+'.'+crypto.randomUUID()
+   issued.set(value,{localId:sub,emailVerified:true,...user})
+   return value
+ }
+ t.mock.method(globalThis,'fetch',async(url,request)=>{
+   assert.equal(url,'https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=fixture')
+   const record=issued.get(JSON.parse(request.body).idToken)
+   return record?Response.json({users:[record]}):Response.json({},{status:400})
+ })
+ const post=(route,body,headers={})=>fetch('/v1/'+route,null,{method:'POST',body:JSON.stringify(body),headers:{'content-type':'application/json',...headers}})
+ const web=async user=>{const res=await post('auth/firebase',{token:token(user)});assert.equal(res.status,200)
+   const {token:session,space}=await res.json()
+   return {'x-todoflow-session':session,'x-todoflow-space':space,'content-type':'application/json'}
+ }
+ const sync=(headers,data,ctx)=>worker.fetch(new Request(host+'/v1/sync',{headers,method:data?'PUT':'GET',body:data?JSON.stringify(data):undefined}),env,ctx)
+ return {post,token,fetch,env,db,web,sync}
+}
+test('独立部署忽略平台身份头，禁用旧注册，未验证、已撤销或错误项目均不能登录',async t=>{
+ const {token,post,fetch,env}=isolated(t)
+ assert.equal((await fetch('/v1/sync','owner')).status,401)
+ assert.equal((await post('auth/register',{})).status,403)
+ const configuration=await (await fetch('/v1/config')).json()
+ assert.equal(configuration.sites,false)
+ assert.ok(!JSON.stringify(configuration).includes('owner'))
+ for(const v of ['a.b.c',token('a',{aud:'other'}),token('a',{iss:'other'}),token('a',{email_verified:false}),
+    token('a',{exp:1}),token('a',{iat:Date.now()}),token('a',{}, {disabled:true}),token('a',{}, {emailVerified:false}),
+    token('a',{}, {validSince:String(Date.now()/1000+100)}),token('a',{}, {localId:'other'})])
+    assert.equal((await post('auth/firebase',{token:v})).status,401)
+ const verified=token('a',{firebase:{sign_in_provider:'password'}})
+ assert.equal((await post('auth/firebase',{token:verified})).status,200)
+ delete env.FIREBASE_APP
+ assert.equal((await post('auth/firebase',{token:verified})).status,503)
+})
+test('后台只允许最近验证的指定 Google UID，汇总中不含清单、授权、UID 和设备编号',async t=>{
+ const {fetch,web,sync,post,token,env}=isolated(t)
+ const a=await web('ordinary')
+ const task=item('绝不能出现在运营数据中')
+ assert.equal((await sync(a,change(0,[task]))).status,200)
+ assert.equal((await fetch('/ops.html')).status,404)
+ for(const v of [token('ordinary'),token('owner',{firebase:{sign_in_provider:'password'}}),token('owner',{auth_time:1})]){
+   const denied=await post('auth/admin',{token:v})
+   assert.equal(denied.status,403)
+   assert.ok(!(await denied.text()).includes('运营概览'))
+ }
+ const controller=token('owner')
+ const res=await post('auth/admin',{token:controller})
+ assert.equal(res.status,200)
+ assert.match(res.headers.get('cache-control'),/no-store/)
+ const {snapshot,layout}=await res.json()
+ assert.match(layout,/运营概览/)
+ assert.deepEqual(Object.keys(snapshot.ranges),['7','30','90'])
+ assert.equal(snapshot.ranges[7].total.spaces,1)
+ assert.equal(snapshot.usage,null)
+ for(const s of [task.title,task.id,'ordinary',controller,a['x-todoflow-session'],a['x-todoflow-space']])
+   assert.ok(!JSON.stringify(snapshot).includes(s))
+ delete env.OWNER_UID
+ assert.equal((await post('auth/admin',{token:controller})).status,403)
+})
+test('三端与网页使用同一账号，授权只能兑换一次，另一账号看不到内容',async t=>{
+ const {web,sync,post,token}=isolated(t)
+ const a=await web('a'),other=await web('b')
+ const task=item('三端同步')
+ assert.equal((await sync(a,change(0,[task]))).status,200)
+ for(const client of ['Android','Mac','Windows']){
+   const secret=await digest(crypto.randomUUID()),challenge=await digest(secret)
+   const approve=()=>post('auth/firebase',{token:token('a'),challenge})
+   const redeem=()=>post('auth/redeem',{secret,client})
+   assert.equal((await approve()).status,200)
+   const result=await Promise.all([redeem(),redeem()])
+   assert.deepEqual(result.map(r=>r.status).sort(),[200,401])
+   assert.equal((await approve()).status,409)
+   const {token:key}=await result.find(r=>r.ok).json()
+   const data=await (await sync({authorization:'Bearer '+key})).json()
+   assert.equal(data.delta,true)
+   assert.deepEqual(data.items,[task])
+ }
+ assert.deepEqual((await (await sync(other)).json()).items,[])
+ assert.equal((await web('a'))['x-todoflow-space'],a['x-todoflow-space'])
+})
+test('清空时撤销未兑换的许可，超时后也不能兑换',async t=>{
+ const {web,post,fetch,token}=isolated(t)
+ const headers=await web('a')
+ async function pair(uid){
+   const secret=await digest(crypto.randomUUID()),challenge=await digest(secret)
+   assert.equal((await post('auth/firebase',{token:token(uid),challenge})).status,200)
+   return ()=>post('auth/redeem',{secret,client:'Android'})
+ }
+ const a=await pair('a'),b=await pair('b'),c=await pair('c')
+ const clear=await fetch('/v1/clear',null,{method:'DELETE',headers:{...headers,'x-confirm-clear':'clear-my-workspace','x-todoflow-revision':'0'}})
+ assert.equal(clear.status,200)
+ assert.equal((await a()).status,401)
+ assert.equal((await b()).status,200)
+ const now=Date.now()
+ t.mock.method(Date,'now',()=>now+181000)
+ assert.equal((await c()).status,401)
+})
+test('增量写入幂等，拒绝过期、冲突、孤立项和重复编号，空轮询不计活跃',async t=>{
+ const {sync,web,env}=isolated(t)
+ const a=await web('changes'),x=item('根'),y=item('子项',x.id)
+ const pending=[],ctx={waitUntil:p=>pending.push(p)}
+ await sync(a,change(0,[x,y]),ctx)
+ const changed={...y,done:true},delta={base:1,op:crypto.randomUUID(),changes:[changed]}
+ for(let i=0;i<2;i++)assert.equal((await sync(a,delta,ctx)).status,200)
+ assert.equal((await sync(a,{...delta,op:crypto.randomUUID()},ctx)).status,409)
+ for(const bad of [{changes:[x,x]},{changes:[{...x,parent:y.id}]},{changes:[]},{items:[x,y],changes:[x]}])
+   assert.ok([400,422].includes((await sync(a,{...delta,op:crypto.randomUUID(),base:2,...bad})).status))
+ const poll=rev=>sync({...a,'x-todoflow-revision':String(rev)},undefined,ctx).then(r=>r.json())
+ assert.deepEqual(await poll(2),{revision:2})
+ assert.deepEqual(await poll(1),{revision:2,items:[x,changed]})
+ await Promise.all(pending)
+ const r=await report(env.DB,7)
+ assert.equal(r.active,1)
+ assert.deepEqual(Object.fromEntries(r.metrics.map(m=>[m.metric,m.total])),{write:3,conflict:1,pull:1})
+})
+test('设备统计按日去重，按数字比较版本，留存到期清理，拒收额外字段和跨站点击',async t=>{
+ const {post,env,db}=isolated(t)
+ const installation=crypto.randomUUID(),start=Date.now()
+ let offset=0
+ t.mock.method(Date,'now',()=>start+offset*86400000)
+ const sample=(version,extra={})=>post('auth/usage',{platform:'Android',version,installation,...extra})
+ for(const extra of [{note:'私人'},{platform:'iOS'},{installation:'x'},{version:'3.2'}])assert.equal((await sample('0.4.0',extra)).status,400)
+ for(const [d,v] of [[0,'0.9.0'],[0,'0.9.0'],[1,'0.10.0'],[1,'0.10.0'],[7,'0.9.1'],[30,'1.0.0']]){
+   offset=d
+   assert.equal((await sample(v)).status,200)
+ }
+ const click=origin=>post('download',{platform:'Windows',version:'0.4.0'},{origin,'content-type':'text/plain'})
+ assert.equal((await click('https://other.test')).status,403)
+ env.DOWNLOAD_ORIGIN='https://download.test'
+ assert.equal((await click(env.DOWNLOAD_ORIGIN)).status,200)
+ const r=await report(env.DB,90)
+ assert.deepEqual(r.daily.map(d=>d.n),[1,1,1,1])
+ assert.equal(r.retention[0].first,day(start))
+ for(const k of ['d1','d7','d30'])assert.equal(r.retention[0][k],1)
+ assert.equal(r.versions[0].version,'1.0.0')
+ assert.equal(r.upgrades,1)
+ assert.equal(r.changes.find(c=>c.version==='0.10.0').direction,'升级')
+ assert.equal(r.changes.find(c=>c.version==='0.9.1').direction,'回退')
+ assert.equal(r.metrics[0].total,1)
+ assert.ok(!JSON.stringify(db.prepare('SELECT * FROM activity_days').all()).includes(installation))
+ offset=180
+ await prune(env.DB)
+ assert.equal(db.prepare('SELECT count(*) n FROM activity_days').get().n,3)
+})

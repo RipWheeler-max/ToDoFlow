@@ -26,6 +26,7 @@ button:disabled{opacity:.6}#submit{width:100%;border-radius:.88rem;padding:.75re
 .secondary{display:flex;justify-content:space-between;align-items:center;margin-top:1rem;gap:.45rem;flex-wrap:wrap}
 .secondary button,.secondary a{font-size:.9rem;padding:0}.secondary a{color:#51607a}details a{font-size:.94rem}
 @media(max-height:720px){header,footer{padding:.72rem 5vw}main{padding-block:1.4rem}form{margin-top:1rem}}
+[hidden]{display:none!important}#google{width:100%;background:white;color:#202124;font-weight:550;padding:11px;border-radius:24px;border:1px solid #bfcad8;margin:1rem 0}#info{font-size:.94rem;color:#1654ac}#owner{margin-top:12px}
 </style></head>
 <body>
 <header><a class="logo" href="https://todoflow-next.teal-quail-5634.chatgpt.site/"><img src="/icon.png" alt="">ToDoFlow</a><a href="https://todoflow-next.teal-quail-5634.chatgpt.site/#downloads">下载应用</a></header>
@@ -33,21 +34,23 @@ button:disabled{opacity:.6}#submit{width:100%;border-radius:.88rem;padding:.75re
 <img src="/icon-512.png" alt="">
 <h1 id="heading">登录云清单</h1>
 <p>在不同设备上，接着完成同一份清单。</p>
-<form id="emailLogin" method="post">
+<p id="info" role="status">正在检查登录服务…</p>
+<button type="button" id="google" hidden>使用 Google 账号继续</button>
+<form hidden id="emailLogin"  method="post">
 <label>邮箱地址<input id="email" type="email" placeholder="name@example.com" autocomplete="username" maxlength="254" required autocapitalize="none" spellcheck="false"></label>
 <label>ToDoFlow 密码<input id="password" type="password" autocomplete="current-password" minlength="6" maxlength="128" placeholder="请输入 ToDoFlow 密码" required></label>
 <label id="confirm" hidden>确认密码<input id="again" type="password" autocomplete="new-password" maxlength="128" placeholder="再次输入密码"></label>
-<p id="notice" hidden>最少 6 位，建议使用更长的独立密码，请勿输入邮箱本身的密码。测试版暂不验证邮箱归属，也不支持邮件找回，请妥善保存密码。</p>
-<p id="error" role="alert"></p>
+<p id="notice" hidden>最少 6 位，建议使用更长的独立密码，请勿输入邮箱本身的密码。注册后请查收验证邮件。</p>
+
 <button id="submit" type="submit">邮箱登录</button>
 </form>
-<div class="secondary"><button id="change" type="button">第一次使用？注册账号</button><a href="/signin-with-chatgpt?return_to=%2Flegacy" target="_top">找回旧版清单</a></div>
+<p id="error" role="alert"></p><div class="secondary" hidden id="other"><button id="reset" hidden>忘记密码</button><button id="change" type="button">第一次使用？注册账号</button><a id="recover" hidden href="/signin-with-chatgpt?return_to=%2Flegacy" target="_top">找回旧版清单</a></div>
 <script type="module" src="/login.js"></script>
 <details id="privacy"><summary>我的数据会保存在哪里？</summary>
-<p>邮箱仅用作登录名，后台保存邮箱摘要及加盐的密码校验值。登录状态保留在当前浏览器标签页中，最长 7 天。登录不需要购买订阅。</p>
+<p>新服务使用 Firebase，Google 提供登录和邮箱验证，ToDoFlow 按独立用户编号存储清单。旧邮箱测试账号不自动关联。登录状态保留在当前浏览器标签页中，最长 7 天。登录不需要购买订阅。</p>
 <p>清单内容、备注、已删除项目和已授权设备信息保存在 Cloudflare D1，用于跨设备同步。背景图片、外观和未提交草稿保存在当前设备。站点由 GitHub 用户 RipWheeler-max 运营，管理员具有数据库管理权限。请勿存入密码或敏感资料。</p>
-<p>清单内容会保留至你主动清空。清空后保留账号、空间标识摘要、版本号和修改标记，防止旧设备重新上传已清空的数据。登录后可在「同步与备份」中导出、撤销设备授权或清空云端清单。旧版用户可以通过原登录方式打开旧清单并导出备份，再登录新账号恢复。相同邮箱不会自动合并。清空不会删除其他设备上的本地备份。共用设备上请退出并清除站点数据。</p>
-<p><a href="https://openai.com/policies/privacy-policy/">OpenAI 隐私政策</a> · <a href="https://github.com/RipWheeler-max/ToDoFlow/issues">联系维护者</a>。反馈中请勿公开个人信息。</p>
+<p>清单内容会保留至你主动清空。清空后保留账号、空间标识摘要、版本号和修改标记，防止旧设备重新上传已清空的数据。登录后可在「同步与备份」中导出、撤销设备授权或清空云端清单。请在旧版导出 JSON，再在新账号中恢复。相同邮箱不会自动合并。清空不会删除其他设备上的本地备份。共用设备上请退出并清除站点数据。</p>
+<p>官网单独统计下载点击、平台和版本。使用统计由你选择开启，只发送随机安装标识、平台及版本，不发送待办正文、邮箱或背景。云端按日汇总同步活动和错误，统计以 180 天为保留目标，定时分批清理。<a href="https://policies.google.com/privacy">Google 隐私政策</a></p><p><a href="https://openai.com/policies/privacy-policy/">OpenAI 隐私政策</a> · <a href="https://github.com/RipWheeler-max/ToDoFlow/issues">联系维护者</a>。反馈中请勿公开个人信息。</p>
 </details>
 </main>
 <footer><span>ToDoFlow · 多级待办</span><a href="https://github.com/RipWheeler-max/ToDoFlow">GitHub 开源项目</a></footer>

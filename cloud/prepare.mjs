@@ -4,6 +4,8 @@ import {join,resolve,extname} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {execFileSync} from 'node:child_process'
 import assert from 'node:assert/strict'
+import {targets} from './target.mjs'
+targets()
 const cloud=fileURLToPath(new URL('.',import.meta.url))
 const client=resolve(cloud,'../client')
 const out=join(cloud,'generated')
@@ -12,11 +14,14 @@ const run=(bin,args)=>execFileSync(join(client,'node_modules/.bin',bin),args,{cw
 run('tsc',['--noEmit'])
 run('vite',['build','--outDir',web,'--emptyOutDir'])
 const mime={'.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8','.html':'text/html; charset=utf-8','.png':'image/png','.webmanifest':'application/manifest+json'}
-const publicSite=process.argv.includes('--community')
+const publicSite=true
+if(process.argv.slice(2).includes('--private'))throw Error('私人同步站已停用')
 const checkoutArg=process.argv.slice(2).find(arg=>arg!=='--community')
 const assets={}
 if(publicSite)assets['/login.html']=['text/html; charset=utf-8',readFileSync(join(cloud,'login.html'),'utf8')]
 if(publicSite){
+  assets['/ops.js']=['text/javascript; charset=utf-8',readFileSync(join(cloud,'../ops/app.js'),'utf8')]
+  assets['/ops.html']=['text/html; charset=utf-8',readFileSync(join(cloud,'../ops/dashboard.html'),'utf8').replace('<script src="app.js"></script>','')]
   assets['/login.js']=['text/javascript; charset=utf-8',readFileSync(join(cloud,'login.js'),'utf8')]
   assets['/email.mjs']=['text/javascript; charset=utf-8',readFileSync(join(client,'src/email.mjs'),'utf8')]
 }
@@ -43,7 +48,7 @@ if(checkoutArg){
   const checkout=resolve(checkoutArg)
   const manifest=join(checkout,'.openai/hosting.json')
   const cfg=JSON.parse(readFileSync(manifest))
-  const expected=publicSite?{project_id:process.env.TODOFLOW_COMMUNITY_PROJECT}:JSON.parse(readFileSync(join(cloud,'../sync/.openai/hosting.json')))
+  const expected={project_id:process.env.TODOFLOW_COMMUNITY_PROJECT}
   assert(cfg.project_id&&cfg.project_id===expected.project_id&&!cfg.static&&cfg.d1==='DB')
   for(const dir of ['worker','drizzle','scripts'])mkdirSync(join(checkout,dir),{recursive:true})
   copyFileSync(worker,join(checkout,'worker/index.js'))

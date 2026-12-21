@@ -1,7 +1,7 @@
 import './compat/webview.ts'
 import {usePhoneViewport} from './phone.ts'
 import {useUpdates} from './useUpdates.tsx'
-import {DeviceLogin} from './DeviceLogin.tsx'
+import {DeviceLogin,Review} from './DeviceLogin.tsx'
 import {CloudPanel} from './CloudPanel.tsx'
 import {SignIn,Profile} from './AccountPanel.tsx'
 import {CircleUserRound,GripVertical} from 'lucide-react'
@@ -28,6 +28,7 @@ function App(){
  const updates=useUpdates()
  const w=useWorkspace(),{snap,prefs:p,local,update,tell,warn}=w
  const [modal,m]=useState<Modal|null>(null),[width,size]=useState(innerWidth)
+ useEffect(()=>{if(!w.draft&&(modal?.kind==='draft'||modal?.kind==='discard'))m(null)},[w.draft,modal?.kind])
  const [future,ahead]=useState<Parent[]>([]),[adding,add]=useState<Parent|undefined>(),[name,rename]=useState('')
  const [search,query]=useState(''),[closed,fold]=useState<string[]>([]),[stage,prepare]=useState<Migration|null>(null)
  const [layout,restoreLayout]=useState(false)
@@ -263,7 +264,7 @@ function App(){
  </details>
  const seedButton=(native||io.androidApp)&&paired&&!demo&&w.ready&&snap.revision===0&&<button className="soft" disabled={!!w.draft||w.busy} onClick={()=>io.localSnapshot().then(v=>{seedSource(v);open('seed')}).catch(warn)}>从本机清单开始同步</button>
  const canPair=!!(native||io.androidApp)
- const deviceButton=<button className="primary" onClick={()=>open('account')}><Cloud/>邮箱登录</button>
+ const deviceButton=<button className="primary" onClick={()=>open('account')}><Cloud/>立即登录</button>
  const syncForm=io.usingCloud()?<>
    <p>已连接云清单。退出登录会撤销本次连接并返回本机清单。</p>
    {seedButton}
@@ -283,7 +284,7 @@ function App(){
    return <div className="bootPage"><div className="boot">
     <img src="/icon.png" width={52}/><h2>ToDoFlow Next</h2>
     {needsLogin?<><SignIn/>{credentials}</>:w.error?<><p role="alert">{w.error}</p>
-     {io.emailWeb&&<button className="soft" onClick={io.leaveWeb}>返回邮箱登录</button>}
+     {io.emailWeb&&<button className="soft" onClick={io.leaveWeb}>返回登录页</button>}
      {paired&&<button className="soft" onClick={()=>io.signOut(false)}>断开此设备</button>}
      <button className="soft" onClick={()=>location.reload()}>重新载入</button></>:<small>正在打开清单…</small>}
     {w.message&&<p>{w.message}</p>}</div></div>
@@ -314,7 +315,7 @@ function App(){
     {!android&&<>{(authAvailable||canPair)&&(!paired||hasAccount)&&<button className="soft" onClick={()=>open('account')}><CircleUserRound/>{hasAccount?'账号与设备':'登录或注册'}</button>}
     <div className="line wrap"><button className="soft" onClick={()=>open('sync')}><Database/>同步与备份</button>{!io.androidApp&&<button className="soft" onClick={()=>open('platform')}><MonitorSmartphone/>四端预览</button>}</div>
     {updates.controls}
-    <button className="smalllink" onClick={()=>open('changes')}>ToDoFlow Next　0.3.3 · 更新记录 <ChevronRight/></button></>}</>)
+    <button className="smalllink" onClick={()=>open('changes')}>ToDoFlow Next　0.4.0 · 更新记录 <ChevronRight/></button></>}</>)
  }
  function overlay(){
   const kind=modal?.kind
@@ -327,11 +328,13 @@ function App(){
   if(kind==='account'||kind==='customAccount')return dialog(hasAccount?'账号与设备':'账号同步',hasAccount?<><Profile disabled={w.busy}/>{seedButton}</>:<SignIn disabled={w.busy}/>)
   if(kind==='settings')return preferences()
   if(kind==='versions')return dialog('版本与更新',<>
-    <strong>ToDoFlow　0.3.3</strong>
+    <strong>ToDoFlow　0.4.0</strong>
     {updates.controls}
     <button className="soft" onClick={()=>open('changes')}>查看更新记录<ChevronRight/></button>
   </>)
   if(kind==='changes')return dialog('更新记录',<>
+   <b>0.4.0　账号与云同步预览</b>
+   <p>离线即可使用。新服务支持 Google、已验证邮箱和首次合并。版本使用统计可在设置中自主开启。</p>
    <b>0.3.3　Android 项目与清单</b>
    <p>新建项目移至顶部。进入项目后，可在同一页展开多级子项。「今天」汇总到期事项，搜索可以直接定位。邮箱登录与 AI 清单导入移至设置。新版云清单的密码至少 6 位。</p>
    <b>0.3.2　邮箱登录与更新提醒</b>
@@ -359,7 +362,7 @@ function App(){
       try{await io.seedEmptyServer(seed);await w.refresh();close();tell('已复制到服务器')}catch(e){warn(e)}finally{locking(false)}
     }}>确认复制</button></div></>)
   if(kind==='sync')return dialog('同步与备份',<>
-    <div className="line"><Database/>{io.community||io.usingCloud()?'我的云清单':io.cloud?'私人云清单':io.offline?'离线存储':hasAccount?'账号清单':demo?'本机网页演示':paired?'已连接服务器':native?'本机 SQLite':'本机网页演示'} · 版本 {snap.revision}<button className="icon" aria-label="刷新清单" onClick={()=>w.refresh().then(()=>tell('已检查更新'))}><RefreshCw/></button></div>
+    <div className="line"><Database/>{io.cloud||io.usingCloud()?'我的云清单':io.offline?'离线存储':hasAccount?'账号清单':demo?'本机网页演示':paired?'已连接服务器':native?'本机 SQLite':'本机网页演示'} · 版本 {snap.revision}<button className="icon" aria-label="刷新清单" onClick={()=>w.draft?open('draft'):w.refresh().then(()=>tell('已检查更新'))}><RefreshCw/></button></div>
     <div className="line wrap"><button className="soft" onClick={()=>download()}><Download/>导出备份</button><Files accept=".json" onPick={async f=>{try{if(f.size>64000000)throw Error('备份超过 64 MB');restoreLayout(false);prepare(fromMac(JSON.parse(await f.text())));open('import')}catch(e){warn(e)}}}><FileUp/>从备份恢复</Files></div>{syncForm}</>)
   if(kind==='import'&&stage)return dialog('从备份恢复？',<>
    <p>共 {stage.items.length} 项，含 {stage.items.filter(n=>n.deleted).length} 个已删除分支。{io.localOnly()?'将替换当前清单，建议先导出备份。':'备份以外的现有项目将移入已删除。'}</p>
@@ -379,8 +382,19 @@ function App(){
     <button onClick={()=>open('sync')}><Cloud/>同步与备份</button><button onClick={()=>open('trash')}><Trash2/>已删除</button>{!io.androidApp&&<button onClick={()=>open('platform')}><MonitorSmartphone/>四端预览</button>}
     {!io.isPhone&&<button onClick={()=>open('windows')}><PanelsTopLeft/>桌面小窗</button>}
     <button onClick={()=>open('settings')}><Settings2/>窗口设置</button></div>)
-  if(kind==='draft'&&w.draft)return dialog('未保存的修改',<><p>{w.error||'有一份未保存的草稿。请先导出草稿，再放弃本地修改，或重新尝试保存。'}</p><div className="choices"><button onClick={()=>download(w.draft!.items)}><Download/>导出草稿</button><button onClick={async()=>{if(await w.write(w.draft!.items,'normal',w.draft!))close()}}>重试保存</button><button className="danger" onClick={()=>open('discard')}>放弃草稿</button></div></>)
-  if(kind==='discard')return dialog('放弃未保存的草稿？',<div className="actions"><button onClick={close}>取消</button><button className="danger" onClick={()=>w.clearDraft().then(close)}>确认放弃</button></div>)
+  if(kind==='draft'&&w.draft){
+    const buttons=<div className="choices">
+      <button onClick={()=>download(w.draft!.items)}><Download/>导出草稿</button>
+      <button disabled={w.busy} onClick={async()=>{if(await w.write(w.draft!.items,'normal',w.draft!))close()}}>重试保存</button>
+      <button disabled={w.busy} className="danger" onClick={()=>open('discard')}>放弃草稿</button>
+    </div>
+    return dialog(w.draft.queued?'修改已保存在本机':'未同步的修改',<>
+      <p>{w.draft.queued?'可以继续编辑。恢复联网后将自动重试，同一事项有冲突时会提醒你核对。':w.error||'请先导出草稿，再重试保存或核对差异。'}</p>
+      {!w.draft.queued&&w.draft.ancestor&&(io.usingCloud()||io.emailWeb)
+        ?<Review resolve={w.resolveDraft} close={close}>{buttons}</Review>:buttons}
+    </>)
+  }
+  if(kind==='discard')return dialog('放弃未保存的草稿？',<div className="actions"><button onClick={close}>取消</button><button className="danger" onClick={()=>w.clearDraft().then(ok=>{if(ok)close()})}>确认放弃</button></div>)
   if(kind==='edit'||kind==='note'||kind==='new'){
    const creating=kind==='new'
    if(!creating&&!item)return null
@@ -423,12 +437,12 @@ function App(){
    {android?<AndroidHome w={w} t={t} selected={selected} group={group} page={page} switchPage={switchPage}
     open={open} jump={jump} add={quickAdd} menu={menu} circle={circle} action={action} sorting={sorting} sort={sort}
     flash={flash} locate={locate} connected={!!io.cloud||paired} canLogin={canPair||authAvailable}
-    notice={<>{updates.notice}{(w.error||w.draft)&&<button className="banner" onClick={()=>open(w.draft?'draft':'sync')}>{w.draft?'有未保存的修改，点击处理':w.error}<ChevronRight/></button>}</>}/>:<>
+    notice={<>{updates.notice}{(w.error||w.draft)&&<button className="banner" onClick={()=>open(w.draft?'draft':'sync')}>{w.draft?.queued?'已存本机，联网后自动同步':w.draft?'有未同步的修改，点击处理':w.error}<ChevronRight/></button>}</>}/>:<>
    {!pin&&<nav data-tauri-drag-region className="topbar">
      <b data-tauri-drag-region>ToDoFlow</b>
      <button className="icon" title="上一级" disabled={!selected} onClick={back}><ChevronLeft/></button><button className="icon forward" title="前进" disabled={!future.length} onClick={forward}><ChevronRight/></button>
      <span data-tauri-drag-region className="grow"/>
-     {io.cloud&&<button className="accountBtn" aria-label={io.community?'我的云清单':'私人清单'} title={io.community?'同步与设备':'私人云清单'} onClick={()=>open('sync')}><Cloud/><span>{mobile?'云端':io.community?'我的云清单':'私人清单'}</span></button>}
+     {io.cloud&&<button className="accountBtn" aria-label="我的云清单" title="同步与设备" onClick={()=>open('sync')}><Cloud/><span>{mobile?'云端':'我的云清单'}</span></button>}
      {canPair&&(io.usingCloud()||mobile&&!paired)&&<button className="accountBtn" aria-label={paired?'我的云清单':'登录云清单'} onClick={()=>open(paired?'sync':'account')}><Cloud/><span>{paired?(mobile?'云端':'我的云清单'):'登录'}</span></button>}
      {!mobile&&authAvailable&&(!paired||hasAccount)&&<button className="accountBtn" onClick={()=>open('account')} title={hasAccount?'账号与设备':'登录或注册'}><CircleUserRound/><span>{io.account?.username||'登录'}</span></button>}
      <button className="ai" onClick={()=>open('ai')}><Sparkles/> AI</button>
@@ -439,14 +453,14 @@ function App(){
      {!mobile&&<button className="windowBtn" onClick={()=>open('windows')}><PanelsTopLeft/>桌面小窗{w.pins.length?' '+w.pins.length:''}</button>}
    </nav>}
    {updates.notice}
-   {(w.error||w.draft)&&<button className="banner" onClick={()=>open(w.draft?'draft':'sync')}>{w.draft?'有未保存的修改，点击处理':w.error}<ChevronRight/></button>}
+   {(w.error||w.draft)&&<button className="banner" onClick={()=>open(w.draft?'draft':'sync')}>{w.draft?.queued?'已存本机，联网后自动同步':w.draft?'有未同步的修改，点击处理':w.error}<ChevronRight/></button>}
    <div ref={container} className="board" onWheel={e=>{if(e.shiftKey&&Math.abs(e.deltaY)>Math.abs(e.deltaX)){e.currentTarget.scrollLeft+=e.deltaY}}}>
     {pin&&!t.active(selected)?<button className="soft" onClick={()=>panel('close')}>此项已被删除，关闭小窗</button>:(mobile&&!pin?[selected]:columns).map(column)}
     {!mobile&&!pin&&columns.length<visible&&<div className="welcome"><div className="emptyGlyph"><ChevronsRight/></div>{io.cloud&&snap.items.length===0?<><b>开始你的第一份清单</b><span>在左侧新建项目，或从其他设备导入备份。</span><button className="soft" onClick={()=>open('sync')}><FileUp/>导入备份</button></>:<><b>选择{selected?'子项':'项目'}，展开下一栏</b><span>点击名称逐层查看，点击圆圈标记完成</span></>}</div>}
    </div>
    {!pin&&<footer><div ref={bar} className="crumb grow">{path.map((id,i)=><button className={i===path.length-1?'current':''} key={idOf(id)} onClick={()=>jump(id)}>{i?<ChevronRight/>:<LayoutGrid/>}<span>{id?t.index.get(id)?.title:'我的项目'}</span></button>)}</div>
     {mobile&&t.path(selected).length<10&&<button className="fab" title="添加" onClick={()=>quickAdd(selected)}><Plus/></button>}
-    {!mobile&&<button className="syncbtn" title="同步与备份" onClick={()=>open('sync')}><span/>{w.draft?'有草稿':w.error?'连接异常':w.busy?'保存中':io.cloud||io.usingCloud()?'云端已同步':io.offline?'离线已保存':demo?'演示已同步':paired?'已同步':native?'本机已保存':'演示已同步'}</button>}
+    {!mobile&&<button className="syncbtn" title="同步与备份" onClick={()=>open('sync')}><span/>{w.draft?.queued?'待同步':w.draft?'有草稿':w.error?'连接异常':w.busy?'保存中':io.cloud||io.usingCloud()?'云端已同步':io.offline?'离线已保存':demo?'演示已同步':paired?'已同步':native?'本机已保存':'演示已同步'}</button>}
     <button className="icon" title="更多操作" onClick={()=>open('more')}><MoreHorizontal/></button></footer>}
    </>}
    {mobile&&adding!==undefined&&<Dialog title={adding?'添加子项':'新建项目'} close={stopQuick} outside={submitQuick}>
@@ -459,7 +473,7 @@ function App(){
        <button className="primary" disabled={!name.trim()||w.busy} onClick={submitQuick}>保存</button>
      </div>
    </Dialog>}
-   {overlay()}{mobile&&w.draft&&w.error&&(adding!==undefined||['new','edit','note'].includes(modal?.kind||''))&&<div className="toast" role="alert">修改已存为草稿，请关闭面板后点顶部提示重试</div>}{w.message&&<div role="status" className="toast">{w.message}</div>}
+   {overlay()}{mobile&&w.draft&&!w.draft.queued&&w.error&&(adding!==undefined||['new','edit','note'].includes(modal?.kind||''))&&<div className="toast" role="alert">修改已存为草稿，请关闭面板后点顶部提示重试</div>}{w.message&&<div role="status" className="toast">{w.message}</div>}
  </main>
 }
 if(io.emailWeb&&(!io.cloud||!io.webToken))io.leaveWeb()

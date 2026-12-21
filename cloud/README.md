@@ -1,35 +1,63 @@
-# ToDoFlow 云清单
+# ToDoFlow 云清单 · 0.4.0
 
-[打开公众云清单](https://todoflow-cloud.teal-quail-5634.chatgpt.site/) · [隐私说明](https://todoflow-cloud.teal-quail-5634.chatgpt.site/privacy)
+**部署状态**　[0.4.0 云清单](https://todoflow-cloud.roguesky029.workers.dev/)已部署，正在验收。[公众服务 0.3.3](https://todoflow-cloud.teal-quail-5634.chatgpt.site/) 和[下载站](https://todoflow-next.teal-quail-5634.chatgpt.site/)仍保留。原私人同步站已取消，不再构建或部署。正式切换前先确认旧数据导出和回退路径。
 
-## 访问与存储
+## 当前生产配置
 
-官网只负责介绍和下载。公众云清单使用独立的 Cloudflare Worker 与 D1 数据库，访客可查看登录页和隐私说明。公众站点和应用使用邮箱地址和 ToDoFlow 专用密码。旧版登录仅用于访问原有独立空间。独立的所有者私有部署继续保留，与公众站点的数据库、站点身份及权限相互独立。
+2026 年 12 月 21 日在独立账号下通过 Cloudflare 控制台部署单文件模块。Workers Free 与 Firebase Spark 未升级。D1 绑定 DB，已核实 9 张业务表、4 个业务索引和 d1_migrations 的 4 条文件记录。项目域名已加入 Firebase 授权列表。EVENT_LIMITER 限制统计请求，每个来源每分钟 30 次。已关闭 Worker 调用日志，每天 03:17 UTC 执行过期数据清理。
 
-- 0.3.2 的邮箱是未验证的登录名。服务不发送验证或重置邮件，不可用相同邮箱直接认领任何旧账号。邮箱规范化后以摘要索引。客户端使用 Web Crypto PBKDF2 派生登录凭据，服务端再次使用独立随机盐派生校验值。登录凭据与密码同样敏感，禁止记录。
-- 网页会话保存在当前标签页，应用会话保存在进程内。服务端只保存会话摘要，期限 7 天。每个账号最多保留最近 16 个会话与设备授权。登录接口按时间窗口限制请求。接入发信服务前，不要基于未验证的邮箱做密码重置或账号合并。
-- 旧版浏览器入口及所有者私人站需要有效的平台身份。Worker 从平台身份派生数据行标识。页面空间标识只用于发现登录变化，不能用来证明身份。仅可在有可信身份网关的托管环境中使用此入口，切勿直接部署到信任外部请求头的普通 HTTP 服务。
-- Windows、macOS 与 Android 0.3.1 使用设备密钥。Windows 和 macOS 0.3.0 仍可通过服务地址和设备密钥连接。旧版手工授权入口在已有 8 个有效会话或设备时会限制新增。服务端保存摘要、名称、标识以及到期时间。设备可读写对应账号的清单，不能申请新授权、管理设备或清空整个账号。
-- 修改使用原子版本检查，重复请求不会重复提交。新客户端将本机偏好和未提交草稿按云端返回的账号空间分开。清空会检查最新版本、移除清单内容、撤销设备密钥及清除当前浏览器的相关偏好。保留空版本标记以拒绝旧设备的迟到写入。
-- 同步内容包括任务、层级、备注、截止时间、状态和软删除记录。浏览器中的外观、图片和草稿按空间分别存储。清单没有端到端加密。请勿上传敏感信息。使用公用电脑后应退出并清除站点数据。
+下文的首次部署流程针对新环境。维护现有库时先列出待迁移文件，只执行新增部分。原有环境变量、绑定和管理员密钥须在变更前后分别核对。
 
-## 开发与回归
+## 身份与数据
 
-使用 Node.js 22.23 或更新版本。在 client 目录安装依赖后，自仓库根目录依次运行以下命令。测试只用内存数据库和独立的临时用户。
+- 网页通过 Firebase Web SDK 登录。服务端将 ID 令牌交给已配置项目的 Google 接口验证，核对签发者、受众、有效期、已验证邮箱和账号状态。只接受 Google 与密码登录。不要记录令牌、验证码、设备密钥或待办正文。
+- 身份映射表 identity_links 把签发者和 UID 的摘要关联到随机内部账号编号。新旧登录空间隔离。不能用邮箱地址自动认领 0.3.x 空间。后续更换供应商应先验证两边身份再沿用内部编号，不能改写清单主键。
+- Android 和桌面只把随机挑战的摘要带到系统浏览器。用户核对两端代码后授权，应用用原随机值兑换。许可有效 3 分钟，只能使用一次。网页会话留在当前标签页，应用授权留在进程内，最长 7 天。每账号保留最新 16 个会话或授权。手工新增密钥的入口在已有 8 个有效授权时受限。
+- 每次读写都按账号校验权限。清空保留空清单和递增的版本号，撤销会话和待兑换许可。设备无权创建新授权或清空账号。修改或重置 Firebase 密码不等于立即撤销现有 ToDoFlow 会话，需要时在网页设备管理中撤销。
+- 清单和备注保存在 D1，未提供端到端加密。运维人员有数据库管理能力。自定义图片、窗口偏好和待发送草稿保存在设备上。不要在清单中保存密码。
+
+## 本地验证
+
+使用 Node.js 22.23 或以上，在 client 安装依赖后从仓库根目录运行。
 
 ```sh
-node cloud/prepare.mjs --community
-node --test cloud/cloud.test.mjs
 node cloud/prepare.mjs
-node --test cloud/cloud.test.mjs
+node --test cloud/*.test.mjs ops/*.test.mjs
 (cd client && npm test)
-(cd client/src-tauri && cargo test --lib --locked)
+(cd client/src-tauri && cargo test --lib --frozen)
 ```
 
-## 发布
+构建产物在 cloud/generated/server/worker.js。测试用内存 SQLite，Firebase 认证响应由测试替身提供，不需要生产账号。若本地环境不允许监听端口，HTTP、TLS 和原生传输套件仍需在可联网的开发机运行。勿对生产库执行测试。
 
-公众部署需在环境变量 TODOFLOW_COMMUNITY_PROJECT 中明确指定目标项目标识。执行 `node cloud/prepare.mjs --community /absolute/path/to/checkout`。私有部署不带 --community 参数，需要本机 sync/.openai/hosting.json 校验目标。两个部署均须先完成独立检出，绑定 DB 并保持各自的访问范围。
+## 独立 Cloudflare 免费部署
 
-在目标工作区执行 bash scripts/build.sh 和 node scripts/validate.mjs，使用平台部署已验证的产物。不要发布本机测试用的身份模拟服务。数据库迁移只追加，不覆盖。托管凭据和签名材料请勿提交。
+1. 核对自有账号使用 Workers Free，Firebase 项目使用 Spark。不要添加支付方式。新建名为 todoflow-cloud 的 D1，记录数据库 ID 和账户 ID。确认同名 Worker 和数据库的归属，不能覆盖其他项目。
+2. 在独立的本机环境变量文件 .owner/cloud.env 中配置 CF_ACCOUNT、D1_ID、FIREBASE_PROJECT、FIREBASE_APP、FIREBASE_KEY。后三项来自 Firebase Web 应用公开配置。不要放入服务账号私钥。生成的 cloud/wrangler.local.json 不进 Git。该脚本只生成配置，不执行远程变更。
+3. 运行下列命令。先在本地试迁移，再核对远程数据库目标与待执行清单。首次上线使用新空库。迁移目录按 0000 至 0003 顺序追加，禁止覆盖历史 SQL。
 
-发布后验证匿名下载、登录跳转、未授权数据请求和数据库绑定。使用两个独立的测试账号确认双向同步、跨账号隔离和撤销行为。
+```sh
+node --env-file=.owner/cloud.env cloud/standalone.mjs
+wrangler d1 migrations apply DB --local --config cloud/wrangler.local.json
+wrangler d1 migrations list DB --remote --config cloud/wrangler.local.json
+wrangler d1 migrations apply DB --remote --config cloud/wrangler.local.json
+wrangler deploy --config cloud/wrangler.local.json
+```
+
+4. 将最终 Worker 主机名加入 Firebase Authentication 授权域名。验证 Google 登录、邮箱注册和重置密码。仅在核对本人 Google 账号的 Firebase UID 后，使用 Wrangler 的 secret put 命令交互写入 OWNER_UID。缺少时后台默认拒绝。可选的 CF_ANALYTICS_TOKEN 只用于读取账户分析，禁止写入网页、源码或日志。独立服务不要启用 TRUST_SITES_IDENTITY 或 LEGACY_EMAIL。
+5. 用真实 HTTPS 来源地址设置三个客户端与下载页。地址不含路径和末尾斜杠。运行读访问检查，然后重建客户端与网页，按[发布清单](../release/README.md)验收。示例变量 TODOFLOW_ORIGIN 仅在本地填写，不能用旧的 Sites 地址。
+
+```sh
+node cloud/target.mjs --set "$TODOFLOW_ORIGIN"
+node cloud/target.mjs --release
+node cloud/standalone.mjs --probe
+node cloud/prepare.mjs
+node --test cloud/*.test.mjs ops/*.test.mjs
+```
+
+## 切换与回退
+
+- 保留旧公开服务和导出入口。旧用户先在原账号导出 JSON，在新账号中确认备份再恢复。正常升级期间不复制旧邮箱凭据或旧会话。不要将匿名测试数据计入生产使用量。
+- 迁移已验证账号时先暂停写入，私下备份身份映射与清单。用临时库检查账号数、空间数、每个空间的版本、项目编号、层级和删除标记。不要迁移设备许可。切换后先验证两账号隔离，再开放写入。
+- 出现登录或权限异常，先暂停新包分发。Worker 回退到兼容现有表结构的版本，保留新库及增量。不要用旧数据库覆盖切换后的新数据。回退后重新核验登录、读取、冲突和撤销。
+
+参考 [Firebase 身份验证](https://firebase.google.com/docs/auth/admin/verify-id-tokens)、[Web SDK](https://firebase.google.com/docs/web/learn-more)、[D1 迁移](https://developers.cloudflare.com/d1/reference/migrations/)、[Worker 配置](https://developers.cloudflare.com/workers/wrangler/configuration/)及[速率限制](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/)。

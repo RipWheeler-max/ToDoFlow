@@ -2,17 +2,56 @@ import {useEffect,useState,useRef} from 'react'
 import {invoke} from '@tauri-apps/api/core'
 import {Download,RefreshCw,X} from 'lucide-react'
 import {version} from '../package.json'
-import {androidApp,native,mac,preview,pin,setting,load} from './io.ts'
+import {androidApp,native,mac,preview,pin,setting,load,cloudAction} from './io.ts'
 import {bridgeRequest} from './devices.ts'
 import {latest,notifyFor,type Release} from './updates.ts'
 const enabled=!!androidApp||native&&!preview&&!pin
 const every=8*3600000
+function useUsage(){
+ const [consent,set]=useState<boolean|null>(null)
+ const [message,report]=useState('')
+ const sending=useRef(false)
+ useEffect(()=>{if(enabled)void load('usage-consent',false).then(v=>set(v===true)).catch(()=>report('无法读取统计偏好'))},[])
+ useEffect(()=>{
+   if(!enabled||!consent)return
+   let stopped=false
+   async function sample(){
+     if(stopped||sending.current||document.hidden)return
+     sending.current=true
+     try{
+       const key=new Date().toISOString().slice(0,10)+'/'+version
+       if(await load('usage-sent','')===key)return
+       let installation=await load('usage-install','')
+       if(!installation){installation=crypto.randomUUID();await setting('usage-install',installation)}
+       if(stopped||await load('usage-consent',false)!==true)return
+       const reply=await cloudAction('usage',JSON.stringify({installation,version,platform:androidApp?'Android':mac?'macOS':'Windows'}))
+       if(!stopped&&reply.status===200)await setting('usage-sent',key)
+     }catch{/* Offline use must never depend on analytics. */}finally{sending.current=false}
+   }
+   const send=()=>void sample()
+   send()
+   const timer=setInterval(send,3600000)
+   document.addEventListener('visibilitychange',send)
+   return ()=>{stopped=true;clearInterval(timer);document.removeEventListener('visibilitychange',send)}
+ },[consent])
+ async function toggle(){
+   const next=!consent
+   try{
+     await setting('usage-consent',next)
+     set(next);report('')
+     if(!next)await setting('usage-install','')
+   }catch{report('无法保存统计偏好，请重试')}
+ }
+ return <><label className="line"><input type="checkbox" checked={consent===true} disabled={consent===null} onChange={()=>void toggle()}/>分享版本使用统计</label>
+   <small>自愿开启。每个版本每日发送一次随机安装编号、平台和版本，用于统计活跃和升级。关闭后停止发送并清除本机统计编号。{message}</small></>
+}
 async function feed(github:boolean){
  if(native)return invoke('check_release',{github})
  const res=await bridgeRequest(id=>androidApp!.service(id,github?'github':'site',''))
  return res.status===200?res.data:null
 }
 export function useUpdates(){
+ const usage=useUsage()
  const [release,show]=useState<Release|null>(null),[status,say]=useState(''),[busy,setBusy]=useState(false)
  const running=useRef(false),last=useRef(0)
  async function check(manual=false){
@@ -50,6 +89,6 @@ export function useUpdates(){
   <button aria-label="稍后提醒" title="稍后提醒" onClick={()=>show(null)}><X/></button></div>
  const controls=enabled&&<><div className="line wrap"><button className="soft" disabled={busy} onClick={()=>void check(true)}><RefreshCw/>{busy?'检查中…':'检查更新'}</button>
   {release&&<button className="primary" onClick={open}>下载 {release.version}</button>}<span role="status">{status}</span></div>
-  <small>启动时和使用期间每 8 小时检查官网与 GitHub。仅提示，不自动安装。</small></>
+  <small>启动时和使用期间每 8 小时检查官网与 GitHub。仅提示，不自动安装。</small>{usage}</>
  return {notice,controls}
 }

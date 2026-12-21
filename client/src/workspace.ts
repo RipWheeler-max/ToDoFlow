@@ -7,11 +7,18 @@ import {defaults,decodeAppearance,withAppearance,type Settings} from './appearan
 import type {Migration} from './compat/workspace.ts'
 import {SignedOut} from './accounts.ts'
 import {combine} from './merge.ts'
-type Draft={base:number;items:Item[];op:string;ancestor?:Item[]}
+import {extend,temporary,reviewDraft,type Draft} from './pending.ts'
+import {changeBody} from './compat/workspace.ts'
+import type {Select} from './firstSync.ts'
 export function useWorkspace(){
   const [ready,setReady]=useState(false),[busy,setBusy]=useState(false),[message,tell]=useState('')
   const [snap,publish]=useState<io.Snap>({revision:-1,items:[]})
-  const [error,problem]=useState(''),[draft,remember]=useState<Draft|null>(null)
+  const [error,problem]=useState(''),[draft,setDraft]=useState<Draft|null>(null)
+  const stored=useRef<Draft|null>(null),attempt=useRef(0)
+  function remember(value:Draft|null){
+    stored.current=value;setDraft(value)
+    if(!value?.queued)attempt.current=0
+  }
   const [prefs,setPrefs]=useState(defaults),prefRef=useRef(prefs)
   const [local,setLocal]=useState<LocalFields>({preferences:{},images:{},trash:{}})
   const [pins,setPins]=useState<string[]>([]),pinRef=useRef<string[]>([])
@@ -73,7 +80,7 @@ export function useWorkspace(){
     current.current=value;publish(value);problem('')
   }
   async function refresh(){
-    if(!loaded.current||writing.current)return
+    if(!loaded.current||writing.current||stored.current?.queued)return
     if(!io.native){
       const closed=io.closedPopups()
       if(closed.length)pinList(pinRef.current.filter(id=>!closed.includes(id)))
@@ -81,7 +88,7 @@ export function useWorkspace(){
     const base=current.current.revision
     try{
       const value=await io.read(base)
-      if(writing.current||base!==current.current.revision)return
+      if(writing.current||stored.current?.queued||base!==current.current.revision)return
       if(value&&value.revision<base)throw Error('服务版本回退，请导出当前备份后重新连接')
       if(value&&value.revision>base){
         undo.current=[];redo.current=[]
@@ -103,12 +110,16 @@ export function useWorkspace(){
       const [prefs,extra,list,d]=await Promise.all([io.load(key('prefs'),defaults),
         io.load<LocalFields>(space.current+'extras',{preferences:{},images:{},trash:{}}),
         io.load<string[]>(space.current+'pins',[]),io.load<Draft|null>(key('draft'),null)])
-      if(!io.cloud && !state.revision && (!io.native||!io.connection[0]) && io.profile==='main' && (io.native||!io.connection[1])){
+      if(!io.native && !io.androidApp && !io.cloud && !state.revision && io.profile==='main' && !io.connection[1]){
         const items=sample()
         try{state={items,revision:await io.save(items,0,crypto.randomUUID())}}
         catch(e){if(!String(e).includes('stale'))throw e;state=(await io.read(-1))!}
       }
       if(!alive)return
+      if(d?.queued&&d.ancestor){
+        checkItems(d.items)
+        state={revision:d.base,items:d.items}
+      }
       const first=state.items.find(t=>t.title==='器材清单'&&!t.deleted)
       prefRef.current={...defaults,...prefs,selected:prefs.seen?prefs.selected:io.isPhone?null:first?.id??null,seen:true}
       setPrefs(prefRef.current);setLocal(extra);remember(d)
@@ -181,25 +192,52 @@ export function useWorkspace(){
     }
   },[])
   useEffect(()=>{if(!message)return;const tid=setTimeout(()=>tell(''),3300);return()=>clearTimeout(tid)},[message])
+  // Retry a durable, account-scoped outbox only. Conflicts and rejected
+  // records are never retried in the background.
+  useEffect(()=>{
+    if(!ready||!draft?.queued)return
+    let timer:number
+    function retry(){
+      if(document.hidden||writing.current||navigator.onLine===false){schedule();return}
+      const d=stored.current
+      if(d?.queued){attempt.current++;void write(d.items,'normal',d)}
+    }
+    function schedule(){
+      clearTimeout(timer)
+      timer=window.setTimeout(retry,Math.min(120,10*2**Math.min(attempt.current,4))*1000)
+    }
+    const resume=()=>{if(!document.hidden){clearTimeout(timer);retry()}}
+    schedule()
+    window.addEventListener('online',resume)
+    document.addEventListener('visibilitychange',resume)
+    return ()=>{clearTimeout(timer);window.removeEventListener('online',resume);document.removeEventListener('visibilitychange',resume)}
+  },[ready,draft])
   async function write(items:Item[],mode:'undo'|'redo'|'normal'='normal',retry?:Draft,rebase=true){
     if(writing.current||!loaded.current){tell('正在保存，请稍后重试');return false}
-    if(draft&&!retry){tell('请先处理未保存的修改');return false}
+    const previous=stored.current
+    if(previous&&!retry&&(!previous.queued||mode!=='normal'||!rebase)){tell('请先处理待同步的修改');return false}
+    if(retry&&retry!==previous)return false
     let before=current.current
     let outgoing:Draft=retry||{base:before.revision,items,op:crypto.randomUUID(),
       ancestor:mode==='normal'&&rebase?before.items:undefined}
     writing.current=true;setBusy(true)
+    let durable=false
     try{
       checkItems(items)
+      if(previous?.queued&&!retry)outgoing=extend(previous,items)
+      if(io.usingCloud()||io.emailWeb)changeBody(items,outgoing.base,outgoing.op)
       await io.setting(key('draft'),outgoing)
+      durable=true
       let revision:number
       let priorMatches=false
       try{
-        revision=await io.save(items,outgoing.base,outgoing.op)
+        if((io.usingCloud()||io.emailWeb)&&navigator.onLine===false)throw Error('无法连接云清单')
+        revision=await io.save(items,outgoing.base,outgoing.op,outgoing.ancestor)
         priorMatches=!!retry&&revision===before.revision
       }catch(e){
         if(!String(e).includes('stale')||!outgoing.ancestor)throw e
         const remote=await io.read(-1)
-        if(!remote||remote.revision<=outgoing.base)throw e
+        if(!remote||remote.revision<=outgoing.base||!remote.items.length)throw e
         const merged=combine(outgoing.ancestor,items,remote.items)
         if(!merged)throw e
         undo.current=[];redo.current=[]
@@ -208,12 +246,14 @@ export function useWorkspace(){
         if(priorMatches) revision=remote.revision
         else{
           outgoing={items,base:remote.revision,ancestor:remote.items,op:crypto.randomUUID()}
+          durable=false
           await io.setting(key('draft'),outgoing)
-          revision=await io.save(items,outgoing.base,outgoing.op)
+          durable=true
+          revision=await io.save(items,outgoing.base,outgoing.op,outgoing.ancestor)
           tell('已合并另一端的修改')
         }
       }
-      if(priorMatches){undo.current=[];redo.current=[]}
+      if(priorMatches||retry){undo.current=[];redo.current=[]}
       else if(mode==='undo'){undo.current.pop();redo.current.push(before.items)}
       else{if(mode==='redo')redo.current.pop();else redo.current=[]
         undo.current=[...undo.current.slice(-49),before.items]}
@@ -222,7 +262,16 @@ export function useWorkspace(){
       await io.setting(key('draft'),null).catch(warn)
       return true
     }catch(e){
-      remember(outgoing)
+      if(!durable){if(previous?.queued)remember({...previous});warn('未能保存此次修改。'+String(e));return false}
+      const queued=!!outgoing.ancestor&&(io.usingCloud()||io.emailWeb)&&temporary(e)
+      const next={...outgoing,queued}
+      remember(next)
+      await io.setting(key('draft'),next).catch(warn)
+      if(queued){
+        accept({revision:outgoing.base,items:outgoing.items})
+        undo.current=[];redo.current=[]
+        return !retry
+      }
       if(e instanceof SignedOut){loaded.current=false;setReady(false);await io.signOut(false);return false}
       problem(String(e).includes('stale')?'另一端刚刚修改过清单，已保留你的草稿。':String(e))
       return false
@@ -240,6 +289,44 @@ export function useWorkspace(){
     const list=io.localOnly()?next:[...next,...added]
     if(await write(list,forward?'redo':'undo'))tell(forward?'已重做':'已撤销')
   }
-  async function clearDraft(){await io.setting(key('draft'),null);remember(null);await refresh()}
-  return {backup,restore,ready,busy,message,tell,snap,error,draft,prefs,local,pins,update,extras,togglePin,apply,history,write,refresh,clearDraft,warn}
+  async function clearDraft(){
+    if(writing.current)return false
+    writing.current=true;setBusy(true)
+    try{
+      const fresh=await io.read(-1)
+      if(!fresh)throw Error('暂时无法读取清单，请稍后再试')
+      await io.setting(key('draft'),null)
+      remember(null);undo.current=[];redo.current=[];accept(fresh)
+      return true
+    }catch(e){warn(e);return false}finally{writing.current=false;setBusy(false)}
+  }
+  async function resolveDraft(select:Select){
+    const d=stored.current
+    if(!d||d.queued||!d.ancestor||writing.current)return false
+    writing.current=true;setBusy(true)
+    try{
+      const remote=await io.read(-1)
+      if(!remote||remote.revision<=d.base)throw Error('请先重试保存')
+      const {changes,cloud}=reviewDraft(d,remote.items)
+      for(const local of changes){
+        const row=cloud.get(local.id)
+        if(row){
+          const choice=await select({local,cloud:row})
+          if(choice==='cancel')return false
+          if(choice==='cloud')continue
+        }
+        cloud.set(local.id,local)
+      }
+      const items=[...cloud.values()]
+      const op=crypto.randomUUID()
+      checkItems(items)
+      const revision=JSON.stringify(items)!==JSON.stringify(remote.items)
+        ?await io.save(items,remote.revision,op,remote.items):remote.revision
+      await io.setting(key('draft'),null)
+      remember(null);undo.current=[];redo.current=[];accept({items,revision})
+      return true
+    }catch(e){warn(String(e).includes('stale')?'云端又有修改，请重新核对。':e);return false}
+    finally{writing.current=false;setBusy(false)}
+  }
+  return {backup,restore,ready,busy,message,tell,snap,error,draft,prefs,local,pins,update,extras,togglePin,apply,history,write,refresh,clearDraft,resolveDraft,warn}
 }

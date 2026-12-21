@@ -38,3 +38,10 @@ build/
 *.tfstate*
 *.secret
 *.credentials.json
+
+# Local owner dashboards and aggregate snapshots
+/.owner/
+/.wrangler/
+.dev.vars*
+/cloud/wrangler.local.json
+/cloud/.wrangler/

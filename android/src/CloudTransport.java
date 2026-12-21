@@ -10,7 +10,7 @@ import javax.net.ssl.HttpsURLConnection;
 
 // App-level transport only. The bundled WebView does not load any remote documents.
 final class CloudTransport {
-    static final String SITE="https://todoflow-cloud.teal-quail-5634.chatgpt.site/";
+    static final String SITE="https://todoflow-cloud.roguesky029.workers.dev/";
     static final String HOME="https://todoflow-next.teal-quail-5634.chatgpt.site/";
     static final String REPO="https://github.com/RipWheeler-max/ToDoFlow/releases";
     static final String RELEASES="https://api.github.com/repos/RipWheeler-max/ToDoFlow/releases?per_page=10";
@@ -25,7 +25,7 @@ final class CloudTransport {
         switch(action){
             case "site":target=HOME+"release.json";break;
             case "github":target=RELEASES;break;
-            case "login":case "register":case "logout":target=SITE+"v1/auth/"+action;break;
+            case "redeem":case "usage":case "login":case "register":case "logout":target=SITE+"v1/auth/"+action;break;
             default:throw new IOException();
         }
         HttpsURLConnection c=(HttpsURLConnection)new URL(target).openConnection();

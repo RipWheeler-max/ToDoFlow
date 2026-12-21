@@ -27,6 +27,7 @@ async function access<T,R>(key:string,write:boolean,run:(current:T|undefined,sto
 }
 export function offlineSetting(key:string,value?:unknown){
   return access<string,string|null>('setting:'+key,value!==undefined,(old,store)=>{
+    if(key==='first-sync-owner'&&old!==undefined)return old
     if(value!==undefined){const next=JSON.stringify(value);store.put(next,'setting:'+key);return next}
     return old??null
   })
