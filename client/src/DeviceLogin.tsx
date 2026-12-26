@@ -4,12 +4,25 @@ import {cloudEndpoint,validKey} from './devices.ts'
 import {connect,openCloud,openPair,cloudAction,androidApp,mac,connectMerged} from './io.ts'
 import type {Conflict,Select} from './firstSync.ts'
 
-const hex=(v:Uint8Array)=>Array.from(v,n=>n.toString(16).padStart(2,'0')).join('')
+import {newAttempt,challengeOf,pairWatcher,type Attempt} from './pairing.ts'
 type Prompt=Conflict&{answer:(choice:'local'|'cloud'|'cancel')=>void}
 
 export function DeviceLogin({disabled}:{disabled:boolean}){
  const [key,change]=useState(''),[busy,lock]=useState(false),[error,report]=useState('')
- const [pair,setPair]=useState<{secret:string,code:string}|null>(null)
+ const [pair,setPair]=useState<Attempt|null>(null)
+ const working=useRef(false),blocked=useRef(disabled)
+ blocked.current=disabled
+ useEffect(()=>{
+   if(!pair)return
+   const watch=pairWatcher(()=>run(false,true),()=>!document.hidden&&!blocked.current&&!working.current)
+   window.addEventListener('focus',watch.resume)
+   document.addEventListener('visibilitychange',watch.resume)
+   return ()=>{
+     watch.stop()
+     window.removeEventListener('focus',watch.resume)
+     document.removeEventListener('visibilitychange',watch.resume)
+   }
+ },[pair])
  const [prompt,ask]=useState<Prompt|null>(null)
  const pending=useRef<Prompt|null>(null)
  const active=useRef(true)
@@ -17,45 +30,61 @@ export function DeviceLogin({disabled}:{disabled:boolean}){
  useEffect(()=>{if(error)feedback.current?.scrollIntoView({block:'center'})},[error])
  useEffect(()=>{active.current=true;return ()=>{active.current=false;pending.current?.answer('cancel')}},[])
  async function start(){
-   if(disabled||busy)return
-   report('');lock(true)
+   if(blocked.current||working.current)return
+   report('');lock(true);working.current=true;setPair(null)
    try{
-     const secret=hex(crypto.getRandomValues(new Uint8Array(32)))
-     const challenge=hex(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(secret))))
-     setPair({secret,code:challenge.slice(0,6).toUpperCase()})
-     await openPair(challenge)
-   }catch{setPair(null);report('无法打开系统浏览器，请检查默认浏览器。')}finally{lock(false)}
+     const attempt=newAttempt()
+     await openPair(await challengeOf(attempt))
+     if(active.current)setPair(attempt)
+   }catch{report('无法打开系统浏览器，请检查默认浏览器。')}finally{working.current=false;lock(false)}
  }
- async function run(manual=false){
-   if(disabled||busy)return
-   report('');lock(true)
+ async function run(manual=false,automatic=false):Promise<boolean>{
+   if(blocked.current||working.current||!active.current)return false
+   working.current=true
+   if(!automatic){report('');lock(true)}
    try{
      if(manual){
        const token=key.trim()
        if(!validKey(token))throw Error('请检查设备授权后重试')
        await connect([cloudEndpoint,token])
      }else{
-       if(!pair)return
-       const result=await cloudAction('redeem',JSON.stringify({secret:pair.secret,client:androidApp?'Android':mac?'Mac':'Windows'}))
-       if(result.status===401)throw Error('还未完成授权或授权已过期。完成网页授权后重试，过期请重新登录。')
-       if(result.status!==200||!validKey(result.data?.token))throw Error('服务暂未就绪，请稍后再试。')
-       setPair(null)
-       await connectMerged(result.data.token,conflict=>new Promise(resolve=>{
+       if(!pair)return true
+       if(!pair.grant){
+         if(Date.now()-pair.started>10*60_000){setPair(null);throw Error('本次登录已超时，请重新开始。')}
+         const result=await cloudAction('redeem',JSON.stringify({secret:pair.secret,client:androidApp?'Android':mac?'Mac':'Windows'}))
+         if(result.status===401){
+           if(!automatic)report('尚未收到授权。请在浏览器完成登录，授权超过 3 分钟请重新开始。')
+           return false
+         }
+         if(result.status!==200||!result.data?.token||!validKey(result.data.token))throw Error('暂时无法连接登录服务，请稍后再试。')
+         pair.grant=result.data.token
+       }
+       if(!active.current)return true
+       if(blocked.current)return false
+       report('');lock(true)
+       const grant=pair.grant
+       if(!grant)throw Error('授权失效，请重新登录。')
+       await connectMerged(grant,conflict=>new Promise(resolve=>{
          if(!active.current)return resolve('cancel')
          const p:Prompt={...conflict,answer(choice){pending.current=null;ask(null);resolve(choice)}}
          pending.current=p;ask(p)
-       }),()=>active.current)
+       }),()=>active.current&&!blocked.current)
      }
      if(active.current)location.reload()
-   }catch(e){report(e instanceof Error?e.message:String(e))}finally{lock(false)}
+     return true
+   }catch(e){
+     if(active.current)report(e instanceof Error?e.message:String(e))
+     return true
+   }finally{working.current=false;if(active.current)lock(false)}
  }
  if(prompt)return <Compare prompt={prompt}/>
  return <div className="profilePanel">
   <small>不登录也可以在本机使用。首次登录会合并这台设备与账号里的清单，包括备注与已删除项目。冲突时由你选择。请只在自己的设备上登录。</small>
-  {pair&&<><strong>设备核对码　{pair.code}</strong><small>在系统浏览器中确认相同的核对码，授权后 3 分钟内返回。</small>
-    <button className="primary" disabled={disabled||busy} onClick={()=>void run()}>已授权，完成同步</button></>}
-  <button className={pair?'soft':'primary'} disabled={disabled||busy} onClick={()=>void start()}><Cloud/>{pair?'重新开始登录':'使用 Google 或邮箱继续'}</button>
-  <small>使用系统浏览器验证。退出账号后返回原本机清单，完全退出应用需重新登录。换账号不会自动转移原清单。</small>
+  {pair&&<><strong role="status">{busy?'正在连接云清单…':'请在系统浏览器完成登录'}</strong>
+    <small>授权后请在 3 分钟内切回应用，会自动接入同一份清单。</small>
+    <button className="primary" disabled={disabled||busy} onClick={()=>void run()}>重试连接</button></>}
+  <button className={pair?'soft':'primary'} disabled={disabled||busy} onClick={()=>void start()}><Cloud/>{pair?'重新开始登录':'使用 Google 或邮箱登录'}</button>
+  <small>Google 只用于验证身份。退出账号后返回原本机清单，完全退出应用需重新登录。换账号不会自动转移原清单。</small>
   <details className="advanced"><summary>已有设备密钥<ChevronDown/></summary>
    <button className="soft" onClick={()=>openCloud().catch(()=>report('请打开云清单网站'))}>打开云清单网页</button>
    <input aria-label="设备密钥" type="password" autoComplete="off" value={key} placeholder="粘贴设备密钥" onChange={e=>change(e.target.value)}/>

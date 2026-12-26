@@ -2,6 +2,10 @@
 
 [公开下载页](https://todoflow-next.teal-quail-5634.chatgpt.site/) · [在线发布清单](https://todoflow-next.teal-quail-5634.chatgpt.site/release.json) · [问题跟踪](https://github.com/RipWheeler-max/ToDoFlow/issues)
 
+## 0.4.4 · 本地改动，未出包
+
+先核对[维护交接](../docs/maintenance.md)。不要直接将本分支覆盖到生产服务、下载站或安卓原签名版本。桌面测试工作流生成 Windows NSIS 安装程序和 Apple 芯片 Mac 的应用压缩包，生成物只保存在测试任务附件中。线上登录、设备互通、Windows 双窗手感均需在新包验收。
+
 ## 0.4.0 · 云服务已部署，安装包验收中
 
 先核对[维护说明](../docs/maintenance.md)与[独立后端迁移](../cloud/README.md)。[三端候选包校验值](v0.4.0.json)用于核对本轮构建。0.3.3 仍是公开版本。正式发布前执行以下检查。

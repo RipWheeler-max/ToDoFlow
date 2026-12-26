@@ -1,7 +1,8 @@
-import {useState,useEffect,useLayoutEffect,useMemo,useRef,type ReactNode,type CSSProperties,type MouseEvent} from 'react'
+import {useState,useLayoutEffect,useMemo,useRef,type ReactNode,type CSSProperties,type MouseEvent} from 'react'
 import {ArrowLeft,CalendarDays,ChevronDown,ChevronRight,ChevronsDownUp,ChevronsUpDown,Cloud,CloudCheck,Clock3,Database,Ellipsis,FolderOpen,GripVertical,Layers,Palette,Plus,Redo2,RefreshCw,Search,Settings,Sparkles,Trash2,Undo2,X} from 'lucide-react'
 import {groups,statusOf,deadline,type Action,type Item,type Parent} from './model.ts'
-import {outlineRows,dueItems,findItems,expandPath,type ListEntry,type TaskTree,type AndroidPage} from './androidLists.ts'
+import {useAgenda} from './useAgenda.ts'
+import {outlineRows,findItems,expandPath,type ListEntry,type TaskTree,type AndroidPage} from './androidLists.ts'
 import {dragCard} from './drag.ts'
 import {Badge,colors} from './components.tsx'
 import type {useWorkspace} from './workspace.ts'
@@ -35,26 +36,19 @@ function Empty({title,help,kind}:{title:string;help:string;kind:'list'|'today'|'
 export function AndroidHome(props:HomeProps){
  const {w,t,selected,group,page,switchPage,open,jump,add,menu,circle,action,sorting,sort,flash,locate}=props
  const [term,query]=useState(''),[folded,fold]=useState<Set<string>>(()=>new Set())
- const [now,tick]=useState(()=>new Date())
+ const {now,due,sections}=useAgenda(t)
  const scroll=useRef<HTMLDivElement>(null),lastScroll=useRef(new Map<string,number>())
  const focus=selected?t.index.get(selected):undefined
  const scope=page==='projects'?(selected||'group'+group):page
  const path=t.path(selected)
  const rows=useMemo(()=>outlineRows(t,selected,group,w.prefs.hideDone,folded),[t,selected,group,w.prefs.hideDone,folded])
  const counts=groups.map(g=>t.children(null).filter(n=>statusOf(n)===g).length)
- const due=useMemo(()=>dueItems(t,now),[t,now])
  const hits=useMemo(()=>findItems(t,term),[t,term])
  const kids=t.children(selected)
  const completed=kids.filter(n=>n.done).length
  const descendants=useMemo(()=>selected?t.below(selected):[],[t,selected])
  const branches=useMemo(()=>descendants.filter(n=>t.children(n.id).length),[t,descendants])
  const anyOpen=branches.some(n=>!folded.has(n.id))
- useEffect(()=>{
-  const change=()=>tick(new Date())
-  const interval=setInterval(change,60000)
-  document.addEventListener('visibilitychange',change)
-  return()=>{clearInterval(interval);document.removeEventListener('visibilitychange',change)}
- },[])
  useLayoutEffect(()=>{
   const list=scroll.current
   if(!list)return
@@ -161,7 +155,7 @@ export function AndroidHome(props:HomeProps){
    </section>
    <section className="ah-group">
     <div className="ah-history"><button onClick={()=>w.history()}><Undo2/>撤销</button><button onClick={()=>w.history(true)}><Redo2/>重做</button></div>
-    {settingsRow('versions','版本与更新',<RefreshCw/>,'0.4.0')}
+    {settingsRow('versions','版本与更新',<RefreshCw/>,'0.4.4')}
    </section>
    <p className="ah-signature">ToDoFlow</p>
  </>
@@ -179,8 +173,7 @@ export function AndroidHome(props:HomeProps){
      <Empty kind="list" title={focus?(kids.length?'已隐藏完成项':path.length===10?'已到第十层':'还没有子项'):group?'暂无'+groups[group]+'的项目':hasProjects?'没有进行中的项目':'开始第一个项目'}
       help={focus?(kids.length?'可以在设置的「外观与显示」里取消隐藏。':path.length===10?'点上方标题，编辑这项任务。':'点右上角「添加子项」拆分任务。'):group?'在「进行中」管理其他项目。':hasProjects?'可以切换到其他分组，或在右上角新建项目。':'点右上角「新建项目」，写下你想做的事。'}/>}
    </>:isSearch?term.trim()?hits.length?<div className="ah-list">{hits.map(entry)}</div>:<Empty kind="search" title="没有找到匹配项" help="试试标题或备注里的其他关键词。"/>:<Empty kind="search" title="查找清单中的内容" help="输入关键词，直接定位到项目或子项。"/>:
-   isToday?due.length?['已逾期','今天到期'].map((label,i)=>{
-    const items=due.filter(n=>deadline(n.deadline!,now).late===(i===0))
+   isToday?due.length?sections.map(({items,label})=>{
     return items.length?<section key={label}><h2>{label} · {items.length}</h2><div className="ah-list">{items.map(entry)}</div></section>:null
    }):<Empty kind="today" title="今天没有到期任务" help="设置截止日期后，到期和逾期事项会出现在这里。"/>:settings}
   </div>

@@ -1,0 +1,85 @@
+name: Desktop test packages
+on:
+  push:
+    branches: [feature/unified-login-today]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: desktop-test-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm install --no-audit --no-fund
+        working-directory: client
+      - run: node release/check-docs.mjs && node cloud/target.mjs --release
+      - run: npm test
+        working-directory: client
+      - run: node cloud/prepare.mjs && node --test cloud/*.test.mjs ops/*.test.mjs
+  package:
+    needs: verify
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            bundle: nsis
+            target: x86_64-pc-windows-msvc
+            label: Windows-x64
+          - os: macos-15
+            bundle: app
+            target: aarch64-apple-darwin
+            label: macOS-arm64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: rustup target add ${{ matrix.target }}
+      - run: npm install --no-audit --no-fund
+        working-directory: client
+      - run: npm run build
+        working-directory: client
+      - run: cargo test --lib --locked
+        working-directory: client/src-tauri
+      - run: npm run tauri -- build --target ${{ matrix.target }} --bundles ${{ matrix.bundle }}
+        working-directory: client
+      - name: Collect Windows installer
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Path packages
+          $setup = @(Get-ChildItem -Path 'client/src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*.exe')
+          if ($setup.Count -ne 1) { throw 'Expected one NSIS executable' }
+          Copy-Item -LiteralPath $setup[0].FullName -Destination 'packages/ToDoFlow-Windows-x64-setup.exe'
+      - name: Collect macOS app and preserve bundle permissions
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p packages
+          app="client/src-tauri/target/aarch64-apple-darwin/release/bundle/macos/ToDoFlow Next.app"
+          test -d "$app"
+          codesign --force --deep --sign - "$app"
+          codesign --verify --deep --strict "$app"
+          ditto -c -k --keepParent "$app" packages/ToDoFlow-macOS-arm64.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ToDoFlow-test-${{ matrix.label }}-${{ github.run_number }}
+          path: packages/*
+          if-no-files-found: error
+          retention-days: 7

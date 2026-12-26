@@ -1,6 +1,7 @@
 import {digest,reply,fail} from './devices.mjs'
 import {issue,permit} from './email.mjs'
 import {report,day} from './insights.mjs'
+import {mailCode} from './mailCode.mjs'
 const alphabet=/^[a-f0-9]{64}$/
 export function config(env){
  const {FIREBASE_KEY:apiKey,FIREBASE_PROJECT:projectId,FIREBASE_APP:appId}=env
@@ -45,8 +46,16 @@ export async function identity(req,env,action){
   const ok=await db.prepare('UPDATE device_approvals SET used=1 WHERE challenge=? AND used=0 AND expires_ms>? RETURNING owner').bind(await digest(b.secret),now).first()
   return ok?issue(db,ok.owner,b.client,now):fail(401,'not_approved')
  }
- const jwt=await verified(env,b.token)
+ if(b.challenge!==undefined&&(typeof b.challenge!=='string'||!alphabet.test(b.challenge)))return fail(400,'challenge')
+ let token=b.token,expectedEmail
+ if(action==='mail-send'||action==='mail-verify'){
+  const result=await mailCode(env,action,b,network,now,new URL(req.url).origin)
+  if(result instanceof Response)return result
+  token=result.token;expectedEmail=result.email
+ }
+ const jwt=await verified(env,token)
  if(!jwt)return fail(401,'verified_login_required')
+ if(expectedEmail&&(jwt.email?.toLowerCase()!==expectedEmail||jwt.firebase.sign_in_provider!=='password'))return fail(401,'verified_login_required')
  if(action==='admin'){
   if(!env.OWNER_UID||jwt.sub!==env.OWNER_UID||jwt.firebase.sign_in_provider!=='google.com'||jwt.auth_time*1000<now-15*60000)return fail(403,'owner_only')
   const ranges={}
@@ -54,7 +63,7 @@ export async function identity(req,env,action){
   const usage=await providerUsage(env,now).catch(()=>null)
   return reply({at:new Date(now).toISOString(),ranges,usage})
  }
- if(b.challenge!==undefined&&(typeof b.challenge!=='string'||!alphabet.test(b.challenge)||jwt.auth_time*1000<now-300000))return fail(400,'challenge')
+ if(b.challenge!==undefined&&jwt.auth_time*1000<now-300000)return fail(400,'challenge')
  const subject=await digest('tf:firebase:'+jwt.iss+':'+jwt.sub)
  const owner=(await db.prepare('INSERT INTO identity_links(subject,owner,created_ms) VALUES(?,?,?) ON CONFLICT(subject) DO UPDATE SET subject=excluded.subject RETURNING owner')
    .bind(subject,await digest(crypto.randomUUID()),now).first()).owner

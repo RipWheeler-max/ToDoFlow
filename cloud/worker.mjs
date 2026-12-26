@@ -1,3 +1,4 @@
+import {mailReady} from './mailCode.mjs'
 import {identity,config} from './identity.mjs'
 import {ingest,accountDay,count,prune} from './insights.mjs'
 import {emailAccess,webOwner} from './email.mjs'
@@ -63,13 +64,13 @@ async function handle(req,env,ctx){
   const browser=session?await webOwner(env.DB,session):user?await digest('todoflow:cloud:v1:'+user):null
   if(publicSite&&path==='/v1/auth/usage'&&!auth&&!session&&!req.headers.has('origin'))return ingest(req,env,false)
   if(publicSite&&path==='/v1/download'&&!auth&&!session)return ingest(req,env,true)
-  if(publicSite&&path==='/v1/config'&&req.method==='GET')return reply({firebase:config(env),legacy:env.LEGACY_EMAIL==='true'&&!config(env),sites:env.TRUST_SITES_IDENTITY==='true'})
+  if(publicSite&&path==='/v1/config'&&req.method==='GET')return reply({firebase:config(env),mailCode:!!config(env)&&mailReady(env),legacy:env.LEGACY_EMAIL==='true'&&!config(env),sites:env.TRUST_SITES_IDENTITY==='true'})
   if(path.startsWith('/v1/')){
     const origin=req.headers.get('origin')
     if((origin&&origin!==url.origin)||req.headers.get('sec-fetch-site')==='cross-site')return fail(403,'cross_origin')
     if(publicSite&&path.startsWith('/v1/auth/')){
       const action=path.slice('/v1/auth/'.length)
-      if(['firebase','admin','redeem'].includes(action)){
+      if(['firebase','admin','redeem','mail-send','mail-verify'].includes(action)){
         const result=await identity(req,env,action)
         if(action==='admin'&&result.ok)return reply({snapshot:await result.json(),layout:assets['/ops.html'][1]})
         return result
@@ -116,6 +117,9 @@ async function handle(req,env,ctx){
     type==='image/png'?Uint8Array.from(atob(content),ch=>ch.charCodeAt(0)):content
   return new Response(req.method==='HEAD'?null:data,{headers:{...baseHeaders,'content-type':type}})
 }
-export default {async scheduled(event,env){await prune(env.DB)},async fetch(req,env,ctx){
+export default {async scheduled(event,env){
+ await prune(env.DB)
+ if(mailReady(env))await env.DB.prepare('DELETE FROM login_mail_codes WHERE expires_ms<=?').bind(Date.now()).run()
+},async fetch(req,env,ctx){
   try{return await handle(req,env,ctx)}catch{return fail(503,'unavailable')}
 }}

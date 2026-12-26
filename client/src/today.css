@@ -1,0 +1,27 @@
+.topbar .todayTab{height:34px;padding:0 9px;font-weight:600;font-size:13px;gap:5px}
+.todayTab[aria-pressed=true]{color:var(--accent);background:var(--select)}
+.todayTab small,.todayContent h1 span,.dueGroup h2 span{border-radius:20px;background:var(--wash);padding:1px 7px;font-size:12px;font-variant-numeric:tabular-nums}
+.todayView{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;background:color-mix(in srgb,var(--surface) 87%,transparent);border:1px solid var(--line);border-radius:18px}
+.todayContent{max-width:840px;margin:auto;padding:24px clamp(14px,4vw,40px) 40px}
+.todayContent p,.todayContent h1,.todayContent h2{margin:0}
+.todayContent p,.todayTarget small,.todayEmpty{color:var(--muted)}
+.todayContent h1,.todayContent h2{display:flex;align-items:center;gap:9px}
+.todayContent h1{font-size:28px;letter-spacing:-.04em}
+.todayContent h1 span{color:var(--accent);background:var(--select);letter-spacing:normal}
+.dueGroup{margin-top:24px;--due:var(--accent)}
+.dueGroup.overdue{--due:#b84b32}.dark .dueGroup.overdue{--due:#ff9a85}
+.dueGroup h2{color:var(--due);font-size:14px;padding:0 0 7px}
+.todayRow{display:flex;gap:8px;align-items:center;padding:4px 0;border-top:1px solid var(--line)}
+.todayRow .check{margin:0 4px}.todayRow .icon{color:var(--muted)}
+.todayTarget{justify-content:start;text-align:left;padding:8px;gap:10px;min-height:58px;flex-shrink:1}
+.todayTarget b,.todayTarget small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.todayTarget b{font-weight:600;font-size:15px}.todayTarget small{margin-top:4px;font-size:12px}
+.todayTarget time{display:flex;align-items:center;gap:5px;font-size:12px;color:var(--due);font-variant-numeric:tabular-nums}
+.todayTarget time svg{width:14px}
+.todayEmpty{display:grid;justify-items:center;gap:10px;text-align:center;padding:10vh 12px 0}
+.todayEmpty strong{font-size:18px;color:var(--ink)}.todayEmpty>svg{padding:10px;width:52px;height:52px;background:var(--select);border-radius:50%;color:var(--accent)}
+@supports not (background:color-mix(in srgb,white,transparent)){.todayView{background:var(--surface)}}
+@media(max-width:890px){.topbar .todayTab small{display:none}.topbar .todayTab{padding:0 5px}.topbar .windowBtn{font-size:0;gap:0}}
+@media(max-width:680px){.topbar .todayTab span,.topbar .forward{display:none}.topbar .todayTab{width:30px}.traffic .topbar b{display:none}}
+@media(max-width:490px){.todayTarget{flex-wrap:wrap;gap:2px}.todayTarget time{width:100%;margin-top:3px}.todayTarget>svg{display:none}.todayRow{gap:1px}.mobile .topbar b{display:none}}
+@media(max-width:380px){.traffic .topbar .ai{font-size:0;gap:0;min-width:27px}.traffic .topbar .accountBtn{width:30px;padding:0}}

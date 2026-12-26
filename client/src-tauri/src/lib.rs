@@ -29,8 +29,15 @@ fn setup_db(path: &PathBuf) -> Result<()> {
       BEGIN INSERT INTO recovery (id,payload) VALUES(1,OLD.payload) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload; END;").map_err(err)
 }
 #[tauri::command]
-fn snapshot(state: tauri::State<Data>, known: i64) -> Result<Value> {
-    let db = open(&state.0)?;
+async fn snapshot(state: tauri::State<'_, Data>, known: i64) -> Result<Value> {
+    let path = state.0.clone();
+    tauri::async_runtime::spawn_blocking(move || read_snapshot(&path, known))
+        .await
+        .map_err(err)?
+}
+
+fn read_snapshot(path: &PathBuf, known: i64) -> Result<Value> {
+    let db = open(path)?;
     let row = db
         .query_row(
             "SELECT revision,CASE WHEN revision!=?1 THEN payload END FROM workspace WHERE id=1",
@@ -154,6 +161,20 @@ async fn export_backup(data: String) -> Result<bool> {
     }
     Ok(false)
 }
+#[cfg(desktop)]
+fn reveal(window: &tauri::WebviewWindow) -> Result<()> {
+    if !window.is_visible().map_err(err)? {
+        window.show().map_err(err)?;
+    }
+    if window.is_minimized().map_err(err)? {
+        window.unminimize().map_err(err)?;
+    }
+    if !window.is_focused().map_err(err)? {
+        window.set_focus().map_err(err)?;
+    }
+    Ok(())
+}
+
 #[tauri::command]
 async fn panel(
     app: tauri::AppHandle,
@@ -170,9 +191,7 @@ async fn panel(
         let main = app.get_webview_window("main").ok_or("找不到主窗口")?;
         match action.as_str() {
             "show" => {
-                main.show().map_err(err)?;
-                let _ = main.unminimize();
-                main.set_focus().map_err(err)?;
+                reveal(&main)?;
                 if is_id(&id) {
                     main.emit("navigate", id).map_err(err)?
                 }
@@ -206,9 +225,7 @@ async fn panel(
                 }
                 let key = format!("{action}-{id}");
                 if let Some(w) = app.get_webview_window(&key) {
-                    let _ = w.show();
-                    let _ = w.unminimize();
-                    return w.set_focus().map_err(err);
+                    return reveal(&w);
                 }
                 let phone = id == "ios" || id == "android";
                 let (width, height) = if pin {
@@ -522,6 +539,8 @@ mod tests {
         assert_eq!(store(&p, &a), Ok(1));
         assert_eq!(store(&p, &request(0, 2, json!([]))), Err("stale".into()));
         assert_eq!(store(&p, &request(1, 2, json!([{"title":"test"}]))), Ok(2));
+        assert_eq!(read_snapshot(&p, 2).unwrap(), Value::Null);
+        assert_eq!(read_snapshot(&p, 1).unwrap(), json!({"revision":2,"items":[{"title":"test"}]}));
         let backup: String = open(&p)
             .unwrap()
             .query_row("select payload from recovery where id=1", [], |r| r.get(0))

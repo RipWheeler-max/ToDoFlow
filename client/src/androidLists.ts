@@ -1,4 +1,4 @@
-import {groups,statusOf,today,type Item,type Parent,tree} from './model.ts'
+import {groups,statusOf,today,deadline,type Item,type Parent,tree} from './model.ts'
 
 export type AndroidPage='projects'|'today'|'search'|'settings'
 export type TaskTree=ReturnType<typeof tree>
@@ -29,6 +29,15 @@ export function dueItems(t:TaskTree,now:Date){
   const path=t.path(n.id)
   return !path[0].paused&&!path.some(p=>p.deleted)
  }).sort((a,b)=>a.deadline!.localeCompare(b.deadline!)||a.rank-b.rank)
+}
+export function agendaGroups(items:Item[],now:Date){
+ const late:Item[]=[],today:Item[]=[]
+ for(const item of items){
+  if(!item.deadline)continue
+  const list=deadline(item.deadline,now).late?late:today
+  list.push(item)
+ }
+ return [{label:'已逾期',items:late},{label:'今天到期',items:today}]
 }
 export function findItems(t:TaskTree,term:string){
  const text=term.trim().toLowerCase()

@@ -11,6 +11,7 @@ function fixture(t){
   db.exec(readFileSync(new URL('drizzle/0001_devices.sql',import.meta.url),'utf8'))
   db.exec(readFileSync(new URL('drizzle/0002_email.sql',import.meta.url),'utf8'))
   db.exec(readFileSync(new URL('drizzle/0003_insights.sql',import.meta.url),'utf8'))
+  db.exec(readFileSync(new URL('drizzle/0004_mail_codes.sql',import.meta.url),'utf8'))
   t.after(()=>db.close())
   const env={LEGACY_EMAIL:'true',TRUST_SITES_IDENTITY:'true',DB:{batch:async queries=>Promise.all(queries.map(q=>q.run())),prepare(sql){const stmt=db.prepare(sql)
     return {bind(...args){return {first:async()=>stmt.get(...args),all:async()=>({results:stmt.all(...args)}),run:async()=>({meta:stmt.run(...args)})}}}
@@ -243,7 +244,7 @@ if(publicSite){
 // Use a local, deterministic provider response. No real Firebase identity or network access.
 import {digest} from './devices.mjs'
 import {report,prune,day} from './insights.mjs'
-function isolated(t){
+function isolated(t,provider){
  const {fetch,env,db}=fixture(t)
  delete env.LEGACY_EMAIL
  delete env.TRUST_SITES_IDENTITY
@@ -257,6 +258,7 @@ function isolated(t){
    return value
  }
  t.mock.method(globalThis,'fetch',async(url,request)=>{
+   if(provider&&!url.includes('accounts:lookup'))return provider(url,request,token)
    assert.equal(url,'https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=fixture')
    const record=issued.get(JSON.parse(request.body).idToken)
    return record?Response.json({users:[record]}):Response.json({},{status:400})
@@ -394,4 +396,98 @@ test('设备统计按日去重，按数字比较版本，留存到期清理，�
  offset=180
  await prune(env.DB)
  assert.equal(db.prepare('SELECT count(*) n FROM activity_days').get().n,3)
+})
+
+async function mailbox(t){
+ const messages=new Map()
+ const app=isolated(t,(url,request,issueToken)=>{
+   assert.equal(request.redirect,'error')
+   if(url==='https://api.resend.com/emails'){
+     const data=JSON.parse(request.body)
+     if(data.to[0]==='fail@example.com')return new Response(null,{status:500})
+     messages.set(data.to[0],data.text.match(/\b\d{6}\b/)[0])
+     return Response.json({id:'test'})
+   }
+   if(url==='https://oauth2.googleapis.com/token')return Response.json({access_token:'stub'})
+   const data=JSON.parse(request.body)
+   if(url.endsWith('accounts:sendOobCode')){
+     assert.equal(data.requestType,'EMAIL_SIGNIN')
+     assert.equal(data.returnOobLink,true)
+     assert.equal(data.targetProjectId,'fixture-app')
+     assert.equal(request.headers.Authorization,'Bearer stub')
+     return Response.json({oobLink:'https://fixture-app.firebaseapp.com/__/auth/action?oobCode=server-only'})
+   }
+   assert.match(url,/accounts:signInWithEmailLink\?key=fixture$/)
+   assert.equal(data.oobCode,'server-only')
+   const email=data.email==='mismatch@example.com'?'other@example.com':data.email
+   return Response.json({idToken:issueToken('same-uid',{email,firebase:{sign_in_provider:'password'}})})
+ })
+ const signer=await crypto.subtle.generateKey({name:'RSASSA-PKCS1-v1_5',modulusLength:2048,
+   publicExponent:new Uint8Array([1,0,1]),hash:'SHA-256'},true,['sign','verify'])
+ Object.assign(app.env,{LOGIN_MAIL_ENABLED:'true',LOGIN_MAIL_KEY:crypto.randomUUID(),RESEND_API_KEY:'test-only',
+   LOGIN_MAIL_FROM:'login@example.com',FIREBASE_SIGNER_EMAIL:'worker@example.com',
+   FIREBASE_SIGNER_KEY:Buffer.from(await crypto.subtle.exportKey('pkcs8',signer.privateKey)).toString('base64')})
+ const send=async(email,challenge)=>{
+   const res=await app.post('auth/mail-send',{email,challenge})
+   assert.equal(res.status,200)
+   const body=await res.json()
+   assert.deepEqual(Object.keys(body),['requestId'])
+   const code=messages.get(email)
+   assert.match(code,/^\d{6}$/)
+   return {...body,email,challenge,code}
+ }
+ return {...app,send,verify:data=>app.post('auth/mail-verify',data)}
+}
+test('邮箱验证码仅在服务已配置时启用，邮件失败和跨站请求不能签发会话',async t=>{
+ const {post,fetch,env,db}=await mailbox(t)
+ const config=async()=>await (await fetch('/v1/config')).json()
+ assert.equal((await config()).mailCode,true)
+ assert.equal((await post('auth/mail-send',{email:'fail@example.com'})).status,503)
+ assert.equal(db.prepare('SELECT COUNT(*) n FROM login_mail_codes').get().n,0)
+ assert.equal((await post('auth/mail-send',{email:'a@example.com'},{origin:'https://outside.test'})).status,403)
+ assert.equal((await post('auth/mail-send',{email:'a@example.com',challenge:'bad'})).status,400)
+ delete env.RESEND_API_KEY
+ assert.equal((await config()).mailCode,false)
+ assert.equal((await post('auth/mail-send',{email:'a@example.com'})).status,503)
+ assert.equal((await post('auth/mail-verify',{})).status,503)
+})
+test('邮箱与 Google 使用同一 Firebase UID，Windows、Mac 和 Android 读写同一空间',async t=>{
+ const {web,send,verify,post,sync}=await mailbox(t)
+ const google=await web('same-uid')
+ const mail=await (await verify(await send('first@example.com'))).json()
+ assert.equal(mail.space,google['x-todoflow-space'])
+ assert.equal((await sync(google,change(0,[item('同步检查')]))).status,200)
+ for(const client of ['Windows','Mac','Android']){
+  const secret=await digest(crypto.randomUUID()),challenge=await digest(secret)
+  const code=await send(client.toLowerCase()+'@example.com',challenge)
+  assert.equal((await verify({...code,challenge:await digest('another')})).status,401)
+  const results=await Promise.all([verify(code),verify(code)])
+  assert.deepEqual(results.map(r=>r.status).sort(),[200,401])
+  const redeem=()=>post('auth/redeem',{secret,client})
+  const grant=await (await redeem()).json()
+  assert.equal((await redeem()).status,401)
+  const headers={authorization:'Bearer '+grant.token,'content-type':'application/json'}
+  const snapshot=await (await sync(headers)).json()
+  assert.equal(snapshot.items[0].title,'同步检查')
+  assert.equal((await sync(headers,change(snapshot.revision,[...snapshot.items,item(client)]))).status,200)
+ }
+ assert.deepEqual((await (await sync(google)).json()).items.map(n=>n.title),['同步检查','Windows','Mac','Android'])
+})
+test('邮箱验证码限制频率、地址、有效期和次数，身份不匹配时拒绝',async t=>{
+ const {send,verify,post,db}=await mailbox(t)
+ const data=await send('user@example.com')
+ assert.equal((await post('auth/mail-send',{email:'USER@example.com'})).status,429)
+ assert.equal((await verify({...data,email:'another@example.com'})).status,401)
+ const bad=data.code==='123456'?'123457':'123456'
+ for(let i=0;i<5;i++)assert.equal((await verify({...data,code:bad})).status,401)
+ assert.equal((await verify(data)).status,401)
+ assert.equal((await verify(await send('mismatch@example.com'))).status,401)
+ const old=await send('old@example.com')
+ const start=Date.now()
+ t.mock.method(Date,'now',()=>start+61000)
+ const newer=await send(old.email)
+ assert.equal((await verify(old)).status,401)
+ t.mock.method(Date,'now',()=>start+365000)
+ assert.equal((await verify(newer)).status,401)
+ assert.equal(db.prepare('SELECT COUNT(*) n FROM desktop_devices').get().n,0)
 })

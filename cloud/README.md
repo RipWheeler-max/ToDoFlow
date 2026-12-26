@@ -1,4 +1,15 @@
-# ToDoFlow 云清单 · 0.4.0
+# ToDoFlow 云清单 · 0.4.4 本地开发版
+
+### 邮箱验证码
+
+原有 Google 和密码登录不依赖验证码服务。只有邮件配置完整且开关打开时，登录页才显示验证码入口。数字验证码由服务端生成，Resend 投递。校验成功后由服务端通过 Firebase 的邮件链接接口签发并立即兑换认证凭据，再沿用现有 Firebase 令牌校验和 UID 映射。该流程仅用于普通用户，不赋予管理权限。
+
+- 先对比现有生产 Worker 和数据库迁移记录，在独立测试环境应用新增的 0004_mail_codes.sql。不要重放历史迁移。使用 Firebase 的单邮箱单账号配置，在现有项目启用邮件链接登录，核对授权域名。参考 [Firebase 邮件登录](https://firebase.google.com/docs/auth/web/email-link-auth) 和 [Google 身份接口](https://docs.cloud.google.com/identity-platform/docs/reference/rest/v1/accounts/sendOobCode)。
+- 在 Worker 密钥设置中配置 LOGIN_MAIL_FROM（已验证域名的发件邮箱）、RESEND_API_KEY（仅发信）、LOGIN_MAIL_KEY（独立随机密钥，至少 32 字节）、FIREBASE_SIGNER_EMAIL 和 FIREBASE_SIGNER_KEY（仅允许该项目生成邮件登录链接的服务账号与 PKCS#8 私钥）。禁止写入 Git、客户端、访问日志或对话。使用 [Resend 投递 API](https://resend.com/docs/api-reference/emails/send-email)，在域名、发信权限和费用方案确认前保持关闭。
+- 上述配置和测试库均就绪后，将 LOGIN_MAIL_ENABLED 作为 Worker 密钥设为 true。先用受控测试邮箱检查实际送达、禁用账号、UID 一致性、已开启多因素认证的账号、设备授权和重放拒绝。关闭该开关可撤下验证码入口并保持 Google 和密码登录。不能以旧版数据库的地址认领账号。
+- 邮件码 5 分钟有效，绑定请求和设备，每次最多 5 次尝试。每个地址每分钟最多 1 封，每小时 5 封，同一来源 10 分钟 12 封，全站每个 24 小时窗口 90 封。限制是开发期配置。D1 只保存地址摘要、请求标识、带密钥的校验值、过期时间和尝试次数。过期行由定时清理处理。
+
+### 0.4.0 部署历史
 
 **部署状态**　[0.4.0 云清单](https://todoflow-cloud.roguesky029.workers.dev/)已部署，正在验收。[公众服务 0.3.3](https://todoflow-cloud.teal-quail-5634.chatgpt.site/) 和[下载站](https://todoflow-next.teal-quail-5634.chatgpt.site/)仍保留。原私人同步站已取消，不再构建或部署。正式切换前先确认旧数据导出和回退路径。
 

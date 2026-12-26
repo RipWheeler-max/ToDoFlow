@@ -1,4 +1,21 @@
-# ToDoFlow 维护交接 · 0.4.0
+# ToDoFlow 维护交接 · 0.4.4 开发版
+
+## 2026 年 12 月 26 日 · Windows 工作区
+
+基线为 GitHub 的 preview/0.4.0 提交 2bd735caa64d7e591a53de404cdece38f9c47674。分支为 feature/unified-login-today。下列更新仅用于开发验证，不代表已经发布。保留原网站和所有安装包。
+
+1. 先取回 Mac 上 0.4.3 的源码、Worker 最新代码和迁移记录。核对 Android 版本码、签名、免核对码登录协议、头像、管理员邮件链接和设备资料。将本分支变更合并到最新基线，不能直接发布本分支覆盖后续版本。若迁移序号重复，请重新编号新增 SQL。新旧用户不能仅根据邮箱匹配。
+2. 按[云端说明](../cloud/README.md)在测试环境启用邮件验证码。以 Google 和邮箱两种方式确认同一 Firebase UID 重开同一份清单，验证陌生账号隔离、退出和设备撤销。只批准自己发起的设备登录。验证原有管理后台登录权限没有变化。
+3. 在 Windows 和 Mac 的主窗口点「今天」。用十层子项、暂停、删除、逾期、仅日期、跨午夜和重启测试筛选、勾选、修改、定位。两个窗口快速互切并分别修改同一任务，注意主窗口隐藏与最小化恢复、撤销、更新通知及草稿冲突。后台读盘已移至阻塞线程池，实际流畅度需要录制真机性能数据。
+4. 依次运行 node release/check-docs.mjs、node cloud/target.mjs --release、客户端 npm test、npm run build、node cloud/prepare.mjs、node --test cloud/*.test.mjs ops/*.test.mjs 和 Rust 测试，再运行原生构建。禁止将临时测试资源当作部署包。Android 必须使用原密钥，核验可覆盖升级后再更新分发。
+
+### 本地验证结果
+
+- Node 24.19.0 下 67 项客户端测试和 31 项云服务、登录页及运营测试通过，含两个本地 TLS 套件。版本、文档链接、四处云服务地址一致。桌面「今天」使用 React 服务端渲染检查了分组、任务路径、操作按钮及空状态。
+- 网络无法下载 npm 依赖。临时环境使用本机 TypeScript、React 和 Tauri 2.11.5 的 core、event 源文件。图标、JSX 部分类型用临时声明。Worker 测试使用本地静态资源和模拟账号、模拟邮件、内存数据库。这些结果不代表实际 Vite 构建、原生编译或线上验收。
+- 仍需源代码合并、原生包构建、真实 Google 和邮件登录、三端同步及 Windows 窗口性能验收。未修改线上服务、数据库或发布渠道。
+
+## 0.4.0 基线记录
 
 截至 2026 年 12 月 21 日，官网安装包和旧服务为 0.3.3，[0.4.0 云服务](https://todoflow-cloud.roguesky029.workers.dev/)已独立部署并进入验收，当前开发分支为 feat/owner-insights-sync。Android、Windows 和 macOS 已用新地址构建并逐包核验。iOS 暂停。旧 Swift 项目在仓库外，保持独立。
 
