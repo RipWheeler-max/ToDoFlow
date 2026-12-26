@@ -144,7 +144,7 @@ export function AndroidHome(props:HomeProps){
  const settingsRow=(kind:string,label:string,icon:ReactNode,extra='')=><button className="ah-setting" onClick={()=>open(kind)}>{icon}<span>{label}</span>{extra&&<small>{extra}</small>}<ChevronRight/></button>
  const settings=<>
    <section className="ah-group">
-    {props.canLogin&&!props.connected&&settingsRow('account','立即登录 · 云同步',<Cloud/>)}
+    {props.canLogin&&!props.connected&&settingsRow('account','登录或注册 · 云同步',<Cloud/>)}
     {props.connected&&settingsRow('sync','我的云清单',<CloudCheck/>,w.error?'连接异常':w.busy?'保存中':'已连接')}
     {settingsRow('sync','同步与备份',<Database/>,props.connected?'':'仅本机')}
    </section>

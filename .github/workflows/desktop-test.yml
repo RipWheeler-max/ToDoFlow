@@ -1,7 +1,5 @@
 name: Desktop test packages
 on:
-  push:
-    branches: [feature/unified-login-today]
   workflow_dispatch:
 permissions:
   contents: read

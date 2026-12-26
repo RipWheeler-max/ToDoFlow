@@ -83,8 +83,8 @@ export function DeviceLogin({disabled}:{disabled:boolean}){
   {pair&&<><strong role="status">{busy?'正在连接云清单…':'请在系统浏览器完成登录'}</strong>
     <small>授权后请在 3 分钟内切回应用，会自动接入同一份清单。</small>
     <button className="primary" disabled={disabled||busy} onClick={()=>void run()}>重试连接</button></>}
-  <button className={pair?'soft':'primary'} disabled={disabled||busy} onClick={()=>void start()}><Cloud/>{pair?'重新开始登录':'使用 Google 或邮箱登录'}</button>
-  <small>Google 只用于验证身份。退出账号后返回原本机清单，完全退出应用需重新登录。换账号不会自动转移原清单。</small>
+  <button className={pair?'soft':'primary'} disabled={disabled||busy} onClick={()=>void start()}><Cloud/>{pair?'重新开始登录':'登录或注册 · Google / 邮箱'}</button>
+  <small>首次用 Google 登录会自动创建账号。普通邮箱可在登录页选择「邮箱注册」。Windows、Mac 和安卓请使用同一账号。完全退出应用后需重新登录。</small>
   <details className="advanced"><summary>已有设备密钥<ChevronDown/></summary>
    <button className="soft" onClick={()=>openCloud().catch(()=>report('请打开云清单网站'))}>打开云清单网页</button>
    <input aria-label="设备密钥" type="password" autoComplete="off" value={key} placeholder="粘贴设备密钥" onChange={e=>change(e.target.value)}/>

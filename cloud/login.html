@@ -21,33 +21,54 @@ label[hidden],p[hidden]{display:none}
 input,button{font:inherit}input{width:100%;padding:.68rem .9rem;margin-top:.28rem;border:1px solid #cbd8e9;border-radius:.78rem;background:#f9fbff;color:#13243d;font-size:1rem}
 input:focus{outline:3px solid #ddebff;border-color:#387dff}
 button{border:0;background:none;color:#144fc8;cursor:pointer;font-size:.94rem}
-button:disabled{opacity:.6}#submit{width:100%;border-radius:.88rem;padding:.75rem;background:linear-gradient(145deg,#2775ff,#2455ef);color:white;margin-top:.75rem;font-weight:650;font-size:1rem}
+button:disabled{opacity:.6}#submit,#verified{width:100%;border-radius:.88rem;padding:.75rem;background:linear-gradient(145deg,#2775ff,#2455ef);color:white;margin-top:.75rem;font-weight:650;font-size:1rem}
 #submit:hover{filter:brightness(.95)}#error{color:#b32a31;font-size:.94rem}#notice{font-size:.89rem}
 .secondary{display:flex;justify-content:space-between;align-items:center;margin-top:1rem;gap:.45rem;flex-wrap:wrap}
 .secondary button,.secondary a{font-size:.9rem;padding:0}.secondary a{color:#51607a}details a{font-size:.94rem}
 @media(max-height:720px){header,footer{padding:.72rem 5vw}main{padding-block:1.4rem}form{margin-top:1rem}}
 [hidden]{display:none!important}#google{width:100%;background:white;color:#202124;font-weight:550;padding:11px;border-radius:24px;border:1px solid #bfcad8;margin:1rem 0}#info{font-size:.94rem;color:#1654ac}#owner{margin-top:12px}
 .mailRow{display:flex;gap:8px;align-items:center}.mailRow button{white-space:nowrap;padding:10px 4px}.mailRow input{min-width:0;letter-spacing:.1em}
+.authTabs{display:flex;gap:4px;background:#edf2fb;padding:4px;border-radius:.9rem;margin:1rem 0 .65rem}
+.authTabs button{flex:1;min-height:42px;border-radius:.72rem;color:#4b5d78;font-weight:600}
+.authTabs button[aria-pressed="true"]{background:#fff;color:#174dba;box-shadow:0 1px 5px #102e6120}
+#google{margin:1rem 0 .35rem}#gHint{display:block;font-size:.84rem}
+#emailLogin{margin-top:.75rem}#info,#error,#sentTo{overflow-wrap:anywhere}
+#info{margin-top:.35rem}#error:not(:empty){margin-top:.7rem}
+#verification p{font-size:.94rem;margin:.65rem 0}#sentTo{display:block;color:#183256}
+button:disabled{cursor:default}button:focus-visible{outline:3px solid #8ebcff;outline-offset:3px}
+@media(max-width:480px){.authTabs button,.secondary button{min-height:44px}}
 </style></head>
 <body>
 <header><a class="logo" href="https://todoflow-next.teal-quail-5634.chatgpt.site/"><img src="/icon.png" alt="">ToDoFlow</a><a href="https://todoflow-next.teal-quail-5634.chatgpt.site/#downloads">下载应用</a></header>
 <main>
 <img src="/icon-512.png" alt="">
 <h1 id="heading">登录云清单</h1>
-<p>在不同设备上，接着完成同一份清单。</p>
+<p id="subtitle">在不同设备上，接着完成同一份清单。</p>
 <p id="info" role="status">正在检查登录服务…</p>
 <button type="button" id="google" hidden>使用 Google 账号继续</button>
-<form hidden id="emailLogin"  method="post">
-<label>邮箱地址<input id="email" type="email" placeholder="name@example.com" autocomplete="username" maxlength="254" required autocapitalize="none" spellcheck="false"></label>
+<small id="gHint" hidden>首次使用 Google 登录会自动创建账号。</small>
+<div id="emailTabs" class="authTabs" role="group" aria-label="邮箱账号" hidden>
+<button type="button" id="loginTab" aria-pressed="true">邮箱登录</button>
+<button type="button" id="change" aria-pressed="false">邮箱注册</button>
+</div>
+<form hidden id="emailLogin" method="post">
+<label>邮箱地址<input id="email" aria-describedby="emailHint" type="email" placeholder="name@example.com" autocomplete="username" maxlength="254" required autocapitalize="none" spellcheck="false"></label>
+<small id="emailHint" hidden>支持 QQ、163、Gmail、Outlook 和企业邮箱等可收信的地址。</small>
 <label hidden id="mailField">邮箱验证码<span class="mailRow"><input id="mailPin" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" placeholder="6 位数字"><button type="button" id="sendCode">获取验证码</button></span></label>
 <label id="passField">ToDoFlow 密码<input id="password" type="password" autocomplete="current-password" minlength="6" maxlength="128" placeholder="请输入 ToDoFlow 密码" required></label>
 <label id="confirm" hidden>确认密码<input id="again" type="password" autocomplete="new-password" maxlength="128" placeholder="再次输入密码"></label>
-<p id="notice" hidden>最少 6 位，建议使用更长的独立密码，请勿输入邮箱本身的密码。注册后请查收验证邮件。</p>
+<p id="notice" hidden>请设置至少 6 位的独立密码，请勿输入邮箱本身的密码。注册后需点击邮件中的验证链接。</p>
 
 <button id="submit" type="submit">邮箱登录</button>
 </form>
-<button type="button" id="mailMode" hidden>使用密码登录</button>
-<p id="error" role="alert"></p><div class="secondary" hidden id="other"><button id="reset" hidden>忘记密码</button><button id="change" type="button">第一次使用？注册账号</button><a id="recover" hidden href="/signin-with-chatgpt?return_to=%2Flegacy" target="_top">找回旧版清单</a></div>
+<div class="secondary" hidden id="other"><button type="button" id="mailMode" hidden>使用密码登录</button><button id="reset" type="button" hidden>忘记密码</button><a id="recover" hidden href="/signin-with-chatgpt?return_to=%2Flegacy" target="_top">找回旧版清单</a></div>
+<section id="verification" aria-label="验证邮箱" hidden>
+<strong id="sentTo"></strong>
+<p>请在收件箱或垃圾邮件里找到验证邮件。点击邮件中的链接后，回到此页面继续。</p>
+<button type="button" id="verified">我已验证，继续登录</button>
+<div class="secondary"><button type="button" id="resend">重新发送验证邮件</button><button type="button" id="backLogin">返回登录</button></div>
+</section>
+<p id="error" role="alert"></p>
 <script type="module" src="/login.js"></script>
 <details id="privacy"><summary>我的数据会保存在哪里？</summary>
 <p id="mailPrivacy" hidden>选择验证码登录时，Resend 会处理收件地址并投递验证码。验证码 5 分钟有效，只能成功使用一次。请勿转发或在其他网站输入。</p>

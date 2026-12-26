@@ -282,7 +282,7 @@ function App(){
  </details>
  const seedButton=(native||io.androidApp)&&paired&&!demo&&w.ready&&snap.revision===0&&<button className="soft" disabled={!!w.draft||w.busy} onClick={()=>io.localSnapshot().then(v=>{seedSource(v);open('seed')}).catch(warn)}>从本机清单开始同步</button>
  const canPair=!!(native||io.androidApp)
- const deviceButton=<button className="primary" onClick={()=>open('account')}><Cloud/>立即登录</button>
+ const deviceButton=<button className="primary" onClick={()=>open('account')}><Cloud/>登录或注册</button>
  const syncForm=io.usingCloud()?<>
    <p>已连接云清单。退出登录会撤销本次连接并返回本机清单。</p>
    {seedButton}
@@ -338,7 +338,7 @@ function App(){
  function overlay(){
   const kind=modal?.kind
   if(!kind)return null
-  if(kind==='account'&&canPair&&!hasAccount)return dialog('登录云清单',<>
+  if(kind==='account'&&canPair&&!hasAccount)return dialog('登录或注册',<>
     <DeviceLogin disabled={w.busy||!!w.draft}/>
     {!!w.draft&&<p>请先处理未保存的草稿。</p>}
     {native&&<button className="smalllink" onClick={()=>open('customAccount')}>本机账号或自建服务器 <ChevronRight/></button>}
@@ -352,7 +352,7 @@ function App(){
   </>)
   if(kind==='changes')return dialog('更新记录',<>
    <b>0.4.4　登录与今天 · 测试版</b>
-   <p>浏览器授权后返回应用自动连接。邮箱验证码在服务启用后可用。桌面新增「今天」，可定位到原项目。减少窗口切换时的重复读取。</p>
+   <p>支持 Google 和普通邮箱注册。验证邮件后可在原页面继续，授权后返回应用自动连接。邮箱验证码在服务启用后可用。桌面新增「今天」，可定位到原项目。减少窗口切换时的重复读取。</p>
    <b>0.4.0　账号与云同步预览</b>
    <p>离线即可使用。新服务支持 Google、已验证邮箱和首次合并。版本使用统计可在设置中自主开启。</p>
    <b>0.3.3　Android 项目与清单</b>
@@ -464,7 +464,7 @@ function App(){
      <span data-tauri-drag-region className="grow"/>
      <button className="todayTab" aria-pressed={todayView} title="今天" aria-label={'今天，'+agenda.due.length+' 项'} onClick={()=>{sort(false);showToday(!todayView)}}><CalendarDays/><span>今天</span>{agenda.due.length>0&&<small>{agenda.due.length}</small>}</button>
      {io.cloud&&<button className="accountBtn" aria-label="我的云清单" title="同步与设备" onClick={()=>open('sync')}><Cloud/><span>{mobile?'云端':'我的云清单'}</span></button>}
-     {canPair&&(io.usingCloud()||mobile&&!paired)&&<button className="accountBtn" aria-label={paired?'我的云清单':'登录云清单'} onClick={()=>open(paired?'sync':'account')}><Cloud/><span>{paired?(mobile?'云端':'我的云清单'):'登录'}</span></button>}
+     {canPair&&(io.usingCloud()||mobile&&!paired)&&<button className="accountBtn" aria-label={paired?'我的云清单':'登录或注册'} onClick={()=>open(paired?'sync':'account')}><Cloud/><span>{paired?(mobile?'云端':'我的云清单'):'登录'}</span></button>}
      {!mobile&&authAvailable&&(!paired||hasAccount)&&<button className="accountBtn" onClick={()=>open('account')} title={hasAccount?'账号与设备':'登录或注册'}><CircleUserRound/><span>{io.account?.username||'登录'}</span></button>}
      <button className="ai" onClick={()=>open('ai')}><Sparkles/> AI</button>
      <button className="icon" title="搜索" onClick={()=>{query('');open('search')}}><Search/></button>

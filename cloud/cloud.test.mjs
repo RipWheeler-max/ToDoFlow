@@ -333,6 +333,31 @@ test('三端与网页使用同一账号，授权只能兑换一次，另一账�
  assert.deepEqual((await (await sync(other)).json()).items,[])
  assert.equal((await web('a'))['x-todoflow-space'],a['x-todoflow-space'])
 })
+test('三端邮箱密码与 Google 登录共用 UID，邮箱文字相同也不能跨 UID 认领清单',async t=>{
+ const {token,post,sync,web}=isolated(t)
+ const email='person@example.org',grantFor=async(client,uid,provider,verified=true)=>{
+   const secret=await digest(crypto.randomUUID()),challenge=await digest(secret)
+   const signed=token(uid,{email,email_verified:verified,firebase:{sign_in_provider:provider}},{email,emailVerified:verified})
+   const approved=await post('auth/firebase',{token:signed,challenge})
+   assert.equal(approved.status,verified?200:401)
+   const grant=await post('auth/redeem',{secret,client})
+   assert.equal(grant.status,verified?200:401)
+   if(verified)return {authorization:'Bearer '+(await grant.json()).token,'content-type':'application/json'}
+ }
+ const original=await web('member')
+ const initial=item('我的清单')
+ assert.equal((await sync(original,change(0,[initial]))).status,200)
+ for(const client of ['Windows','Mac','Android']){
+   await grantFor(client,'member','password',false)
+   for(const provider of ['password','google.com']){
+     const grant=await grantFor(client,'member',provider)
+     const snap=await (await sync(grant)).json()
+     assert.deepEqual(snap.items,[initial])
+   }
+   const other=await grantFor(client,'different','password')
+   assert.deepEqual((await (await sync(other)).json()).items,[])
+ }
+})
 test('清空时撤销未兑换的许可，超时后也不能兑换',async t=>{
  const {web,post,fetch,token}=isolated(t)
  const headers=await web('a')
