@@ -2,6 +2,13 @@
 
 [公开下载页](https://todoflow-next.teal-quail-5634.chatgpt.site/) · [在线发布清单](https://todoflow-next.teal-quail-5634.chatgpt.site/release.json) · [问题跟踪](https://github.com/RipWheeler-max/ToDoFlow/issues)
 
+## 每次更新都同步到官网
+
+1. 在原项目合并最新客户端和线上服务的改动。确认登录和同步兼容，更新版本、文档和网页模板。核对安卓签名证书与上个已发布 APK 相同、版本码递增，检查 Windows x64 便携包与 Mac arm64 包。
+2. 打开现有公开站点的最新源码并保留历史下载。若站点工作目录位于其他位置，将环境变量 `TODOFLOW_SITE_DIR` 设为实际站点根目录。执行 `python3 release/pack.py`，这一步生成下载页、发布清单并校验实际包。缺少新包时保持原有下载，不得只改版本号或重命名旧包。
+3. 预览并发布到原官网，保持公开访问。发布后从项目根目录执行 `python3 release/verify.py`，匿名获取首页、清单和各安装包，确认平台、显示版本、文件名、长度、SHA-256 均匹配。核验失败要明确记录，不能通知用户按新版测试。保留上一个完整站点版本以便恢复。
+4. 把真实下载地址和测试要点发给用户。本流程不触发 GitHub 推送或发布。
+
 ## 0.4.4 · 本地改动，未出包
 
 先核对[维护交接](../docs/maintenance.md)。不要直接将本分支覆盖到生产服务、下载站或安卓原签名版本。桌面测试工作流生成 Windows NSIS 安装程序和 Apple 芯片 Mac 的应用压缩包，生成物只保存在测试任务附件中。线上登录、设备互通、Windows 双窗手感均需在新包验收。

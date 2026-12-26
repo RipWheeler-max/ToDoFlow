@@ -1,6 +1,7 @@
 """Create the static download site from the three checked release builds."""
 from pathlib import Path
 import hashlib, json, re, shutil, zipfile, struct, subprocess
+from render_site import check_existing, render, site_dist
 root=Path(__file__).resolve().parents[1]
 subprocess.run(['node',str(root/'release/check-docs.mjs')],check=True)
 subprocess.run(['node',str(root/'cloud/target.mjs'),'--release'],check=True)
@@ -14,9 +15,9 @@ out.mkdir(exist_ok=True)
 version=json.loads((root/'client/package.json').read_text())['version']
 assert re.fullmatch(r'\d+\.\d+\.\d+',version)
 assert version==json.loads((root/'client/src-tauri/tauri.conf.json').read_text())['version']
-assert 'android:versionName="'+version+'"' in (root/'android/AndroidManifest.xml').read_text()
-assert version in (web/'index.html').read_text()
-dst=root/'website/dist'
+assert 'android:versionName="'+version+'"' in (root/'android/AndroidManifest.xml').read_text(encoding='utf-8')
+assert version in (web/'index.html').read_text(encoding='utf-8')
+dst=site_dist(root)
 mac=out/f'ToDoFlow-macOS-arm64-{version}.zip'
 apkName=f'ToDoFlow-Android-{version}.apk'
 apk=out/apkName
@@ -80,12 +81,12 @@ for key,f in files.items():
         for n in binaries[key]:
             assert origin+b'/' in z.read(n),f'Wrong service in {n}'
     table[key]=dict(file=f.name,size=f.stat().st_size,sha256=hashlib.sha256(f.read_bytes()).hexdigest())
-assert dst.parent.name=='website' and (dst.parent/'.openai/hosting.json').is_file()
+release={'version':version,'packages':table}
+check_existing(dst, release)
 dst.mkdir(parents=True,exist_ok=True)
 (dst/'files').mkdir(exist_ok=True)
 for f in files.values():shutil.copyfile(f,dst/'files'/f.name)
-manifest=json.dumps({'version':version,'packages':table},indent=2)+'\n'
+manifest=json.dumps(release,indent=2)+'\n'
 (root/'release'/('v'+version+'.json')).write_text(manifest)
-from render_site import render
 render()
 print(manifest)
