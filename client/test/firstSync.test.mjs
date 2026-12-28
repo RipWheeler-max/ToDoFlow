@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {make} from '../src/model.ts'
+import {make,change} from '../src/model.ts'
+import {combine} from '../src/merge.ts'
 import {mergeFirst,firstPolicy} from '../src/firstSync.ts'
 import {payload,extend,temporary,reviewDraft} from '../src/pending.ts'
 const skip=()=>assert.fail('不应出现冲突')
@@ -8,9 +9,32 @@ test('首次自动合并保留同名不同编号及子层级，保留删除状�
  const x=make('重名'),y=make('重名'),child=make('子项',y.id,{deleted:125})
  const cloud=[x],local=[{...x,rank:8},y,child]
  const out=await mergeFirst(local,cloud,skip)
- assert.deepEqual(out,{changed:true,items:[x,y,child]})
+ assert.deepEqual(out,{changed:true,items:[x,{...y,rank:1},{...child,rank:2}]})
  assert.deepEqual(await mergeFirst(local,out.items,skip),{...out,changed:false})
  assert.equal(cloud.length,1)
+})
+test('云端排序优先，本机新增项按原先顺序追加，原件不变',async()=>{
+ const x=make('甲'),y=make('乙',null,{rank:1}),a=make('丙'),b=make('丁',a.id,{rank:1})
+ const cloud=[y,x],local=[b,{...y,note:'补充',rank:9},a]
+ const before=structuredClone({cloud,local})
+ const result=await mergeFirst(local,cloud,async()=>'local')
+ assert.deepEqual(result.items,[x,{...y,note:'补充'},{...a,rank:2},{...b,rank:3}])
+ assert.deepEqual({cloud,local},before)
+ assert.equal((await mergeFirst(local,result.items,skip)).changed,false)
+})
+test('旧清单同序号仅重新编号时合并独立修改，真实排序或同一项冲突仍需选择',()=>{
+ const a=make('甲'),b=make('乙',null,{rank:1}),c=make('丙')
+ const base=[a,b,c],before=structuredClone(base)
+ const mine=change(base,{kind:'toggle',id:c.id})
+ const theirs=change(base,{kind:'edit',id:a.id,patch:{note:'新备注'}})
+ const merged=combine(base,mine,theirs)
+ assert.deepEqual(merged,[{...a,note:'新备注'},{...c,rank:1,done:true},{...b,rank:2}])
+ assert.equal(combine(base,mine,mine),mine)
+ assert.equal(combine(base,mine,change(base,{kind:'edit',id:c.id,patch:{title:'丙改名'}})),null)
+ assert.equal(combine(base,mine,change(base,{kind:'reorder',id:a.id,anchor:c.id,after:true})),null)
+ assert.equal(combine(base,mine,change(base,{kind:'move',id:b.id,into:a.id})),null)
+ assert.equal(combine(base,mine,change(base,{kind:'remove',id:b.id})),null)
+ assert.deepEqual(base,before)
 })
 test('逐项解决冲突，取消不会改写原件，拒绝合并形成环的移动',async()=>{
  const x=make('原始'),local={...x,note:'修改'},y=make('同事')

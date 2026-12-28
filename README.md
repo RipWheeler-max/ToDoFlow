@@ -14,7 +14,7 @@ ToDoFlow 是一款开源的多级待办应用。桌面版像文件夹一样逐�
 
 ## 版本与进度
 
-[Android **0.4.1** 测试版](https://todoflow-next.teal-quail-5634.chatgpt.site/#android)已开放下载，桌面预览版仍为 0.4.0。安卓操作和升级前的备份步骤见[使用指南](docs/guide.md)。以下下载和操作说明对应 0.3.3。
+[Android **0.4.2** 测试版](https://todoflow-next.teal-quail-5634.chatgpt.site/#android)已开放下载。Android **0.4.3** 为本地候选版，修复首次合并后两端独立修改误报冲突的问题。桌面预览版仍为 0.4.0。安卓操作和升级前的备份步骤见[使用指南](docs/guide.md)。以下下载和操作说明对应 0.3.3。
 
 默认更新版本为 **0.3.3**。本分支的 [**0.4.0 云清单**](https://todoflow-cloud.roguesky029.workers.dev/)已独立部署，安装包处于验收阶段。两个版本不共用账号空间，请先在旧版导出 JSON。原私人同步站已停用。登录、离线补传与迁移详见[新版使用指南](docs/guide.md)，开发者和接手项目的 AI 可从[维护说明](docs/maintenance.md)开始。
 
