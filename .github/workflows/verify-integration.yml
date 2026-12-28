@@ -1,0 +1,38 @@
+name: Check Mac and Windows integration
+on:
+  push:
+    branches: ['verify/mac-windows-0.4.4']
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Check versions, links and service endpoints
+        run: node release/check-docs.mjs && node cloud/target.mjs --release
+      - name: Run offline release checks
+        if: always()
+        run: python3 -m unittest discover -s release -p 'test_*.py'
+      - name: Install client dependencies
+        id: dependencies
+        if: always()
+        working-directory: client
+        run: npm install --no-audit --no-fund
+      - name: Client tests
+        if: always() && steps.dependencies.outcome == 'success'
+        working-directory: client
+        run: npm test
+      - name: Compile the shared client
+        if: always() && steps.dependencies.outcome == 'success'
+        working-directory: client
+        run: npm run build
+      - name: Run Worker and dashboard tests with in-memory data
+        if: always() && steps.dependencies.outcome == 'success'
+        run: node cloud/prepare.mjs && node --test cloud/*.test.mjs ops/*.test.mjs
