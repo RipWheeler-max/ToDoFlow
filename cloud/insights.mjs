@@ -44,6 +44,7 @@ export async function prune(db,now=Date.now()){
  for(const table of ['activity_days','account_days','daily_counts'])
   await db.prepare('DELETE FROM '+table+' WHERE rowid IN (SELECT rowid FROM '+table+' WHERE day<? LIMIT 2000)').bind(day(now-179*dayMs)).run()
  await db.prepare('DELETE FROM login_limits WHERE ends_ms<=?').bind(now).run()
+ await db.prepare('DELETE FROM report_links WHERE expires_ms<=?').bind(now).run()
  await db.prepare('DELETE FROM device_approvals WHERE expires_ms<=?').bind(now).run()
  await db.prepare('DELETE FROM desktop_devices WHERE expires_ms<=?').bind(now).run()
 }

@@ -33,7 +33,7 @@ node --test cloud/*.test.mjs ops/*.test.mjs
 
 1. 核对自有账号使用 Workers Free，Firebase 项目使用 Spark。不要添加支付方式。新建名为 todoflow-cloud 的 D1，记录数据库 ID 和账户 ID。确认同名 Worker 和数据库的归属，不能覆盖其他项目。
 2. 在独立的本机环境变量文件 .owner/cloud.env 中配置 CF_ACCOUNT、D1_ID、FIREBASE_PROJECT、FIREBASE_APP、FIREBASE_KEY。后三项来自 Firebase Web 应用公开配置。不要放入服务账号私钥。生成的 cloud/wrangler.local.json 不进 Git。该脚本只生成配置，不执行远程变更。
-3. 运行下列命令。先在本地试迁移，再核对远程数据库目标与待执行清单。首次上线使用新空库。迁移目录按 0000 至 0003 顺序追加，禁止覆盖历史 SQL。
+3. 运行下列命令。先在本地试迁移，再核对远程数据库目标与待执行清单。首次上线使用新空库。迁移目录按 0000 至 0004 顺序追加，禁止覆盖历史 SQL。
 
 ```sh
 node --env-file=.owner/cloud.env cloud/standalone.mjs
@@ -43,7 +43,7 @@ wrangler d1 migrations apply DB --remote --config cloud/wrangler.local.json
 wrangler deploy --config cloud/wrangler.local.json
 ```
 
-4. 将最终 Worker 主机名加入 Firebase Authentication 授权域名。验证 Google 登录、邮箱注册和重置密码。仅在核对本人 Google 账号的 Firebase UID 后，使用 Wrangler 的 secret put 命令交互写入 OWNER_UID。缺少时后台默认拒绝。可选的 CF_ANALYTICS_TOKEN 只用于读取账户分析，禁止写入网页、源码或日志。独立服务不要启用 TRUST_SITES_IDENTITY 或 LEGACY_EMAIL。
+4. 将最终 Worker 主机名加入 Firebase Authentication 授权域名。验证 Google 登录、邮箱注册和重置密码。如需运营后台，在 Firebase 的电子邮件提供方开启邮件链接登录。使用 Wrangler 的 secret put 命令交互写入预留的 OWNER_EMAIL，不可放入公开配置。确认构建时的服务域名正确后，在 /?admin 申请邮件并由所有者亲自点击。首次验证时，服务端在 report_owner 唯一槽位记录该项目下的 UID 摘要。若已知原 UID，还可预置 OWNER_UID 防止首次绑定其他账号。两项均缺失时后台拒绝访问。可选的 CF_ANALYTICS_TOKEN 只用于读取账户分析，禁止写入网页、源码或日志。独立服务不要启用 TRUST_SITES_IDENTITY 或 LEGACY_EMAIL。
 5. 用真实 HTTPS 来源地址设置三个客户端与下载页。地址不含路径和末尾斜杠。运行读访问检查，然后重建客户端与网页，按[发布清单](../release/README.md)验收。示例变量 TODOFLOW_ORIGIN 仅在本地填写，不能用旧的 Sites 地址。
 
 ```sh

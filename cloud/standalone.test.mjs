@@ -22,7 +22,7 @@ test('一次更新三个客户端和官网的服务地址，并拒绝不安全�
 })
 test('独立部署配置不写入管理员凭据、平台身份信任开关或旧注册开关',async()=>{
  const env={CF_ACCOUNT:'a'.repeat(32),D1_ID:crypto.randomUUID(),FIREBASE_APP:'1:123:web:aa',
-   FIREBASE_PROJECT:'fixture-app',FIREBASE_KEY:'test',OWNER_UID:'sensitive',CF_ANALYTICS_TOKEN:'sensitive',TRUST_SITES_IDENTITY:'true',LEGACY_EMAIL:'true'}
+   FIREBASE_PROJECT:'fixture-app',FIREBASE_KEY:'test',OWNER_UID:'sensitive',OWNER_EMAIL:'sensitive',CF_ANALYTICS_TOKEN:'sensitive',TRUST_SITES_IDENTITY:'true',LEGACY_EMAIL:'true'}
  assert.throws(()=>settings({}))
  const cfg=settings(env)
  assert.doesNotMatch(JSON.stringify(cfg),/sensitive|TRUST_SITES|LEGACY_EMAIL/)

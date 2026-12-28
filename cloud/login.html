@@ -27,14 +27,20 @@ button:disabled{opacity:.6}#submit{width:100%;border-radius:.88rem;padding:.75re
 .secondary button,.secondary a{font-size:.9rem;padding:0}.secondary a{color:#51607a}details a{font-size:.94rem}
 @media(max-height:720px){header,footer{padding:.72rem 5vw}main{padding-block:1.4rem}form{margin-top:1rem}}
 [hidden]{display:none!important}#google{width:100%;background:white;color:#202124;font-weight:550;padding:11px;border-radius:24px;border:1px solid #bfcad8;margin:1rem 0}#info{font-size:.94rem;color:#1654ac}#owner{margin-top:12px}
+#requestOwner{width:100%;border-radius:.88rem;padding:.75rem;background:#235cf0;color:white;margin-top:.75rem;font-weight:650;font-size:1rem}#ownerLogin{margin-top:1rem}#ownerNote{font-size:.91rem;margin-top:.55rem}
 </style></head>
 <body>
 <header><a class="logo" href="https://todoflow-next.teal-quail-5634.chatgpt.site/"><img src="/icon.png" alt="">ToDoFlow</a><a href="https://todoflow-next.teal-quail-5634.chatgpt.site/#downloads">下载应用</a></header>
 <main>
 <img src="/icon-512.png" alt="">
 <h1 id="heading">登录云清单</h1>
-<p>在不同设备上，接着完成同一份清单。</p>
+<p id="intro">在不同设备上，接着完成同一份清单。</p>
 <p id="info" role="status">正在检查登录服务…</p>
+<form hidden id="ownerLogin" method="post">
+<label>管理员邮箱<input id="ownerAddress" type="email" placeholder="输入预留的邮箱地址" autocomplete="email" maxlength="254" required autocapitalize="none" spellcheck="false"></label>
+<button id="requestOwner" type="submit">发送登录链接</button>
+<p id="ownerNote">链接仅可使用一次，15 分钟内有效。请勿转发。</p>
+</form>
 <button type="button" id="google" hidden>使用 Google 账号继续</button>
 <form hidden id="emailLogin"  method="post">
 <label>邮箱地址<input id="email" type="email" placeholder="name@example.com" autocomplete="username" maxlength="254" required autocapitalize="none" spellcheck="false"></label>

@@ -5,7 +5,7 @@ import {fileURLToPath} from 'node:url'
 import {execFileSync} from 'node:child_process'
 import assert from 'node:assert/strict'
 import {targets} from './target.mjs'
-targets()
+const serviceOrigin=targets()
 const cloud=fileURLToPath(new URL('.',import.meta.url))
 const client=resolve(cloud,'../client')
 const out=join(cloud,'generated')
@@ -35,7 +35,7 @@ for(const f of ['index.html','icon.png','icon-512.png','manifest.webmanifest',..
   }
   assets['/'+f]=[type,data]
 }
-writeFileSync(join(out,'assets.mjs'),'export const publicSite='+publicSite+';export const assets='+JSON.stringify(assets))
+writeFileSync(join(out,'assets.mjs'),'export const publicSite='+publicSite+';export const serviceOrigin='+JSON.stringify(serviceOrigin)+';export const assets='+JSON.stringify(assets))
 run('vite',['build','--ssr',join(cloud,'worker.mjs'),'--outDir',join(out,'server'),'--emptyOutDir'])
 const server=join(out,'server')
 const generated=readdirSync(server).filter(file=>file.endsWith('.js')||file.endsWith('.mjs'))

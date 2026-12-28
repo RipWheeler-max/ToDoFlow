@@ -3,7 +3,7 @@ import {test} from 'node:test'
 import {readFileSync} from 'node:fs'
 import {DatabaseSync} from 'node:sqlite'
 import worker from './worker.mjs'
-import {publicSite} from './generated/assets.mjs'
+import {publicSite,serviceOrigin} from './generated/assets.mjs'
 const host='https://cloud.test'
 function fixture(t){
   const db=new DatabaseSync(':memory:')
@@ -11,6 +11,7 @@ function fixture(t){
   db.exec(readFileSync(new URL('drizzle/0001_devices.sql',import.meta.url),'utf8'))
   db.exec(readFileSync(new URL('drizzle/0002_email.sql',import.meta.url),'utf8'))
   db.exec(readFileSync(new URL('drizzle/0003_insights.sql',import.meta.url),'utf8'))
+  db.exec(readFileSync(new URL('drizzle/0004_owner.sql',import.meta.url),'utf8'))
   t.after(()=>db.close())
   const env={LEGACY_EMAIL:'true',TRUST_SITES_IDENTITY:'true',DB:{batch:async queries=>Promise.all(queries.map(q=>q.run())),prepare(sql){const stmt=db.prepare(sql)
     return {bind(...args){return {first:async()=>stmt.get(...args),all:async()=>({results:stmt.all(...args)}),run:async()=>({meta:stmt.run(...args)})}}}
@@ -256,7 +257,18 @@ function isolated(t){
    issued.set(value,{localId:sub,emailVerified:true,...user})
    return value
  }
+ const mail={sent:[],codes:new Map()}
  t.mock.method(globalThis,'fetch',async(url,request)=>{
+   if(url==='https://identitytoolkit.googleapis.com/v1/accounts:sendOobCode?key=fixture'){
+     mail.sent.push(JSON.parse(request.body))
+     return Response.json({},{status:mail.status||200})
+   }
+   if(url==='https://identitytoolkit.googleapis.com/v1/accounts:signInWithEmailLink?key=fixture'){
+     const {email,oobCode}=JSON.parse(request.body)
+     const result=mail.codes.get(oobCode)
+     mail.codes.delete(oobCode)
+     return result&&result.email===email?Response.json(result):Response.json({},{status:400})
+   }
    assert.equal(url,'https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=fixture')
    const record=issued.get(JSON.parse(request.body).idToken)
    return record?Response.json({users:[record]}):Response.json({},{status:400})
@@ -267,8 +279,82 @@ function isolated(t){
    return {'x-todoflow-session':session,'x-todoflow-space':space,'content-type':'application/json'}
  }
  const sync=(headers,data,ctx)=>worker.fetch(new Request(host+'/v1/sync',{headers,method:data?'PUT':'GET',body:data?JSON.stringify(data):undefined}),env,ctx)
- return {post,token,fetch,env,db,web,sync}
+ return {post,token,fetch,env,db,web,sync,mail}
 }
+function ownerFixture(t){
+ const ctx=isolated(t),{env,post,mail,token}=ctx
+ delete env.OWNER_UID
+ env.OWNER_EMAIL='owner@example.test'
+ const request=async()=>{
+  const r=await post('auth/admin-link',{email:env.OWNER_EMAIL,continueUrl:'https://other.invalid/'})
+  assert.equal(r.status,200)
+  const link=mail.sent.at(-1)
+  assert.equal(link.requestType,'EMAIL_SIGNIN')
+  assert.equal(link.canHandleCodeInApp,true)
+  const url=new URL(link.continueUrl)
+  assert.equal(url.origin,serviceOrigin)
+  assert.ok(!url.href.includes('owner'))
+  return url.searchParams.get('admin')
+ }
+ const issueCode=(sub,extra={},email=env.OWNER_EMAIL)=>{
+   const code=crypto.randomUUID()
+   const idToken=token(sub,{email,firebase:{sign_in_provider:'password'}})
+   mail.codes.set(code,{localId:sub,email,idToken,...extra})
+   return code
+ }
+ return {...ctx,request,issueCode}
+}
+test('后台邮件只发给预留地址，不回传邮箱或登录链接，限制频率和跨站请求',async t=>{
+ const {post,fetch,mail,env,request}=ownerFixture(t)
+ const path='auth/admin-link'
+ assert.equal((await post(path,{email:env.OWNER_EMAIL},{origin:'https://elsewhere.test'})).status,403)
+ const wrong=await post(path,{email:'test@example.test'})
+ assert.deepEqual(await wrong.json(),{ok:true})
+ assert.equal(mail.sent.length,0)
+ const nonce=await request()
+ assert.match(nonce,/^[0-9a-f-]{36}$/)
+ assert.equal((await post(path,{email:env.OWNER_EMAIL})).status,429)
+ assert.equal(mail.sent.length,1)
+ for(const path of ['/','/?admin','/v1/config','/login.js','/ops.js']){
+   const value=await (await fetch(path)).text()
+   assert.ok(!value.includes(nonce)&&!value.includes(env.OWNER_EMAIL))
+ }
+})
+test('邮件一次验证后只绑定一个 UID，拒绝重放、普通密码及同地址重建的账号',async t=>{
+ const {post,token,issueCode,request,db,env}=ownerFixture(t)
+ const nonce=await request(),code=issueCode('first')
+ const admin=body=>post('auth/admin',body)
+ const google=sub=>token(sub,{email:env.OWNER_EMAIL})
+ assert.equal((await admin({token:google('first')})).status,403)
+ assert.equal((await admin({nonce,code:'bad'})).status,403)
+ assert.equal((await admin({nonce,code:issueCode('first',{mfaPendingCredential:'more'})})).status,403)
+ assert.equal(db.prepare('SELECT COUNT(*) n FROM report_owner').get().n,0)
+ const ok=await admin({nonce,code})
+ assert.equal(ok.status,200)
+ const result=await ok.json()
+ assert.match(result.layout,/运营概览/)
+ assert.ok(!JSON.stringify(result).includes(env.OWNER_EMAIL))
+ assert.equal((await admin({nonce,code})).status,403)
+ assert.equal((await admin({nonce,code:issueCode('first')})).status,403)
+ assert.equal((await admin({token:token('first',{email:env.OWNER_EMAIL,firebase:{sign_in_provider:'password'}})})).status,403)
+ assert.equal((await admin({token:google('first')})).status,200)
+ assert.equal((await admin({token:google('second')})).status,403)
+ db.exec("DELETE FROM login_limits")
+ assert.equal((await admin({nonce:await request(),code:issueCode('second')})).status,403)
+ assert.equal(db.prepare('SELECT COUNT(*) n FROM report_owner').get().n,1)
+})
+test('后台过期链接、配置冲突和投递失败均不产生授权',async t=>{
+ const {post,env,request,issueCode,db,mail}=ownerFixture(t)
+ const nonce=await request()
+ env.OWNER_UID='preconfigured'
+ assert.equal((await post('auth/admin',{nonce,code:issueCode('other')})).status,403)
+ delete env.OWNER_UID
+ await prune(env.DB,Date.now()+910000)
+ assert.equal((await post('auth/admin',{nonce,code:issueCode('first')})).status,403)
+ mail.status=400
+ assert.equal((await post('auth/admin-link',{email:env.OWNER_EMAIL})).status,503)
+ for(const name of ['report_owner','report_links'])assert.equal(db.prepare('SELECT COUNT(*) n FROM '+name).get().n,0)
+})
 test('独立部署忽略平台身份头，禁用旧注册，未验证、已撤销或错误项目均不能登录',async t=>{
  const {token,post,fetch,env}=isolated(t)
  assert.equal((await fetch('/v1/sync','owner')).status,401)

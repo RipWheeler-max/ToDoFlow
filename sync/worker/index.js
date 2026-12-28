@@ -89,7 +89,7 @@ export async function syncWorkspace(req,store) {
   const body=await req.arrayBuffer();
   if (body.byteLength>maxBytes) return reject(413,'too_large');
   let change;
-  try {change=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(body));} catch {return reject(400,'invalid_json');}
+  try {change=JSON.parse(new TextDecoder('utf-8',{fatal:true,ignoreBOM:false}).decode(body));} catch {return reject(400,'invalid_json');}
   if (!change || typeof change.op!=='string' || !uuid.test(change.op) ||
       !Number.isSafeInteger(change.base) || change.base<0 ||
       Object.keys(change).some(key=>!['op','base','items','changes'].includes(key)) ||

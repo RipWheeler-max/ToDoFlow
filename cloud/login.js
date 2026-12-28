@@ -1,12 +1,17 @@
 import {emailCredential} from './email.mjs'
 const get=id=>document.getElementById(id)
 const form=get('emailLogin'),submit=get('submit'),error=get('error'),change=get('change'),google=get('google'),info=get('info')
-const admin=location.search==='?admin'
+const params=new URLSearchParams(location.search)
+const admin=params.has('admin')
+const nonce=params.get('admin')
+const code=params.get('mode')==='signIn'?params.get('oobCode'):null
+if(params.has('oobCode'))history.replaceState(null,'',admin?'/?admin':'/')
+const ownerForm=get('ownerLogin'),requestOwner=get('requestOwner')
 const challenge=/^#pair=([a-f0-9]{64})$/.exec(location.hash)?.[1]
 const pairCode=challenge?.slice(0,6).toUpperCase()
 const address=()=>get('email').value.trim()
 let sdk,auth,create=false,legacy=false
-const busy=b=>{for(const el of [google,submit,change,get('reset')])el.disabled=b}
+const busy=b=>{for(const el of [google,submit,change,get('reset'),requestOwner])el.disabled=b}
 async function post(route,data){
  const r=await fetch('/v1/auth/'+route,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(data),credentials:'omit',redirect:'error',cache:'no-store',signal:AbortSignal.timeout(24000)})
  if(!r.ok)throw Error(r.status===403?'没有访问权限。':r.status===429?'操作频繁，请稍后再试。':r.status===401?'请完成邮箱验证后重新登录。':'服务暂不可用，请重试。')
@@ -25,6 +30,28 @@ async function run(fn){
    error.textContent=e.code==='auth/popup-closed-by-user'?'已取消登录。':e.code==='auth/unauthorized-domain'?'当前域名尚未获授权。':e.code?'登录未完成，请检查账号或稍后重试。':e.message?.match(/^[\u4e00-\u9fa5]/)?e.message:'连接失败，请稍后重试。'
  }finally{if(auth)await sdk.signOut(auth).catch(()=>{});if(get('password')){busy(false);get('password').value=get('again').value=''}}
 }
+async function openReport({snapshot,layout}){
+ if(!layout||!snapshot?.ranges)throw Error('报表尚未就绪，请重试。')
+ const doc=new DOMParser().parseFromString(layout,'text/html')
+ doc.getElementById('snapshot').textContent=JSON.stringify(snapshot)
+ document.head.replaceChildren(...doc.head.childNodes)
+ document.body.replaceChildren(...doc.body.childNodes)
+ const leave=()=>location.replace('/?admin')
+ document.getElementById('leave').onclick=leave
+ window.addEventListener('pagehide',()=>document.body.replaceChildren(),{once:true})
+ window.addEventListener('pageshow',e=>{if(e.persisted)leave()})
+ setTimeout(leave,15*60000)
+ await import('/ops.js')
+}
+ownerForm.onsubmit=e=>{
+ e.preventDefault()
+ if(!admin)return
+ void run(async()=>{
+   await post('admin-link',{email:get('ownerAddress').value.trim()})
+   info.textContent='如邮箱与预留地址一致，请查收登录邮件。两分钟后可重新申请。'
+   get('ownerAddress').value=''
+ })
+}
 async function finish(user){
  if(!user.emailVerified){
    await sdk.sendEmailVerification(user)
@@ -35,19 +62,9 @@ async function finish(user){
  if(challenge&&!confirm('请在你本人打开的 ToDoFlow 中核对 '+pairCode+'。代码相同才允许该设备读写整份清单。'))return
  const token=await user.getIdToken(true)
  if(admin){
-   const {snapshot,layout}=await post('admin',{token})
+   const result=await post('admin',{token})
    await sdk.signOut(auth)
-   const doc=new DOMParser().parseFromString(layout,'text/html')
-   doc.getElementById('snapshot').textContent=JSON.stringify(snapshot)
-   document.head.replaceChildren(...doc.head.childNodes)
-   document.body.replaceChildren(...doc.body.childNodes)
-   const leave=()=>location.replace('/')
-   document.getElementById('leave').onclick=leave
-   window.addEventListener('pagehide',()=>document.body.replaceChildren(),{once:true})
-   window.addEventListener('pageshow',e=>{if(e.persisted)leave()})
-   setTimeout(leave,15*60000)
-   await import('/ops.js')
-   return
+   return openReport(result)
  }
  const result=await post('firebase',{token,challenge})
  if(!challenge)return enter(result)
@@ -85,7 +102,18 @@ form.onsubmit=e=>{
 async function init(){
  const cfg=await (await fetch('/v1/config',{cache:'no-store'})).json()
  if((admin&&challenge)||(location.hash.startsWith('#pair')&&!challenge))throw Error()
- if(admin)get('heading').textContent='登录运营后台'
+ if(admin){
+   if(!cfg.firebase)throw Error()
+   get('heading').textContent=document.title='登录运营后台'
+   get('intro').textContent='仅限项目所有者查看统计与用量。'
+   if(code&&nonce){
+     info.textContent='正在验证一次性链接…'
+     try{return await openReport(await post('admin',{code,nonce}))}
+     catch{error.textContent='登录链接不可用或已过期，请申请新链接。'}
+   }
+   ownerForm.hidden=false
+   info.textContent='请通过预留邮箱登录。'
+ }
  if(cfg.firebase){
    const {initializeApp}=await import('https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js')
    sdk=await import('https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js')
@@ -93,10 +121,10 @@ async function init(){
    await sdk.setPersistence(auth,sdk.inMemoryPersistence)
    auth.languageCode='zh-CN'
    google.hidden=false;get('reset').hidden=false
-   info.textContent=admin?'仅限项目所有者使用 Google 登录。':challenge?'设备核对码 '+pairCode+' · 请勿授权陌生设备。':'首次邮箱登录请先完成验证。'
+   if(!admin)info.textContent=challenge?'设备核对码 '+pairCode+' · 请勿授权陌生设备。':'首次邮箱登录请先完成验证。'
  }else if(cfg.legacy&&!admin&&!challenge){legacy=true;info.textContent='旧测试服务，邮箱未验证，不支持找回。'}
  else throw Error()
  get('recover').hidden=!cfg.sites
  form.hidden=get('other').hidden=admin
 }
-init().catch(()=>{info.textContent='验证服务尚未就绪或连接失败，请稍后重试。离线清单可继续使用。'})
+init().catch(()=>{info.textContent=admin&&!ownerForm.hidden?'请通过预留邮箱登录。':'验证服务尚未就绪或连接失败，请稍后重试。离线清单可继续使用。'})

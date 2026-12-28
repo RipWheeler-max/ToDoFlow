@@ -28,7 +28,61 @@ export async function verified(env,token){
    !['google.com','password'].includes(jwt.firebase?.sign_in_provider))return null
  return jwt
 }
-export async function identity(req,env,action){
+const emailName=value=>typeof value==='string'?value.trim().toLowerCase():''
+const ownerDigest=(env,uid)=>digest('tf:owner:v1:'+env.FIREBASE_PROJECT+':'+uid)
+async function mailRequest(env,method,body){
+ return fetch('https://identitytoolkit.googleapis.com/v1/accounts:'+method+'?key='+encodeURIComponent(env.FIREBASE_KEY),{
+  method:'POST',redirect:'error',headers:{'content-type':'application/json','X-Firebase-Locale':'zh-CN'},
+  body:JSON.stringify(body),signal:AbortSignal.timeout(11000)})
+}
+async function sendOwnerLink(env,origin,b,now){
+ const email=emailName(env.OWNER_EMAIL)
+ if(!email||!origin)return fail(403,'owner_only')
+ // Don't expose the configured address or let a caller choose another recipient or return URL.
+ if(emailName(b.email)!==email)return reply({ok:true})
+ if(!await permit(env.DB,'owner:mail',1,now,120000))return fail(429,'later')
+ const nonce=crypto.randomUUID()
+ const nonceHash=await digest(nonce)
+ await env.DB.prepare('INSERT INTO report_links(nonce_hash,expires_ms) VALUES(?,?)').bind(nonceHash,now+900000).run()
+ const result=await mailRequest(env,'sendOobCode',{requestType:'EMAIL_SIGNIN',email,canHandleCodeInApp:true,
+  continueUrl:origin+'/?admin='+nonce})
+ if(!result.ok){
+  await env.DB.prepare('DELETE FROM report_links WHERE nonce_hash=?').bind(nonceHash).run()
+  return fail(result.status===429?429:503,'mail_failed')
+ }
+ return reply({ok:true})
+}
+async function acceptOwnerLink(env,b,now){
+ const email=emailName(env.OWNER_EMAIL),db=env.DB
+ if(!email||typeof b.code!=='string'||!b.code||b.code.length>2048||
+   typeof b.nonce!=='string'||!/^[a-f0-9-]{36}$/.test(b.nonce)||b.token!==undefined)return false
+ const nonceHash=await digest(b.nonce)
+ if(!await db.prepare('SELECT 1 FROM report_links WHERE nonce_hash=? AND expires_ms>?').bind(nonceHash,now).first())return false
+ // Firebase ID tokens for password and link logins can look alike. Only the direct,
+ // successful one-time email exchange can create the initial owner binding.
+ const res=await mailRequest(env,'signInWithEmailLink',{email,oobCode:b.code})
+ if(!res.ok)return false
+ const result=await res.json()
+ if(result.mfaPendingCredential||emailName(result.email)!==email||!result.localId||!result.idToken)return false
+ const claims=await verified(env,result.idToken)
+ if(!claims||claims.sub!==result.localId||emailName(claims.email)!==email||
+    claims.auth_time*1000<now-900000||(env.OWNER_UID&&claims.sub!==env.OWNER_UID))return false
+ const used=await db.prepare('DELETE FROM report_links WHERE nonce_hash=? AND expires_ms>? RETURNING nonce_hash')
+  .bind(nonceHash,Date.now()).first()
+ if(!used)return false
+ const uid=await ownerDigest(env,claims.sub)
+ await db.prepare('INSERT OR IGNORE INTO report_owner(slot,uid_hash,bound_ms) VALUES(1,?,?)').bind(uid,now).run()
+ return (await db.prepare('SELECT uid_hash FROM report_owner WHERE slot=?').bind(1).first())?.uid_hash===uid
+}
+async function googleOwner(env,jwt,now){
+ if(jwt.firebase.sign_in_provider!=='google.com'||jwt.auth_time*1000<now-900000)return false
+ if(env.OWNER_UID&&jwt.sub!==env.OWNER_UID)return false
+ if(!env.OWNER_EMAIL)return !!env.OWNER_UID
+ if(emailName(jwt.email)!==emailName(env.OWNER_EMAIL))return false
+ const row=await env.DB.prepare('SELECT uid_hash FROM report_owner WHERE slot=?').bind(1).first()
+ return row?row.uid_hash===await ownerDigest(env,jwt.sub):!!env.OWNER_UID
+}
+export async function identity(req,env,action,origin){
  if(req.method!=='POST'||!req.headers.get('content-type')?.startsWith('application/json'))return fail(405,'method')
  if(!config(env))return fail(503,'provider_disabled')
  if(Number(req.headers.get('content-length'))>7500)return fail(413,'size')
@@ -45,10 +99,12 @@ export async function identity(req,env,action){
   const ok=await db.prepare('UPDATE device_approvals SET used=1 WHERE challenge=? AND used=0 AND expires_ms>? RETURNING owner').bind(await digest(b.secret),now).first()
   return ok?issue(db,ok.owner,b.client,now):fail(401,'not_approved')
  }
- const jwt=await verified(env,b.token)
- if(!jwt)return fail(401,'verified_login_required')
+ if(action==='admin-link')return sendOwnerLink(env,origin,b,now)
+ const byLink=action==='admin'&&b.code!==undefined
+ const jwt=byLink?null:await verified(env,b.token)
+ if(!jwt&&!byLink)return fail(401,'verified_login_required')
  if(action==='admin'){
-  if(!env.OWNER_UID||jwt.sub!==env.OWNER_UID||jwt.firebase.sign_in_provider!=='google.com'||jwt.auth_time*1000<now-15*60000)return fail(403,'owner_only')
+  if(!(byLink?await acceptOwnerLink(env,b,now):await googleOwner(env,jwt,now)))return fail(403,'owner_only')
   const ranges={}
   for(const n of [7,30,90])ranges[n]=await report(db,n,now)
   const usage=await providerUsage(env,now).catch(()=>null)

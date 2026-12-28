@@ -4,7 +4,7 @@ import {emailAccess,webOwner} from './email.mjs'
 // Standalone deployments never trust platform identity headers. The legacy
 // TRUST_SITES_IDENTITY opt-in requires Sites' authenticated dispatch.
 import {syncWorkspace} from '../sync/worker/index.js'
-import {assets,publicSite} from './generated/assets.mjs'
+import {assets,publicSite,serviceOrigin} from './generated/assets.mjs'
 import {devices,deviceOwner,digest,fail,reply} from './devices.mjs'
 
 const baseHeaders={
@@ -69,8 +69,8 @@ async function handle(req,env,ctx){
     if((origin&&origin!==url.origin)||req.headers.get('sec-fetch-site')==='cross-site')return fail(403,'cross_origin')
     if(publicSite&&path.startsWith('/v1/auth/')){
       const action=path.slice('/v1/auth/'.length)
-      if(['firebase','admin','redeem'].includes(action)){
-        const result=await identity(req,env,action)
+      if(['firebase','admin','admin-link','redeem'].includes(action)){
+        const result=await identity(req,env,action,serviceOrigin)
         if(action==='admin'&&result.ok)return reply({snapshot:await result.json(),layout:assets['/ops.html'][1]})
         return result
       }

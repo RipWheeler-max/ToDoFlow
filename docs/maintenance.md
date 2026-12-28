@@ -29,4 +29,4 @@
 
 ## 当前待办
 
-Cloudflare 邮箱已验证，使用 Workers Free 与 Firebase Spark。Worker 和 D1 均名为 todoflow-cloud，DB 已绑定。迁移 0000 至 0003 已登记。不要新建同名服务或重放旧迁移。登录域名已获授权。检查所有者 UID、只读用量权限、跨账号隔离、真实 Google 与邮箱登录、验证邮件和密码重置、设备互相修改、离线补传、撤销与升级。完成验收后再切换官网。
+Cloudflare 邮箱已验证，使用 Workers Free 与 Firebase Spark。Worker 和 D1 均名为 todoflow-cloud，DB 已绑定。迁移 0000 至 0004 已登记并核对。最后一项含所有者绑定和一次性登录请求。首次登录后核对 report_owner 恰有一行，无需读取摘要。切勿清空该表来处理登录失败。不要新建同名服务或重放旧迁移。登录域名已获授权。[后台邮件入口](https://todoflow-cloud.roguesky029.workers.dev/?admin)已上线，等待所有者亲自验证。检查所有者 UID、只读用量权限、跨账号隔离、真实 Google 与邮箱登录、验证邮件和密码重置、设备互相修改、离线补传、撤销与升级。完成验收后再切换官网。
