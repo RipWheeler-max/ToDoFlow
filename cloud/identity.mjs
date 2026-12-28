@@ -7,12 +7,14 @@ export function config(env){
  if(!apiKey||!appId||!projectId||!/^[a-z][a-z0-9-]{4,28}[a-z0-9]$/.test(projectId))return null
  return {apiKey,projectId,appId,authDomain:projectId+'.firebaseapp.com'}
 }
+// Workers before 2026-12-22 may reject redirect: 'error' at construction.
+// Never forward credentials. All three upstream calls reject non-2xx responses.
 // Google verifies the ID token online for the configured project. Never trust a client-supplied UID.
 export async function verified(env,token){
  const c=config(env)
  if(!c||typeof token!=='string'||token.length>6800||token.split('.').length!==3)return null
  const res=await fetch('https://identitytoolkit.googleapis.com/v1/accounts:lookup?key='+encodeURIComponent(c.apiKey),{
-  method:'POST',redirect:'error',headers:{'content-type':'application/json'},body:JSON.stringify({idToken:token}),signal:AbortSignal.timeout(7000)})
+  method:'POST',redirect:'manual',headers:{'content-type':'application/json'},body:JSON.stringify({idToken:token}),signal:AbortSignal.timeout(7000)})
  if(!res.ok)return null
  const {users}=await res.json()
  const user=users?.[0]
@@ -32,7 +34,7 @@ const emailName=value=>typeof value==='string'?value.trim().toLowerCase():''
 const ownerDigest=(env,uid)=>digest('tf:owner:v1:'+env.FIREBASE_PROJECT+':'+uid)
 async function mailRequest(env,method,body){
  return fetch('https://identitytoolkit.googleapis.com/v1/accounts:'+method+'?key='+encodeURIComponent(env.FIREBASE_KEY),{
-  method:'POST',redirect:'error',headers:{'content-type':'application/json','X-Firebase-Locale':'zh-CN'},
+  method:'POST',redirect:'manual',headers:{'content-type':'application/json','X-Firebase-Locale':'zh-CN'},
   body:JSON.stringify(body),signal:AbortSignal.timeout(11000)})
 }
 async function sendOwnerLink(env,origin,b,now){
@@ -45,10 +47,10 @@ async function sendOwnerLink(env,origin,b,now){
  const nonceHash=await digest(nonce)
  await env.DB.prepare('INSERT INTO report_links(nonce_hash,expires_ms) VALUES(?,?)').bind(nonceHash,now+900000).run()
  const result=await mailRequest(env,'sendOobCode',{requestType:'EMAIL_SIGNIN',email,canHandleCodeInApp:true,
-  continueUrl:origin+'/?admin='+nonce})
- if(!result.ok){
+  continueUrl:origin+'/?admin='+nonce}).catch(()=>null)
+ if(!result?.ok){
   await env.DB.prepare('DELETE FROM report_links WHERE nonce_hash=?').bind(nonceHash).run()
-  return fail(result.status===429?429:503,'mail_failed')
+  return fail(result?.status===429?429:503,result?'mail_failed':'mail_unreachable')
  }
  return reply({ok:true})
 }
@@ -128,7 +130,7 @@ export async function providerUsage(env,now){
    d1AnalyticsAdaptiveGroups(limit:1,filter:{date_geq:$date,date_leq:$date}){sum{rowsRead rowsWritten}}
   }}
  }`
- const res=await fetch('https://api.cloudflare.com/client/v4/graphql',{method:'POST',redirect:'error',headers:{
+ const res=await fetch('https://api.cloudflare.com/client/v4/graphql',{method:'POST',redirect:'manual',headers:{
   Authorization:'Bearer '+env.CF_ANALYTICS_TOKEN,'content-type':'application/json'
  },body:JSON.stringify({query,variables:{account:env.CF_ACCOUNT,start:day(now)+'T00:00:00Z',end:new Date(now).toISOString(),date:day(now)}}),signal:AbortSignal.timeout(5500)})
  if(!res.ok)return null

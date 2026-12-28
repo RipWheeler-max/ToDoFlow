@@ -259,6 +259,8 @@ function isolated(t){
  }
  const mail={sent:[],codes:new Map()}
  t.mock.method(globalThis,'fetch',async(url,request)=>{
+   assert.equal(request.redirect,'manual')
+   if(mail.unreachable)throw new TypeError('network')
    if(url==='https://identitytoolkit.googleapis.com/v1/accounts:sendOobCode?key=fixture'){
      mail.sent.push(JSON.parse(request.body))
      return Response.json({},{status:mail.status||200})
@@ -342,6 +344,18 @@ test('邮件一次验证后只绑定一个 UID，拒绝重放、普通密码及�
  db.exec("DELETE FROM login_limits")
  assert.equal((await admin({nonce:await request(),code:issueCode('second')})).status,403)
  assert.equal(db.prepare('SELECT COUNT(*) n FROM report_owner').get().n,1)
+})
+test('认证服务重定向或网络出错时拒绝继续并清理未发出的登录请求',async t=>{
+ const {post,env,db,mail}=ownerFixture(t)
+ for(const unreachable of [true,false]){
+  db.exec('DELETE FROM login_limits')
+  Object.assign(mail,{unreachable,status:307})
+  const result=await post('auth/admin-link',{email:env.OWNER_EMAIL})
+  assert.equal(result.status,503)
+  assert.equal((await result.json()).error,unreachable?'mail_unreachable':'mail_failed')
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM report_links').get().n,0)
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM report_owner').get().n,0)
+ }
 })
 test('后台过期链接、配置冲突和投递失败均不产生授权',async t=>{
  const {post,env,request,issueCode,db,mail}=ownerFixture(t)
