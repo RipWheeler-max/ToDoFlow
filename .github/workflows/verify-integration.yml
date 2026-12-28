@@ -5,32 +5,9 @@ on:
 permissions:
   contents: read
 jobs:
-  android:
+  check:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: 17
-      - name: Test Android network and profile handling
-        run: |
-          mkdir -p "$RUNNER_TEMP/java"
-          javac -encoding UTF-8 --release 8 -d "$RUNNER_TEMP/java" android/src/CloudTransport.java android/test/CloudTransportTest.java
-          java -ea -cp "$RUNNER_TEMP/java" local.todoflow.next.CloudTransportTest
-      - name: Compile the Android application against API 35
-        run: |
-          javac -encoding UTF-8 --release 8 -classpath "$ANDROID_HOME/platforms/android-35/android.jar" -d "$RUNNER_TEMP/java" android/src/*.java
-  native:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-latest, macos-15]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
         with:
@@ -38,11 +15,40 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - name: Prepare embedded application
+      - name: Check versions, links and service endpoints
+        run: node release/check-docs.mjs && node cloud/target.mjs --release
+      - name: Run offline release checks
+        if: always()
+        run: python3 -m unittest discover -s release -p 'test_*.py'
+      - name: Install client dependencies
+        id: dependencies
+        if: always()
         working-directory: client
+        run: npm install --no-audit --no-fund
+      - name: Client tests
+        if: always() && steps.dependencies.outcome == 'success'
+        working-directory: client
+        run: npm test
+      - name: Compile the shared client
+        if: always() && steps.dependencies.outcome == 'success'
+        working-directory: client
+        run: npm run portable
+      - name: Run Worker and dashboard tests with in-memory data
+        if: always() && steps.dependencies.outcome == 'success'
+        run: node cloud/prepare.mjs && node --test cloud/*.test.mjs ops/*.test.mjs
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Build a temporary APK with a disposable test identity
         run: |
-          npm install --no-audit --no-fund
-          npm run build
-      - name: Check native storage and transport
-        working-directory: client/src-tauri
-        run: cargo test --lib --locked
+          export ANDROID_JAR="$ANDROID_HOME/platforms/android-35/android.jar"
+          export BUILD_TOOLS="$ANDROID_HOME/build-tools/35.0.0"
+          export TODOFLOW_SIGN_DIR="$RUNNER_TEMP/test-only"
+          test -f "$ANDROID_JAR"
+          if [ ! -x "$BUILD_TOOLS/d8" ]; then export BUILD_TOOLS="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"; fi
+          bash android/build.sh --init-key
+      - name: Exercise WebView login, isolation and offline merge in the APK
+        run: |
+          npm install --prefix android/test --ignore-scripts --no-audit --no-fund
+          npm test --prefix android/test
