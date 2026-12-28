@@ -295,9 +295,7 @@ function App(){
    <button className="soft" onClick={()=>io.openCloud().catch(warn)}>在浏览器管理设备</button>
    <button disabled={connecting||w.busy||!!w.draft} onClick={()=>{locking(true);io.disconnectCloud().catch(e=>{warn(e);locking(false)})}}>退出登录并返回本机</button>
    <button className="smalllink" disabled={connecting||w.busy} onClick={()=>connect(['',''])}>仅断开本机连接</button>
-  </>:io.community?<CloudPanel locked={w.busy||!!w.draft} revision={snap.revision}/>:io.cloud?<><p>已用 ChatGPT 账号登录。在电脑和手机浏览器打开同一网址，登录同一账号即可同步。桌面应用和离线 APK 的清单需手动导入。</p>
-   <div className="actions"><button className="soft" onClick={()=>navigator.clipboard.writeText(location.origin+'/').then(()=>tell('已复制私人清单网址')).catch(()=>tell('请从浏览器地址栏复制网址'))}>复制清单网址</button>
-   <button disabled={w.busy||!!w.draft} className="soft" onClick={()=>location.assign('/signout-with-chatgpt')}>退出登录</button></div></>:io.androidApp?<>{deviceButton}<p>当前清单保存在这台设备。清除应用数据或卸载前，请先导出 JSON 备份。</p></>:io.offline?<p>离线版只保存在当前浏览器。移动文件、更换浏览器或清理浏览数据前，请先导出备份。使用账号同步请打开完整版。</p>:hasAccount?<>{seedButton}<button className="soft" onClick={()=>open('account')}><CircleUserRound/>{io.account?.username} · 账号与设备</button></>:paired?<><p>{demo?'正在与本机网页共享演示清单。断开后回到原来的本机清单。':native?'当前使用服务器清单。本机清单独立保留。':'当前浏览器已连接同步服务。'}</p>
+  </>:io.community?<CloudPanel locked={w.busy||!!w.draft} revision={snap.revision}/>:io.androidApp?<>{deviceButton}<p>当前清单保存在这台设备。清除应用数据或卸载前，请先导出 JSON 备份。</p></>:io.offline?<p>离线版只保存在当前浏览器。移动文件、更换浏览器或清理浏览数据前，请先导出备份。使用账号同步请打开完整版。</p>:hasAccount?<>{seedButton}<button className="soft" onClick={()=>open('account')}><CircleUserRound/>{io.account?.username} · 账号与设备</button></>:paired?<><p>{demo?'正在与本机网页共享演示清单。断开后回到原来的本机清单。':native?'当前使用服务器清单。本机清单独立保留。':'当前浏览器已连接同步服务。'}</p>
    {seedButton}
    <div className="actions"><button disabled={connecting} onClick={()=>connect(['',''])}>{native?'断开并返回本机':'断开连接'}</button></div></>:<>
    {canPair?deviceButton:authAvailable?<button className="primary" onClick={()=>open('account')}><CircleUserRound/> 登录或注册</button>:<p>当前为演示清单。使用账号请打开已启用登录的服务。</p>}

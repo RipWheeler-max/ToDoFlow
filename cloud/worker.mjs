@@ -2,10 +2,8 @@ import {mailReady} from './mailCode.mjs'
 import {identity,config} from './identity.mjs'
 import {ingest,accountDay,count,prune} from './insights.mjs'
 import {emailAccess,webOwner} from './email.mjs'
-// Standalone deployments never trust platform identity headers. The legacy
-// TRUST_SITES_IDENTITY opt-in requires Sites' authenticated dispatch.
 import {syncWorkspace} from '../sync/worker/index.js'
-import {assets,publicSite,serviceOrigin} from './generated/assets.mjs'
+import {assets,serviceOrigin} from './generated/assets.mjs'
 import {devices,deviceOwner,digest,fail,reply} from './devices.mjs'
 
 const baseHeaders={
@@ -49,7 +47,7 @@ async function clearWorkspace(req,db,owner){
 }
 async function recorded(req,env,owner,ctx){
  const result=await syncWorkspace(req,store(env.DB,owner))
- if(publicSite&&ctx?.waitUntil){
+ if(ctx?.waitUntil){
    const metric=result.status===409?'conflict':!result.ok?'sync_error':req.method==='PUT'?'write':!req.headers.has('x-todoflow-revision')?'open':result.headers.get('x-todoflow-snapshot')==='1'?'pull':null
    if(metric)ctx.waitUntil(Promise.all([count(env.DB,metric),...(result.ok?[accountDay(env.DB,owner)]:[])]).catch(()=>{}))
  }
@@ -57,29 +55,30 @@ async function recorded(req,env,owner,ctx){
 }
 async function handle(req,env,ctx){
   const url=new URL(req.url)
-  let path=url.pathname==='/'?'/index.html':url.pathname
-  const user=env.TRUST_SITES_IDENTITY==='true'||!publicSite?req.headers.get('oai-authenticated-user-id'):null
+  const path=url.pathname==='/'?'/index.html':url.pathname
   const auth=req.headers.get('authorization')
-  const session=publicSite?req.headers.get('x-todoflow-session'):null
-  const browser=session?await webOwner(env.DB,session):user?await digest('todoflow:cloud:v1:'+user):null
-  if(publicSite&&path==='/v1/auth/usage'&&!auth&&!session&&!req.headers.has('origin'))return ingest(req,env,false)
-  if(publicSite&&path==='/v1/download'&&!auth&&!session)return ingest(req,env,true)
-  if(publicSite&&path==='/v1/config'&&req.method==='GET')return reply({firebase:config(env),mailCode:!!config(env)&&mailReady(env),legacy:env.LEGACY_EMAIL==='true'&&!config(env),sites:env.TRUST_SITES_IDENTITY==='true'})
+  const session=req.headers.get('x-todoflow-session')
+  const browser=session?await webOwner(env.DB,session):null
+  if(path==='/v1/auth/usage'&&!auth&&!session&&!req.headers.has('origin'))return ingest(req,env,false)
+  if(path==='/v1/download'&&!auth&&!session)return ingest(req,env,true)
+  if((path==='/v1/config'||path==='/v1/auth/config')&&req.method==='GET')
+    return reply({emailAuth:true,mailCode:mailReady(env),firebase:url.searchParams.has('admin')?config(env):null})
   if(path.startsWith('/v1/')){
     const origin=req.headers.get('origin')
     if((origin&&origin!==url.origin)||req.headers.get('sec-fetch-site')==='cross-site')return fail(403,'cross_origin')
-    if(publicSite&&path.startsWith('/v1/auth/')){
+    if(path.startsWith('/v1/auth/')){
       const action=path.slice('/v1/auth/'.length)
-      if(['firebase','android-login','android-redeem','admin','admin-link','redeem','mail-send','mail-verify'].includes(action)){
+      if(['admin','admin-link'].includes(action)){
         const result=await identity(req,env,action,serviceOrigin)
         if(action==='admin'&&result.ok)return reply({snapshot:await result.json(),layout:assets['/ops.html'][1]})
         return result
       }
-      if(action!=='logout'&&(env.LEGACY_EMAIL!=='true'||config(env)))return fail(403,'verified_login_required')
-      return emailAccess(req,env.DB,action)
+      if(['email-send','register','login','email-login','email-reset','logout'].includes(action))
+        return emailAccess(req,env,action)
+      return fail(404,'not_found')
     }
     if(session&&!browser)return fail(401,'session_expired')
-    if(publicSite&&auth&&path==='/v1/sync'){
+    if(auth&&path==='/v1/sync'){
       if(browser||req.headers.has('x-todoflow-space'))return fail(403,'ambiguous_identity')
       const owner=await deviceOwner(env.DB,auth)
       if(!owner)return fail(401,'unauthorized')
@@ -94,39 +93,35 @@ async function handle(req,env,ctx){
     if(!browser)return fail(401,'sign_in_required')
     if(auth||req.headers.get('x-todoflow-space')!==browser)return fail(403,'session_changed')
     if(path==='/v1/sync')return recorded(req,env,browser,ctx)
-    if(publicSite&&path==='/v1/devices')return devices(req,env.DB,browser)
-    if(publicSite&&path==='/v1/clear')return clearWorkspace(req,env.DB,browser)
+    if(path==='/v1/devices')return devices(req,env.DB,browser)
+    if(path==='/v1/clear')return clearWorkspace(req,env.DB,browser)
     return fail(404,'not_found')
   }
   if(req.method!=='GET'&&req.method!=='HEAD')return fail(405,'method')
-  if(!browser&&!publicSite)return fail(401,'sign_in_required')
-  if(publicSite&&path==='/legacy'&&!browser)return Response.redirect(url.origin+'/',302)
-  if(publicSite&&path==='/.well-known/assetlinks.json'){
+  if(path==='/.well-known/assetlinks.json'){
     const fingerprint='8857d4a3dfc810474755de8f77201fa44e960a2a8b9e2c5af0975fcac0d12338'
     return reply([{relation:['delegate_permission/common.handle_all_urls'],target:{
       namespace:'android_app',package_name:'local.todoflow.next',
       sha256_cert_fingerprints:[fingerprint.toUpperCase().match(/../g).join(':')]
     }}])
   }
-  if(publicSite&&['/privacy','/index.html','/android/login','/android/return'].includes(path)){
-    const cfg=config(env)
+  if(path==='/privacy'||path==='/index.html'){
+    const cfg=url.searchParams.has('admin')?config(env):null
     const csp=cfg?baseHeaders['content-security-policy'].replace("script-src 'self'", "script-src 'self' https://www.gstatic.com https://apis.google.com").replace("connect-src 'self'", "connect-src 'self' https://*.googleapis.com https://apis.google.com https://api.github.com https://"+cfg.authDomain+"; frame-src https://"+cfg.authDomain+" https://accounts.google.com"):baseHeaders['content-security-policy']
     return new Response(req.method==='HEAD'?null:(path==='/privacy'?assets['/login.html'][1].replace('<details id="privacy">','<details open id="privacy">'):assets['/login.html'][1]),{headers:{...baseHeaders,'content-security-policy':csp,'content-type':'text/html; charset=utf-8'}})
   }
-  if(publicSite&&path==='/app'){
+  if(path==='/app'){
     return new Response(req.method==='HEAD'?null:assets['/index.html'][1].replace('<html ','<html data-email="true" data-community="true" '),{headers:{...baseHeaders,'content-type':'text/html; charset=utf-8'}})
   }
-  if(path==='/legacy'&&publicSite)path='/index.html'
-  if(path==='/ops.html')return fail(404,'not_found')
+  if(path==='/ops.html'||path==='/login.html'||path==='/index.html')return fail(404,'not_found')
   if(!Object.hasOwn(assets,path))return fail(404,'not_found')
   const [type,content]=assets[path]
-  const data=path==='/index.html'?content.replace('<html ','<html data-cloud="'+browser+'" '+(publicSite?'data-community="true" ':'')):
-    type==='image/png'?Uint8Array.from(atob(content),ch=>ch.charCodeAt(0)):content
+  const data=type==='image/png'?Uint8Array.from(atob(content),ch=>ch.charCodeAt(0)):content
   return new Response(req.method==='HEAD'?null:data,{headers:{...baseHeaders,'content-type':type}})
 }
 export default {async scheduled(event,env){
  await prune(env.DB)
- if(mailReady(env))await env.DB.prepare('DELETE FROM login_mail_codes WHERE expires_ms<=?').bind(Date.now()).run()
+ await env.DB.prepare('DELETE FROM login_mail_codes WHERE expires_ms<=?').bind(Date.now()).run()
 },async fetch(req,env,ctx){
   try{return await handle(req,env,ctx)}catch{return fail(503,'unavailable')}
 }}

@@ -1,17 +1,29 @@
 # ToDoFlow 云清单 · 0.4.5 开发版
 
-## 三端共用的注册与登录
+## 四端统一的邮箱注册与登录（新版）
 
-Windows、Mac 和安卓都打开同一个系统浏览器登录页。Firebase 项目启用 Google 和 Email/Password 后即可使用 Google 与普通邮箱注册登录。普通邮箱无需逐家配置，用户需能收到 Firebase 发出的验证链接。注册后只在此标签页内存暂存待验证身份，点击「我已验证，继续登录」时重新向 Firebase 查询邮箱状态并刷新令牌。超过 5 分钟、点击返回或关闭标签页后，需用已验证账号重新登录。验证成功前不发放云清单会话或设备授权。原有管理员与自建服务流程独立。
+网页、Windows、macOS 和 Android 全部移除 Google 登录入口，统一改用 Cloudflare D1 邮箱账号 + 6 位数字验证码（Resend 投递），不再依赖 Firebase/Google 作为普通用户登录服务。运营后台 `/?admin` 仍保持原有独立验证流程。
 
-## 邮箱验证码
+- **注册**：输入邮箱 → 设置 6–128 位独立密码并确认 → 点击「获取验证码」（`POST /v1/auth/email-send`，`purpose: 'register'`）→ 输入 6 位数字完成注册并登录（`POST /v1/auth/register`）。密码在客户端与服务端均经过 PBKDF2 摘要处理，D1 仅保存邮箱摘要与随机账号编号。
+- **登录**：已注册账号可自由选择 **邮箱密码登录**（`POST /v1/auth/login`）或 **邮箱验证码登录**（`POST /v1/auth/email-send` `purpose: 'login'` → `POST /v1/auth/email-login`）。
+- **忘记密码**：输入邮箱 → 获取 `purpose: 'reset'` 验证码 → 设置新密码（`POST /v1/auth/email-reset`），成功后自动撤销该账号原有会话并重新登录。
+- **四端直连 Worker**：不再跳转系统浏览器配对，也不再直连 `gstatic.com` 或 `identitytoolkit.googleapis.com`。所有端共用同一账号空间，跨端按账号同步。
 
-原有 Google 和密码登录不依赖验证码服务。只有邮件配置完整且开关打开时，登录页才显示验证码入口。数字验证码由服务端生成，Resend 投递。校验成功后由服务端通过 Firebase 的邮件链接接口签发并立即兑换认证凭据，再沿用现有 Firebase 令牌校验和 UID 映射。该流程仅用于普通用户，不赋予管理权限。
+### 启用 6 位邮箱验证码（部署前准备）
 
-- 先对比现有生产 Worker 和数据库迁移记录，在独立测试环境应用新增的 0006_mail_codes.sql。不要重放历史迁移。使用 Firebase 的单邮箱单账号配置，在现有项目启用邮件链接登录，核对授权域名。参考 [Firebase 邮件登录](https://firebase.google.com/docs/auth/web/email-link-auth) 和 [Google 身份接口](https://docs.cloud.google.com/identity-platform/docs/reference/rest/v1/accounts/sendOobCode)。
-- 在 Worker 密钥设置中配置 LOGIN_MAIL_FROM（已验证域名的发件邮箱）、RESEND_API_KEY（仅发信）、LOGIN_MAIL_KEY（独立随机密钥，至少 32 字节）、FIREBASE_SIGNER_EMAIL 和 FIREBASE_SIGNER_KEY（仅允许该项目生成邮件登录链接的服务账号与 PKCS#8 私钥）。禁止写入 Git、客户端、访问日志或对话。使用 [Resend 投递 API](https://resend.com/docs/api-reference/emails/send-email)，在域名、发信权限和费用方案确认前保持关闭。
-- 上述配置和测试库均就绪后，将 LOGIN_MAIL_ENABLED 作为 Worker 密钥设为 true。先用受控测试邮箱检查实际送达、禁用账号、UID 一致性、已开启多因素认证的账号、设备授权和重放拒绝。关闭该开关可撤下验证码入口并保持 Google 和密码登录。不能以旧版数据库的地址认领账号。
-- 邮件码 5 分钟有效，绑定请求和设备，每次最多 5 次尝试。每个地址每分钟最多 1 封，每小时 5 封，同一来源 10 分钟 12 封，全站每个 24 小时窗口 90 封。限制是开发期配置。D1 只保存地址摘要、请求标识、带密钥的校验值、过期时间和尝试次数。过期行由定时清理处理。
+- 应用已有迁移 `0006_mail_codes.sql`（如生产库尚未应用，仅执行新增迁移，不要重放历史迁移）。
+- 在 Worker 密钥设置中配置：
+  - `LOGIN_MAIL_FROM`：Resend 已验证域名的发件邮箱（若未验证域名，Resend 免费版仅支持发给账号本人邮箱，无法向 QQ/163/Gmail 等任意邮箱发信）
+  - `RESEND_API_KEY`：仅发信权限的 Resend API Key（免费额度 100 封/天、3000 封/月）
+  - `LOGIN_MAIL_KEY`：独立随机密钥，至少 32 字节
+  - `LOGIN_MAIL_ENABLED`：设为 `true`
+- **不再需要** `FIREBASE_SIGNER_EMAIL` 或 `FIREBASE_SIGNER_KEY`（除非独立配置运营后台 `/?admin`）。禁止将任何密钥写入 Git、客户端、日志或对话。
+- 验证码 5 分钟有效，按用途隔离（`register` / `login` / `reset`），每次最多 5 次尝试。每个邮箱 60 秒冷却、每小时最多 6 封；同一来源 10 分钟最多 20 封；全站 24 小时最多 90 封（适配 Resend 免费额度）。过期记录由每日定时任务清理。
+- 未配置发信服务前，`/v1/config` 返回 `mailCode: false`，注册、验证码登录和重置密码入口会禁用获取验证码并提示尚未启用，已注册的 D1 账号仍可使用密码登录。
+
+## 历史说明 · 原 0.4.5 开发版
+
+Windows、Mac 和安卓此前曾共用系统浏览器 Firebase 登录页。现已改为上方四端统一的 D1 邮箱账号流程，仅 `/?admin` 运营后台保留原有 Firebase 配置。
 
 ## Android 0.4.2 登录变更（已部署）
 

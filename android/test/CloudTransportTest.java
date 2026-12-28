@@ -8,12 +8,14 @@ public final class CloudTransportTest {
     static class Fake extends HttpsURLConnection {
         ByteArrayOutputStream body=new ByteArrayOutputStream();
         byte[] response=new byte[0];
+        byte[] errorResponse=new byte[0];
         int status=200;
-        String type="image/png";
+        String type="application/json";
         public String getContentType(){return type;}
         Fake(String address)throws Exception{super(new URL(address));}
         public int getResponseCode(){return status;}
         public InputStream getInputStream(){return new ByteArrayInputStream(response);}
+        public InputStream getErrorStream(){return errorResponse.length==0?null:new ByteArrayInputStream(errorResponse);}
         public OutputStream getOutputStream(){return body;}
         public boolean usingProxy(){return false;}
         public void connect(){}
@@ -44,8 +46,26 @@ public final class CloudTransportTest {
         try{CloudTransport.request(c,key,null,0);throw new AssertionError();}catch(IOException expected){}
         try{CloudTransport.request(new Fake("https://example.invalid/"),key,null,0);throw new AssertionError();}catch(IOException expected){}
         try{CloudTransport.request(new Fake(endpoint),"malformed",null,0);throw new AssertionError();}catch(IOException expected){}
+
+        // 统一邮箱认证接口：GET config、POST email-send/register/login/email-login/email-reset 及错误响应体透传
+        Fake cfg=new Fake(CloudTransport.SITE+"v1/auth/config");
+        cfg.response="{\"emailAuth\":true,\"mailCode\":true}".getBytes("UTF-8");
+        CloudTransport.Reply cfgReply=CloudTransport.serviceRequest(cfg,"config",null,"",true);
+        assert cfgReply.status==200&&new String(cfgReply.data,"UTF-8").contains("mailCode");
+        assert cfg.getRequestMethod().equals("GET");
+        assert !cfg.getInstanceFollowRedirects()&&!cfg.getUseCaches();
+
+        Fake sendOtp=new Fake(CloudTransport.SITE+"v1/auth/email-send");
+        sendOtp.status=409;
+        sendOtp.errorResponse="{\"error\":\"email_exists\"}".getBytes("UTF-8");
+        CloudTransport.Reply errReply=CloudTransport.serviceRequest(sendOtp,"email-send","{\"email\":\"a@b.co\",\"purpose\":\"register\",\"client\":\"Android\"}","",false);
+        assert errReply.status==409&&new String(errReply.data,"UTF-8").contains("email_exists");
+        assert sendOtp.getRequestMethod().equals("POST");
+
+        try{CloudTransport.serviceRequest(new Fake("https://example.invalid/v1/auth/login"),"login","{}","",false);throw new AssertionError();}catch(IOException expected){}
+
         String photo="https://lh3.googleusercontent.com/a/fixture=s96-c";
-        Fake image=new Fake(photo);image.response=new byte[]{1,2,3};
+        Fake image=new Fake(photo);image.type="image/png";image.response=new byte[]{1,2,3};
         assert CloudTransport.readAvatar(image).equals("data:image/png;base64,AQID");
         assert image.getRequestProperty("Authorization")==null;
         assert !image.getInstanceFollowRedirects()&&!image.getUseCaches();
@@ -59,27 +79,6 @@ public final class CloudTransportTest {
         try{CloudTransport.readAvatar(image);throw new AssertionError();}catch(IOException expected){}
         image.status=302;image.response=new byte[]{1};
         try{CloudTransport.readAvatar(image);throw new AssertionError();}catch(IOException expected){}
-        assert CloudTransport.validEmail("user@gmail.com");
-        assert CloudTransport.validEmail("test+1@qq.com");
-        assert !CloudTransport.validEmail("bad-email");
-        assert CloudTransport.validApiKey("AIzaSyTest_123-abc");
-        assert !CloudTransport.validApiKey("");
-        Fake fbSignIn=new Fake("https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=testkey");
-        fbSignIn.response="{\"idToken\":\"fb.jwt.tok\",\"refreshToken\":\"rt1\"}".getBytes("UTF-8");
-        assert CloudTransport.firebasePost(fbSignIn,"application/json","{\"email\":\"a@b.co\"}",true).status==200;
-        assert fbSignIn.getRequestMethod().equals("POST");
-        assert !fbSignIn.getInstanceFollowRedirects()&&!fbSignIn.getUseCaches();
-        assert "zh-CN".equals(fbSignIn.getRequestProperty("X-Firebase-Locale"));
-        Fake fbRefresh=new Fake("https://securetoken.googleapis.com/v1/token?key=testkey");
-        fbRefresh.response="{\"id_token\":\"fresh.jwt\"}".getBytes("UTF-8");
-        assert CloudTransport.firebasePost(fbRefresh,"application/x-www-form-urlencoded","grant_type=refresh_token&refresh_token=rt1",false).status==200;
-        try{CloudTransport.firebasePost(new Fake("https://example.invalid/v1/accounts:signUp?key=x"),"application/json","{}",false);throw new AssertionError();}catch(IOException expected){}
-        String ticketHex=String.join("",java.util.Collections.nCopies(64,"a"));
-        Fake login=new Fake(CloudTransport.SITE+"v1/auth/android-login");
-        login.response=("{\"ticket\":\""+ticketHex+"\"}").getBytes("UTF-8");
-        assert CloudTransport.createAndroidTicketJson(login,"{\"token\":\"fb.jwt.tok\",\"challenge\":\""+ticketHex+"\"}").contains(ticketHex);
-        assert !login.getInstanceFollowRedirects()&&!login.getUseCaches();
-        try{CloudTransport.createAndroidTicketJson(new Fake("https://example.invalid/v1/auth/android-login"),"{}");throw new AssertionError();}catch(IOException expected){}
-        System.out.println("Android transport, avatar and in-app email login OK");
+        System.out.println("Android transport, unified email auth and avatar OK");
     }
 }

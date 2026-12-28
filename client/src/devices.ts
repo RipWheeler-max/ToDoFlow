@@ -10,13 +10,9 @@ export function refreshDelay(quietMs:number){
 export type AndroidBridge={
   appearance?:(dark:boolean,theme:number)=>void
   save:(json:string)=>void
-  service:(id:string,action:string,json:string)=>void
+  service:(id:string,action:string,json:string|null)=>void
   openRelease:(github:boolean)=>void
   openCloud:()=>void
-  pair:(challenge:string)=>void
-  emailAuth?:(id:string,action:'login'|'check'|'resend'|'reset',json:string)=>void
-  loginTicket:()=>string
-  endLogin:()=>void
   setProfile:(key:string,profile:string)=>void
   currentProfile:()=>string
   avatar:(id:string)=>void
@@ -41,7 +37,13 @@ export function bridgeRequest(send:(id:string)=>void,timeoutMs=26000){
     requests.set(id,(status,text)=>{
       finish()
       if(!status)return reject(Error('无法连接云清单，请检查网络'))
-      if(status!==200)return resolve({status,data:null})
+      if(status!==200){
+        if(!text)return resolve({status,data:null})
+        try{
+          const json=new TextDecoder().decode(Uint8Array.from(atob(text),v=>v.charCodeAt(0)))
+          return resolve({status,data:JSON.parse(json)})
+        }catch{return resolve({status,data:null})}
+      }
       try{
         const json=new TextDecoder().decode(Uint8Array.from(atob(text),v=>v.charCodeAt(0)))
         resolve({status,data:JSON.parse(json)})

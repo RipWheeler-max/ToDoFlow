@@ -290,9 +290,21 @@ async fn auth_request(
 ) -> Result<Value> {
     if !matches!(
         action.as_str(),
-        "login" | "register" | "usage" | "redeem" | "me" | "devices" | "logout" | "revoke" | "password"
+        "config"
+            | "email-send"
+            | "email-login"
+            | "email-reset"
+            | "login"
+            | "register"
+            | "usage"
+            | "redeem"
+            | "me"
+            | "devices"
+            | "logout"
+            | "revoke"
+            | "password"
     ) || body.as_ref().is_some_and(|s| s.len() > 4096)
-        || matches!(action.as_str(), "me" | "devices") != body.is_none()
+        || matches!(action.as_str(), "config" | "me" | "devices") != body.is_none()
     {
         return Err("账号请求无效".into());
     }
@@ -323,7 +335,10 @@ async fn transport(
     {
         return Err("请使用 HTTPS 或本机同步地址".into());
     }
-    let public_auth = matches!(auth, Some("register" | "login" | "redeem" | "usage"));
+    let public_auth = matches!(
+        auth,
+        Some("config" | "email-send" | "email-login" | "email-reset" | "register" | "login" | "redeem" | "usage")
+    );
     let local_preview =
         auth.is_none() && url == "http://127.0.0.1:17831/v1/sync" && token.is_empty();
     if !local_preview
@@ -372,7 +387,8 @@ async fn transport(
     let req = req
         .body(Full::new(Bytes::from(body.unwrap_or_default())))
         .map_err(err)?;
-    tokio::time::timeout(Duration::from_secs(12),async move{
+    let wait_secs = if auth.is_some() { 20 } else { 12 };
+    tokio::time::timeout(Duration::from_secs(wait_secs),async move{
         let res=client.request(req).await.map_err(|_|"无法连接同步服务")?;
         let status=res.status().as_u16();
         let bytes=Limited::new(res.into_body(),1_100_000).collect().await.map_err(|_|"响应异常")?.to_bytes();

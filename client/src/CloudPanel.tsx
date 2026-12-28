@@ -39,7 +39,7 @@ export function CloudPanel({locked,revision}:{locked:boolean,revision:number}){
   })
  }
  return <section className="profilePanel cloudPanel">
-  <p>{emailWeb?'在应用中选择「立即登录」，使用同一账号授权即可同步。外观和图片保留在本机。':'这是原登录方式下的清单。请先导出备份，再用新邮箱账号登录并恢复，两个空间不会自动合并。'}</p>
+  <p>{emailWeb?'在 Windows、Mac 和 Android 应用中选择「登录或注册」，使用同一邮箱账号登录即可同步。外观和图片保留在本机。':'这是原登录方式下的清单。请先导出备份，再用新邮箱账号登录并恢复，两个空间不会自动合并。'}</p>
   <button className="serverLine" disabled={working} onClick={()=>copy(location.origin+'/','已复制云清单网址')}><Cloud/><span className="grow">复制云清单网址</span><Copy/></button>
   <details onToggle={e=>{if(e.currentTarget.open)void run(reload);else{reveal(null);report('')}}}>
    <summary><Monitor/>{emailWeb?'管理设备与旧版授权':'连接设备'}<ChevronDown/></summary>
@@ -77,6 +77,6 @@ export function CloudPanel({locked,revision}:{locked:boolean,revision:number}){
   </details>
   {message&&<p role="status">{message}</p>}
   <div className="actions"><a href="/privacy" target="_blank" rel="noreferrer">隐私说明</a>
-   <button disabled={locked||working} className="soft" onClick={()=>emailWeb?run(async()=>{await api('auth/logout',{method:'POST',body:'{}'});leaveWeb()}):location.assign('/signout-with-chatgpt?return_to=%2F')}><LogOut/>退出登录</button></div>
+   <button disabled={locked||working} className="soft" onClick={()=>run(async()=>{await api('auth/logout',{method:'POST',body:'{}'});leaveWeb()})}><LogOut/>退出登录</button></div>
  </section>
 }

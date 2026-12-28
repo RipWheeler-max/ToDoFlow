@@ -123,6 +123,13 @@ input.date{max-width:175px;min-height:44px}input.clock{max-width:120px}.outline{
 .deviceLine .grow{max-width:none}
 .deviceLine button{color:var(--accent);padding:6px;font-size:12px}
 .deviceLine .danger,.accountForm .authError,.profilePanel .authError{color:#cb453d}
+.authSubTabs{display:flex;gap:14px;border-bottom:1px solid var(--line);padding-bottom:6px}
+.authSubTabs button{font-size:13px;font-weight:600;color:var(--muted);padding:2px 1px;border-bottom:2px solid transparent;border-radius:0}
+.authSubTabs button[aria-pressed="true"]{color:var(--accent);border-bottom-color:var(--accent)}
+.mailRow{display:flex;gap:8px;align-items:center}
+.mailRow input{flex:1;min-width:0;letter-spacing:.12em}
+.mailRow button{flex:none;white-space:nowrap;min-height:38px;padding-inline:12px}
+.accountForm .authStatus{color:var(--accent);font-size:12px;line-height:1.5;margin:0}
 .advanced summary,.profilePanel summary{font-size:13px;color:var(--muted);cursor:pointer;justify-content:space-between;padding:7px 0;list-style:none}
 .advanced summary::-webkit-details-marker,.profilePanel summary::-webkit-details-marker{display:none}
 .advanced input,.advanced button{margin:6px 0}

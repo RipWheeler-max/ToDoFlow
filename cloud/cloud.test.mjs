@@ -1,20 +1,25 @@
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
-import {publicSite,serviceOrigin} from './generated/assets.mjs'
-import {fixture,isolated,item,change} from './test-fixture.mjs'
-test('未登录或缺少页面身份不能访问私人数据',async t=>{
-  const {fetch,browser}=fixture(t)
-  assert.equal((await fetch('/')).status,publicSite?200:401)
+import {serviceOrigin} from './generated/assets.mjs'
+import {isolated,item,change} from './test-fixture.mjs'
+import {emailCredential} from '../client/src/email.mjs'
+import {report,prune,day} from './insights.mjs'
+
+test('未登录、伪造平台头或缺少页面身份不能访问私人数据',async t=>{
+  const {fetch,browser}=isolated(t)
+  assert.equal((await fetch('/')).status,200)
   assert.equal((await fetch('/v1/sync')).status,401)
-  assert.equal((await fetch('/v1/sync','A')).status,403)
-  const a=await browser('A')
-  assert.equal((await a.put(change(0,[]),'A','https://other.test')).status,403)
-  assert.equal((await a.put(change(0,[]),'B')).status,403)
-  assert.equal((await a.put(change(0,[]),null)).status,401)
+  assert.equal((await fetch('/v1/sync',{headers:{'oai-authenticated-user-id':'owner'}})).status,401)
+  assert.equal((await fetch('/legacy')).status,404)
+  const a=await browser('user-a')
+  const b=await browser('user-b')
+  assert.equal((await a.put(change(0,[]),a.headers,'https://other.test')).status,403)
+  assert.equal((await a.put(change(0,[]),b.space)).status,403)
+  assert.equal((await fetch('/v1/sync',{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify(change(0,[]))})).status,401)
 })
 test('同一账号跨浏览器双向同步，另一账号和切换前的标签页隔离',async t=>{
-  const {browser}=fixture(t)
-  const win=await browser('A'),android=await browser('A'),other=await browser('B')
+  const {browser}=isolated(t)
+  const win=await browser('user-a'),android=await browser('user-a'),other=await browser('user-b')
   assert.equal(win.space,android.space)
   assert.notEqual(win.space,other.space)
   assert.deepEqual(await win.get(),{revision:0,items:[]})
@@ -26,11 +31,11 @@ test('同一账号跨浏览器双向同步，另一账号和切换前的标签�
   assert.equal((await android.put(change(1,[root,child,{...sub,done:true}]))).status,200)
   assert.equal((await win.get()).items[2].done,true)
   assert.deepEqual(await other.get(),{revision:0,items:[]})
-  assert.equal((await win.put(data,'B')).status,403)
+  assert.equal((await win.put(data,other.space)).status,403)
 })
 test('首次并发写入只有一个成功，重复提交幂等且过期版本被拒绝',async t=>{
-  const {browser}=fixture(t)
-  const a=await browser('A'),b=await browser('A')
+  const {browser}=isolated(t)
+  const a=await browser('user-a'),b=await browser('user-a')
   const x=change(0,[item('清单一')]),y=change(0,[item('清单二')])
   const responses=await Promise.all([a.put(x),b.put(y)])
   assert.deepEqual(responses.map(r=>r.status).sort(),[200,409])
@@ -40,7 +45,7 @@ test('首次并发写入只有一个成功，重复提交幂等且过期版本�
   assert.deepEqual(await a.get(),{revision:1,items:winner.items})
 })
 test('拒绝无效层级、硬删除和将本地图片随清单上传',async t=>{
-  const a=await fixture(t).browser('A')
+  const a=await isolated(t).browser('user-a')
   const root=item('项目')
   assert.equal((await a.put(change(0,[item('孤立',root.id)]))).status,422)
   assert.equal((await a.put(change(0,[{...root,image:'data:'}]))).status,422)
@@ -49,28 +54,28 @@ test('拒绝无效层级、硬删除和将本地图片随清单上传',async t=>
   assert.equal((await a.get()).revision,1)
 })
 test('部署包内的脚本、样式、图标均可读取，页面不缓存，任意路径不能下载源文件',async t=>{
-  const {browser,fetch}=fixture(t)
-  const {html}=await browser('A')
+  const {browser,fetch}=isolated(t)
+  const {html}=await browser('user-a')
+  assert.match(html,/data-email="true"/)
   const paths=Array.from(html.matchAll(/(?:href|src)="(\/[^"]+)"/g),m=>m[1])
   assert(paths.some(p=>p.endsWith('.js'))&&paths.some(p=>p.endsWith('.css')))
   for(const path of paths){
-    const resp=await fetch(path,'A')
+    const resp=await fetch(path)
     assert.equal(resp.status,200)
     assert.match(resp.headers.get('cache-control'),/no-store/)
     assert((await resp.arrayBuffer()).byteLength>0)
   }
-  for(const path of ['/.openai/hosting.json','/worker/index.js','/drizzle/0000_cloud.sql'])
-    assert.equal((await fetch(path,'A')).status,404)
+  for(const path of ['/.openai/hosting.json','/worker/index.js','/drizzle/0000_cloud.sql','/ops.html','/login.html'])
+    assert.equal((await fetch(path)).status,404)
 })
-if(publicSite){
- test('安卓与桌面共用账号空间，重新配对恢复各自草稿，换账号不会混用',async t=>{
-  const {browser,fetch}=fixture(t)
-  const a=await browser('a'),b=await browser('b')
+test('安卓与桌面共用账号空间，重新配对恢复各自草稿，换账号不会混用',async t=>{
+  const {browser,fetch}=isolated(t)
+  const a=await browser('user-a'),b=await browser('user-b')
   async function pair(user,label){
    const {key}=await user.devices({action:'add',label}).then(r=>r.json())
    const headers={authorization:'Bearer '+key,'content-type':'application/json'}
-   const read=()=>fetch('/v1/sync',null,{headers}).then(r=>r.json())
-   const write=data=>fetch('/v1/sync',null,{method:'PUT',headers,body:JSON.stringify(data)})
+   const read=()=>fetch('/v1/sync',{headers}).then(r=>r.json())
+   const write=data=>fetch('/v1/sync',{method:'PUT',headers,body:JSON.stringify(data)})
    return {read,write}
   }
   const phone=await pair(a,'Android'),pc=await pair(a,'Windows'),other=await pair(b,'Android')
@@ -84,29 +89,38 @@ if(publicSite){
   assert.equal((await pc.write(change(1,[{...data.items[0],done:true}]))).status,200)
   assert.equal((await phone.read()).items[0].done,true)
   assert.deepEqual((await other.read()).items,[])
- })
- test('访客可访问登录和隐私说明，但无权查看或修改任何人的云端清单',async t=>{
-  const {fetch}=fixture(t)
+})
+test('访客可访问登录和隐私说明，默认不含 Google 登录，且无权访问云端清单',async t=>{
+  const {fetch}=isolated(t)
   const login=await (await fetch('/')).text()
-  assert.match(login,/signin-with-chatgpt/)
   assert.match(login,/邮箱登录/)
-  assert.doesNotMatch(login,/使用 ChatGPT 继续/)
+  assert.match(login,/邮箱注册/)
+  assert.match(login,/密码登录/)
+  assert.match(login,/验证码登录/)
+  assert.doesNotMatch(login,/使用 Google 账号继续/)
+  assert.match(login,/id="google" hidden/)
   assert.doesNotMatch(login,/data-cloud=/)
+  assert.doesNotMatch((await fetch('/')).headers.get('content-security-policy'),/gstatic\.com/)
+  assert.match((await fetch('/?admin')).headers.get('content-security-policy'),/gstatic\.com/)
   assert.match(await (await fetch('/privacy')).text(),/details open/)
   for(const route of ['/v1/sync','/v1/devices','/v1/clear'])
    assert.equal((await fetch(route)).status,401)
- })
- test('桌面设备可同步所属账号，无法读写其他账号或发放密钥，撤销即时生效',async t=>{
-  const {browser,fetch}=fixture(t)
+  for(const url of ['/app','/login.js','/email.mjs'])assert.equal((await fetch(url)).status,200)
+  assert.equal((await fetch('/v1/sync',{headers:{'x-todoflow-session':'bad'}})).status,401)
+})
+test('桌面设备可同步所属账号，无法读写其他账号或发放密钥，撤销即时生效',async t=>{
+  const {browser,fetch}=isolated(t)
   const a=await browser('first'),b=await browser('second')
   const {key,id}=await (await a.devices({action:'add',label:'电脑'})).json()
   assert.match(key,/^tfd_[a-f0-9]{64}$/)
   const headers={authorization:'Bearer '+key,'content-type':'application/json'}
-  const desktop=(data)=>fetch('/v1/sync',null,{method:data?'PUT':'GET',headers,body:data?JSON.stringify(data):undefined})
-  assert.equal((await fetch('/v1/devices',null,{headers})).status,401)
-  assert.equal((await fetch('/v1/sync','second',{headers})).status,403)
+  const desktop=(data)=>fetch('/v1/sync',{method:data?'PUT':'GET',headers,body:data?JSON.stringify(data):undefined})
+  assert.equal((await fetch('/v1/devices',{headers})).status,401)
+  assert.equal((await fetch('/v1/sync',{headers:{...headers,'x-todoflow-space':b.space}})).status,403)
   assert.equal((await b.devices({action:'revoke',id})).status,404)
-  assert.equal((await b.devices().then(r=>r.json())).devices.length,0)
+  const bDevices=(await b.devices().then(r=>r.json())).devices
+  assert.equal(bDevices.length,1)
+  assert.ok(!bDevices.some(d=>d.id===id))
   assert(!JSON.stringify(await a.devices().then(r=>r.json())).includes(key))
   const data=change(0,[item('桌面发起')])
   assert.equal((await desktop(data)).status,200)
@@ -116,15 +130,14 @@ if(publicSite){
   assert((await (await desktop()).json()).items[0].done)
   assert.equal((await a.devices({action:'revoke',id})).status,200)
   assert.equal((await desktop()).status,401)
- })
- test('过期密钥失效，清空仅针对当前账号，其他标签页的过期内容不会恢复',async t=>{
-  const {browser,fetch}=fixture(t)
-  const a=await browser('a'),b=await browser('b')
+})
+test('过期密钥失效，清空仅针对当前账号，其他标签页的过期内容不会恢复',async t=>{
+  const {browser,fetch,db}=isolated(t)
+  const a=await browser('user-a'),b=await browser('user-b')
   const grant=()=>a.devices({action:'add',label:'桌面'}).then(r=>r.json())
-  const read=key=>fetch('/v1/sync',null,{headers:{authorization:'Bearer '+key}})
-  const {key}=await grant()
-  const now=Date.now()
-  t.mock.method(Date,'now',()=>now+8*86400000)
+  const read=key=>fetch('/v1/sync',{headers:{authorization:'Bearer '+key}})
+  const {key,id}=await grant()
+  db.prepare('UPDATE desktop_devices SET expires_ms=? WHERE device_id=?').run(Date.now()-1000,id)
   assert.equal((await read(key)).status,401)
   const next=await grant()
   const x=change(0,[item('公开站专用测试')])
@@ -133,69 +146,135 @@ if(publicSite){
   assert.equal((await read(next.key)).status,200)
   assert.equal((await a.clear(1)).status,200)
   assert.equal((await read(next.key)).status,401)
-  assert.deepEqual(await a.get(),{revision:2,items:[]})
-  assert.equal((await a.put(x)).status,409)
+  const aFresh=await browser('user-a')
+  assert.deepEqual(await aFresh.get(),{revision:2,items:[]})
+  assert.equal((await aFresh.put(x)).status,409)
   assert.equal((await b.get()).items.length,1)
- })
-}
-
-import {emailCredential} from '../client/src/email.mjs'
-if(publicSite){
- function client(t){
-  const {fetch,browser}=fixture(t)
-  const send=(action,data,extra={})=>fetch('/v1/auth/'+action,undefined,{method:'POST',headers:{'content-type':'application/json',...extra},body:JSON.stringify(data)})
-  const sync=(info,data)=>fetch('/v1/sync',null,{method:data?'PUT':'GET',headers:{'content-type':'application/json',...(info.space?{'x-todoflow-session':info.token,'x-todoflow-space':info.space}:{authorization:'Bearer '+info.token})},body:data?JSON.stringify(data):undefined})
-  return {send,sync,browser,fetch}
- }
- test('邮箱与密码登录跨平台同步，并保留原有登录的独立清单',async t=>{
-  const {send,sync,browser}=client(t)
-  const creds=await emailCredential('QA@Example.test',crypto.randomUUID().slice(0,6))
+})
+test('四端统一邮箱注册（设密码+验证码），登录后密码/验证码自由切换并共享同一账号',async t=>{
+  const {post,sendOtp,sync,db}=isolated(t)
+  const email='QA@Example.test'
+  const creds=await emailCredential(email,'my-pass-1234')
   assert.equal(creds.email,'qa@example.test')
-  const payload={...creds,client:'web'}
-  const res=await send('register',payload)
-  assert.equal(res.status,200)
-  const web=await res.json()
-  assert.match(web.token,/^tfw_/)
-  assert.equal((await send('register',payload)).status,409)
-  assert.equal((await send('login',{...payload,proof:'0'.repeat(64)})).status,401)
-  const data=change(0,[item('邮箱测试')])
-  assert.equal((await sync(web,data)).status,200)
-  for(const name of ['Mac','Android','Windows']){
-   const login=await send('login',{...creds,client:name})
-   assert.equal(login.status,200)
-   const device=await login.json()
-   assert.match(device.token,/^tfd_/)
-   assert.deepEqual((await sync(device).then(r=>r.json())).items,data.items)
-   assert.equal((await send('logout',{}, {authorization:'Bearer '+device.token})).status,200)
-   assert.equal((await sync(device)).status,401)
-  }
-  const other=await send('register',{...payload,email:'nobody@example.test'}).then(r=>r.json())
-  assert.deepEqual((await sync(other).then(r=>r.json())).items,[])
-  assert.equal((await sync({...web,space:other.space})).status,403)
-  assert.deepEqual((await (await browser(creds.email)).get()).items,[])
-  await send('logout',{}, {'x-todoflow-session':web.token})
-  assert.equal((await sync(web)).status,401)
- })
- test('邮箱登录拒绝跨站提交、无效格式和过于频繁的尝试',async t=>{
-  const {send}=client(t)
-  const payload={email:'qa@example.test',proof:'0'.repeat(64),client:'web'}
-  assert.equal((await send('login',payload,{origin:'https://test.invalid'})).status,403)
-  assert.equal((await send('register',{...payload,email:'invalid'})).status,400)
-  for(let i=0;i<15;i++)assert.equal((await send('login',payload)).status,401)
-  assert.equal((await send('login',payload)).status,429)
- })
- test('旧登录与新入口独立，未通过验证无法打开任何清单数据',async t=>{
-  const {fetch}=client(t)
-  assert.match(await (await fetch('/','A')).text(),/邮箱登录/)
-  assert.match(await (await fetch('/legacy','A')).text(),/data-cloud/)
-  assert.equal((await fetch('/legacy')).status,302)
-  assert.equal((await fetch('/v1/sync',null,{headers:{'x-todoflow-session':'bad'}})).status,401)
-  for(const url of ['/app','/login.js','/email.mjs'])assert.equal((await fetch(url)).status,200)
- })
-}
 
-import {digest} from './devices.mjs'
-import {report,prune,day} from './insights.mjs'
+  // 未注册邮箱不能发登录或重置验证码
+  assert.equal((await sendOtp(email,'login','web')).status,404)
+  assert.equal((await sendOtp(email,'reset','web')).status,404)
+
+  // 发送注册验证码并完成注册
+  const regOtp=await sendOtp(email,'register','web')
+  assert.equal(regOtp.status,200)
+  assert.match(regOtp.subject,/注册/)
+  // 注册验证码不能用于登录接口
+  assert.equal((await post('auth/email-login',{email:creds.email,code:regOtp.code,requestId:regOtp.requestId,client:'web'})).status,401)
+
+  const regRes=await post('auth/register',{...creds,code:regOtp.code,requestId:regOtp.requestId,client:'web'})
+  assert.equal(regRes.status,200)
+  const web=await regRes.json()
+  assert.match(web.token,/^tfw_/)
+  assert.equal(web.hint,'q•••@example.test')
+  // 验证码单次消费，不能重放
+  assert.equal((await post('auth/register',{...creds,code:regOtp.code,requestId:regOtp.requestId,client:'web'})).status,401)
+  // 已注册邮箱拒绝重复发送注册验证码
+  assert.equal((await sendOtp(email,'register','web')).status,409)
+
+  // 在网页端写入待办
+  const webHeaders={'x-todoflow-session':web.token,'x-todoflow-space':web.space,'content-type':'application/json'}
+  const data=change(0,[item('四端统一邮箱同步')])
+  assert.equal((await sync(webHeaders,data)).status,200)
+
+  // 密码登录：错密码拒绝，正确密码在三端均可登录并读取同一份清单
+  assert.equal((await post('auth/login',{...creds,proof:'0'.repeat(64),client:'Windows'})).status,401)
+  for(const client of ['Windows','Mac','Android']){
+    const login=await post('auth/login',{...creds,client})
+    assert.equal(login.status,200)
+    const device=await login.json()
+    assert.match(device.token,/^tfd_/)
+    assert.deepEqual(device.profile,{provider:'邮箱',name:'',hint:'q•••@example.test',photo:''})
+    const headers={authorization:'Bearer '+device.token,'content-type':'application/json'}
+    const snap=await (await sync(headers)).json()
+    assert.deepEqual(snap.items,data.items)
+    assert.equal((await post('auth/logout',{},{authorization:'Bearer '+device.token})).status,200)
+    assert.equal((await sync(headers)).status,401)
+  }
+
+  // 验证码登录：推进冷却时间后发送登录验证码，任意端均可自由改用验证码登录
+  const start=Date.now()
+  t.mock.method(Date,'now',()=>start+65000)
+  const loginOtp=await sendOtp(email,'login','Android')
+  assert.equal(loginOtp.status,200)
+  assert.match(loginOtp.subject,/登录/)
+  const otpResults=await Promise.all([
+    post('auth/email-login',{email:creds.email,code:loginOtp.code,requestId:loginOtp.requestId,client:'Android'}),
+    post('auth/email-login',{email:creds.email,code:loginOtp.code,requestId:loginOtp.requestId,client:'Android'})
+  ])
+  assert.deepEqual(otpResults.map(r=>r.status).sort(),[200,401])
+  const otpDevice=await otpResults.find(r=>r.ok).json()
+  assert.deepEqual((await (await sync({authorization:'Bearer '+otpDevice.token})).json()).items,data.items)
+
+  // 其他邮箱完全隔离
+  const otherCred=await emailCredential('other@example.test','other-pass-99')
+  t.mock.method(Date,'now',()=>start+130000)
+  const otherOtp=await sendOtp('other@example.test','register','web')
+  const other=await (await post('auth/register',{...otherCred,code:otherOtp.code,requestId:otherOtp.requestId,client:'web'})).json()
+  assert.deepEqual((await (await sync({'x-todoflow-session':other.token,'x-todoflow-space':other.space})).json()).items,[])
+  assert.equal((await sync({...webHeaders,'x-todoflow-space':other.space})).status,403)
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM email_accounts').get().n,2)
+
+  // 忘记密码（验证码重置）：旧密码和旧会话失效，新密码生效并保留清单
+  t.mock.method(Date,'now',()=>start+195000)
+  const resetOtp=await sendOtp(email,'reset','Windows')
+  assert.equal(resetOtp.status,200)
+  assert.match(resetOtp.subject,/重置密码/)
+  const nextCred=await emailCredential(email,'new-secure-pass-88')
+  const resetRes=await post('auth/email-reset',{...nextCred,code:resetOtp.code,requestId:resetOtp.requestId,client:'Windows'})
+  assert.equal(resetRes.status,200)
+  const freshWin=await resetRes.json()
+  assert.equal((await sync(webHeaders)).status,401)
+  assert.equal((await sync({authorization:'Bearer '+otpDevice.token})).status,401)
+  assert.equal((await post('auth/login',{...creds,client:'Mac'})).status,401)
+  assert.equal((await post('auth/login',{...nextCred,client:'Mac'})).status,200)
+  assert.deepEqual((await (await sync({authorization:'Bearer '+freshWin.token})).json()).items,data.items)
+})
+test('邮箱验证码开关、失败清理、频率与尝试次数、用途隔离及旧路由下线',async t=>{
+  const {post,sendOtp,fetch,env,db}=isolated(t)
+  for(const path of ['/v1/config','/v1/auth/config']){
+    const cfg=await (await fetch(path)).json()
+    assert.deepEqual(cfg,{emailAuth:true,mailCode:true,firebase:null})
+  }
+  assert.equal((await (await fetch('/v1/config?admin=1')).json()).firebase.projectId,'fixture-app')
+
+  for(const route of ['auth/firebase','auth/android-login','auth/android-redeem','auth/redeem','auth/mail-send','auth/mail-verify']){
+    assert.equal((await post(route,{})).status,404,route)
+  }
+
+  assert.equal((await post('auth/email-send',{email:'a@example.com',purpose:'register',client:'web'},{origin:'https://test.invalid'})).status,403)
+  assert.equal((await post('auth/email-send',{email:'invalid',purpose:'register',client:'web'})).status,400)
+  assert.equal((await sendOtp('fail@example.com','register','web')).status,503)
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM login_mail_codes').get().n,0)
+
+  const otp=await sendOtp('retry@example.com','register','web')
+  assert.equal(otp.status,200)
+  assert.equal((await sendOtp('RETRY@example.com','register','web')).status,429)
+  const bad=otp.code==='123456'?'123457':'123456'
+  const cred=await emailCredential('retry@example.com','pass-123456')
+  for(let i=0;i<5;i++){
+    assert.equal((await post('auth/register',{...cred,code:bad,requestId:otp.requestId,client:'web'})).status,401)
+  }
+  assert.equal((await post('auth/register',{...cred,code:otp.code,requestId:otp.requestId,client:'web'})).status,401)
+
+  const start=Date.now()
+  t.mock.method(Date,'now',()=>start+61000)
+  const expiring=await sendOtp('expire@example.com','register','web')
+  t.mock.method(Date,'now',()=>start+362000)
+  assert.equal((await post('auth/register',{...await emailCredential('expire@example.com','pass-123456'),code:expiring.code,requestId:expiring.requestId,client:'web'})).status,401)
+
+  delete env.RESEND_API_KEY
+  assert.equal((await (await fetch('/v1/config')).json()).mailCode,false)
+  assert.equal((await post('auth/email-send',{email:'x@example.com',purpose:'register',client:'web'})).status,503)
+  assert.equal((await post('auth/email-login',{email:'x@example.com',code:'123456',requestId:crypto.randomUUID(),client:'web'})).status,503)
+})
+
 function ownerFixture(t){
  const ctx=isolated(t),{env,post,mail,token}=ctx
  delete env.OWNER_UID
@@ -315,22 +394,6 @@ test('后台过期链接、配置冲突和投递失败均不产生授权',async 
  assert.equal((await post('auth/admin-link',{email:env.OWNER_EMAIL})).status,503)
  for(const name of ['report_owner','report_links'])assert.equal(db.prepare('SELECT COUNT(*) n FROM '+name).get().n,0)
 })
-test('独立部署忽略平台身份头，禁用旧注册，未验证、已撤销或错误项目均不能登录',async t=>{
- const {token,post,fetch,env}=isolated(t)
- assert.equal((await fetch('/v1/sync','owner')).status,401)
- assert.equal((await post('auth/register',{})).status,403)
- const configuration=await (await fetch('/v1/config')).json()
- assert.equal(configuration.sites,false)
- assert.ok(!JSON.stringify(configuration).includes('owner'))
- for(const v of ['a.b.c',token('a',{aud:'other'}),token('a',{iss:'other'}),token('a',{email_verified:false}),
-    token('a',{exp:1}),token('a',{iat:Date.now()}),token('a',{}, {disabled:true}),token('a',{}, {emailVerified:false}),
-    token('a',{}, {validSince:String(Date.now()/1000+100)}),token('a',{}, {localId:'other'})])
-    assert.equal((await post('auth/firebase',{token:v})).status,401)
- const verified=token('a',{firebase:{sign_in_provider:'password'}})
- assert.equal((await post('auth/firebase',{token:verified})).status,200)
- delete env.FIREBASE_APP
- assert.equal((await post('auth/firebase',{token:verified})).status,503)
-})
 test('后台只允许最近验证的指定 Google UID，汇总中不含清单、授权、UID 和设备编号',async t=>{
  const {fetch,web,sync,post,token,env}=isolated(t)
  const a=await web('ordinary')
@@ -355,69 +418,6 @@ test('后台只允许最近验证的指定 Google UID，汇总中不含清单、
    assert.ok(!JSON.stringify(snapshot).includes(s))
  delete env.OWNER_UID
  assert.equal((await post('auth/admin',{token:controller})).status,403)
-})
-test('三端与网页使用同一账号，授权只能兑换一次，另一账号看不到内容',async t=>{
- const {web,sync,post,token}=isolated(t)
- const a=await web('a'),other=await web('b')
- const task=item('三端同步')
- assert.equal((await sync(a,change(0,[task]))).status,200)
- for(const client of ['Android','Mac','Windows']){
-   const secret=await digest(crypto.randomUUID()),challenge=await digest(secret)
-   const approve=()=>post('auth/firebase',{token:token('a'),challenge})
-   const redeem=()=>post('auth/redeem',{secret,client})
-   assert.equal((await approve()).status,200)
-   const result=await Promise.all([redeem(),redeem()])
-   assert.deepEqual(result.map(r=>r.status).sort(),[200,401])
-   assert.equal((await approve()).status,409)
-   const {token:key}=await result.find(r=>r.ok).json()
-   const data=await (await sync({authorization:'Bearer '+key})).json()
-   assert.equal(data.delta,true)
-   assert.deepEqual(data.items,[task])
- }
- assert.deepEqual((await (await sync(other)).json()).items,[])
- assert.equal((await web('a'))['x-todoflow-space'],a['x-todoflow-space'])
-})
-test('三端邮箱密码与 Google 登录共用 UID，邮箱文字相同也不能跨 UID 认领清单',async t=>{
- const {token,post,sync,web}=isolated(t)
- const email='person@example.org',grantFor=async(client,uid,provider,verified=true)=>{
-   const secret=await digest(crypto.randomUUID()),challenge=await digest(secret)
-   const signed=token(uid,{email,email_verified:verified,firebase:{sign_in_provider:provider}},{email,emailVerified:verified})
-   const approved=await post('auth/firebase',{token:signed,challenge})
-   assert.equal(approved.status,verified?200:401)
-   const grant=await post('auth/redeem',{secret,client})
-   assert.equal(grant.status,verified?200:401)
-   if(verified)return {authorization:'Bearer '+(await grant.json()).token,'content-type':'application/json'}
- }
- const original=await web('member')
- const initial=item('我的清单')
- assert.equal((await sync(original,change(0,[initial]))).status,200)
- for(const client of ['Windows','Mac','Android']){
-   await grantFor(client,'member','password',false)
-   for(const provider of ['password','google.com']){
-     const grant=await grantFor(client,'member',provider)
-     const snap=await (await sync(grant)).json()
-     assert.deepEqual(snap.items,[initial])
-   }
-   const other=await grantFor(client,'different','password')
-   assert.deepEqual((await (await sync(other)).json()).items,[])
- }
-})
-test('清空时撤销未兑换的许可，超时后也不能兑换',async t=>{
- const {web,post,fetch,token}=isolated(t)
- const headers=await web('a')
- async function pair(uid){
-   const secret=await digest(crypto.randomUUID()),challenge=await digest(secret)
-   assert.equal((await post('auth/firebase',{token:token(uid),challenge})).status,200)
-   return ()=>post('auth/redeem',{secret,client:'Android'})
- }
- const a=await pair('a'),b=await pair('b'),c=await pair('c')
- const clear=await fetch('/v1/clear',null,{method:'DELETE',headers:{...headers,'x-confirm-clear':'clear-my-workspace','x-todoflow-revision':'0'}})
- assert.equal(clear.status,200)
- assert.equal((await a()).status,401)
- assert.equal((await b()).status,200)
- const now=Date.now()
- t.mock.method(Date,'now',()=>now+181000)
- assert.equal((await c()).status,401)
 })
 test('增量写入幂等，拒绝过期、冲突、孤立项和重复编号，空轮询不计活跃',async t=>{
  const {sync,web,env}=isolated(t)
@@ -465,197 +465,4 @@ test('设备统计按日去重，按数字比较版本，留存到期清理，�
  offset=180
  await prune(env.DB)
  assert.equal(db.prepare('SELECT count(*) n FROM activity_days').get().n,3)
-})
-test('安卓同机登录只允许原应用领取一次，并用 Google 资料显示头像',async t=>{
- const {post,token,db,web,sync}=isolated(t)
- const headers=await web('mobile')
- const task=item('手机样例')
- assert.equal((await sync(headers,change(0,[task]))).status,200)
- const secret=await digest(crypto.randomUUID()),challenge=await digest(secret)
- const photo='https://lh3.googleusercontent.com/a/example=s96-c'
- const verified=token('mobile',{},{
-   email:'mobile@example.test',displayName:'备用昵称',providerUserInfo:[
-     {providerId:'google.com',displayName:'晨光',photoUrl:photo}
-   ]
- })
- const login=await post('auth/android-login',{token:verified,challenge,profile:{name:'ignore'}})
- assert.equal(login.status,200)
- const result=await login.json()
- assert.deepEqual(Object.keys(result),['ticket'])
- const {ticket}=result
- assert.match(ticket,/^[a-f0-9]{64}$/)
- const row=()=>db.prepare('SELECT * FROM device_approvals').get()
- assert.ok(!JSON.stringify(row()).includes(ticket))
- assert.ok(!JSON.stringify(row()).includes('mobile@example.test'))
- assert.equal((await post('auth/redeem',{secret,client:'Android'})).status,401)
- assert.equal((await post('auth/android-redeem',{secret})).status,400)
- assert.equal((await post('auth/android-redeem',{secret:'f'.repeat(64),ticket})).status,401)
- assert.equal((await post('auth/android-redeem',{secret,ticket:'f'.repeat(64)})).status,401)
- const redeem=()=>post('auth/android-redeem',{secret,ticket})
- const responses=await Promise.all([redeem(),redeem()])
- assert.deepEqual(responses.map(r=>r.status).sort(),[200,401])
- const {profile,token:key}=await responses.find(r=>r.ok).json()
- assert.deepEqual(profile,{name:'晨光',hint:'m•••@example.test',photo,provider:'Google'})
- assert.match(key,/^tfd_/)
- assert.deepEqual((await (await sync({authorization:'Bearer '+key})).json()).items,[task])
- assert.equal(row(),undefined)
-})
-test('安卓只使用已验证账号，邮箱登录不读取绑定 Google 的头像，拒绝非 Google 图片',async t=>{
- const {post,token}=isolated(t)
- const secret='b'.repeat(64),challenge=await digest(secret)
- const grant=async user=>post('auth/android-login',{token:user,challenge})
- assert.equal((await grant(token('stale',{auth_time:1}))).status,400)
- assert.equal((await grant(token('unverified',{},{emailVerified:false}))).status,401)
- assert.equal((await post('auth/android-login',{token:token('no-challenge')})).status,400)
- for(const [provider,photoUrl] of [['password','https://lh3.googleusercontent.com/a/avatar'],['google.com','https://lh3.googleusercontent.com.example.test/img'],['google.com','data:text/html,foo'],['google.com','']]){
-   const result=await grant(token('other',{firebase:{sign_in_provider:provider}},
-     {email:'t@example.test',displayName:'测试',photoUrl}))
-   const {ticket}=await result.json()
-   const res=await post('auth/android-redeem',{secret,ticket})
-   const {profile}=await res.json()
-   assert.equal(profile.photo,'')
-   assert.equal(profile.name,provider==='password'?'':'测试')
-   assert.equal(profile.hint,'t•••@example.test')
- }
-})
-test('安卓临时授权过期、清空后失效，定时清理未领取资料',async t=>{
- const {post,token,web,fetch,db,env}=isolated(t)
- const secret='1'.repeat(64),challenge=await digest(secret)
- const grant=async uid=>{
-   const {ticket}=await (await post('auth/android-login',{token:token(uid),challenge})).json()
-   return ()=>post('auth/android-redeem',{ticket,secret})
- }
- const a=await grant('a'),b=await grant('b')
- const headers=await web('a')
- assert.equal((await fetch('/v1/clear',null,{method:'DELETE',headers:{...headers,'x-confirm-clear':'clear-my-workspace','x-todoflow-revision':'0'}})).status,200)
- assert.equal((await a()).status,401)
- const now=Date.now()+181000
- t.mock.method(Date,'now',()=>now)
- assert.equal((await b()).status,401)
- await prune(env.DB,now)
- assert.equal(db.prepare('SELECT count(*) AS n FROM device_approvals').get().n,0)
-})
-test('安卓应用链接只关联正式签名，登录和返回页不允许缓存',async t=>{
- const {fetch}=isolated(t)
- const r=await fetch('/.well-known/assetlinks.json')
- assert.equal(r.status,200)
- const [app]=await r.json()
- assert.equal(app.target.package_name,'local.todoflow.next')
- assert.deepEqual(app.target.sha256_cert_fingerprints,['88:57:D4:A3:DF:C8:10:47:47:55:DE:8F:77:20:1F:A4:4E:96:0A:2A:8B:9E:2C:5A:F0:97:5F:CA:C0:D1:23:38'])
- for(const path of ['/android/login','/android/return']){
-   const page=await fetch(path)
-   assert.match(page.headers.get('cache-control'),/no-store/)
-   assert.match(await page.text(),/id="openApp"/)
- }
-})
-
-async function mailbox(t){
- const messages=new Map()
- const app=isolated(t,(url,request,issueToken)=>{
-   assert.equal(request.redirect,'error')
-   if(url==='https://api.resend.com/emails'){
-     const data=JSON.parse(request.body)
-     if(data.to[0]==='fail@example.com')return new Response(null,{status:500})
-     messages.set(data.to[0],data.text.match(/\b\d{6}\b/)[0])
-     return Response.json({id:'test'})
-   }
-   if(url==='https://oauth2.googleapis.com/token')return Response.json({access_token:'stub'})
-   const data=JSON.parse(request.body)
-   if(url.endsWith('accounts:sendOobCode')){
-     assert.equal(data.requestType,'EMAIL_SIGNIN')
-     assert.equal(data.returnOobLink,true)
-     assert.equal(data.targetProjectId,'fixture-app')
-     assert.equal(request.headers.Authorization,'Bearer stub')
-     return Response.json({oobLink:'https://fixture-app.firebaseapp.com/__/auth/action?oobCode=server-only'})
-   }
-   assert.match(url,/accounts:signInWithEmailLink\?key=fixture$/)
-   assert.equal(data.oobCode,'server-only')
-   const email=data.email==='mismatch@example.com'?'other@example.com':data.email
-   return Response.json({idToken:issueToken('same-uid',{email,firebase:{sign_in_provider:'password'}})})
- })
- const signer=await crypto.subtle.generateKey({name:'RSASSA-PKCS1-v1_5',modulusLength:2048,
-   publicExponent:new Uint8Array([1,0,1]),hash:'SHA-256'},true,['sign','verify'])
- Object.assign(app.env,{LOGIN_MAIL_ENABLED:'true',LOGIN_MAIL_KEY:crypto.randomUUID(),RESEND_API_KEY:'test-only',
-   LOGIN_MAIL_FROM:'login@example.com',FIREBASE_SIGNER_EMAIL:'worker@example.com',
-   FIREBASE_SIGNER_KEY:Buffer.from(await crypto.subtle.exportKey('pkcs8',signer.privateKey)).toString('base64')})
- const send=async(email,challenge,android=false)=>{
-   const res=await app.post('auth/mail-send',{email,challenge,android})
-   assert.equal(res.status,200)
-   const body=await res.json()
-   assert.deepEqual(Object.keys(body),['requestId'])
-   const code=messages.get(email)
-   assert.match(code,/^\d{6}$/)
-   return {...body,email,challenge,code,android}
- }
- return {...app,send,verify:data=>app.post('auth/mail-verify',data)}
-}
-test('邮箱验证码仅在服务已配置时启用，邮件失败和跨站请求不能签发会话',async t=>{
- const {post,fetch,env,db}=await mailbox(t)
- const config=async()=>await (await fetch('/v1/config')).json()
- assert.equal((await config()).mailCode,true)
- assert.equal((await post('auth/mail-send',{email:'fail@example.com'})).status,503)
- assert.equal(db.prepare('SELECT COUNT(*) n FROM login_mail_codes').get().n,0)
- assert.equal((await post('auth/mail-send',{email:'a@example.com'},{origin:'https://outside.test'})).status,403)
- assert.equal((await post('auth/mail-send',{email:'a@example.com',challenge:'bad'})).status,400)
- delete env.RESEND_API_KEY
- assert.equal((await config()).mailCode,false)
- assert.equal((await post('auth/mail-send',{email:'a@example.com'})).status,503)
- assert.equal((await post('auth/mail-verify',{})).status,503)
-})
-test('邮箱与 Google 使用同一 Firebase UID，Windows、Mac 和 Android 读写同一空间',async t=>{
- const {web,send,verify,post,sync}=await mailbox(t)
- const google=await web('same-uid')
- const mail=await (await verify(await send('first@example.com'))).json()
- assert.equal(mail.space,google['x-todoflow-space'])
- assert.equal((await sync(google,change(0,[item('同步检查')]))).status,200)
- for(const client of ['Windows','Mac','Android']){
-  const secret=await digest(crypto.randomUUID()),challenge=await digest(secret)
-  const code=await send(client.toLowerCase()+'@example.com',challenge)
-  assert.equal((await verify({...code,challenge:await digest('another')})).status,401)
-  const results=await Promise.all([verify(code),verify(code)])
-  assert.deepEqual(results.map(r=>r.status).sort(),[200,401])
-  const redeem=()=>post('auth/redeem',{secret,client})
-  const grant=await (await redeem()).json()
-  assert.equal((await redeem()).status,401)
-  const headers={authorization:'Bearer '+grant.token,'content-type':'application/json'}
-  const snapshot=await (await sync(headers)).json()
-  assert.equal(snapshot.items[0].title,'同步检查')
-  assert.equal((await sync(headers,change(snapshot.revision,[...snapshot.items,item(client)]))).status,200)
- }
- assert.deepEqual((await (await sync(google)).json()).items.map(n=>n.title),['同步检查','Windows','Mac','Android'])
-})
-test('邮箱验证码限制频率、地址、有效期和次数，身份不匹配时拒绝',async t=>{
- const {send,verify,post,db}=await mailbox(t)
- const data=await send('user@example.com')
- assert.equal((await post('auth/mail-send',{email:'USER@example.com'})).status,429)
- assert.equal((await verify({...data,email:'another@example.com'})).status,401)
- const bad=data.code==='123456'?'123457':'123456'
- for(let i=0;i<5;i++)assert.equal((await verify({...data,code:bad})).status,401)
- assert.equal((await verify(data)).status,401)
- assert.equal((await verify(await send('mismatch@example.com'))).status,401)
- const old=await send('old@example.com')
- const start=Date.now()
- t.mock.method(Date,'now',()=>start+61000)
- const newer=await send(old.email)
- assert.equal((await verify(old)).status,401)
- t.mock.method(Date,'now',()=>start+365000)
- assert.equal((await verify(newer)).status,401)
- assert.equal(db.prepare('SELECT COUNT(*) n FROM desktop_devices').get().n,0)
-})
-
-test('安卓邮箱验证码仅能换取本机票据，不能转为普通桌面授权',async t=>{
- const {post,send,verify}=await mailbox(t)
- const secret=await digest(crypto.randomUUID()),challenge=await digest(secret)
- const code=await send('phone@example.com',challenge,true)
- assert.equal((await verify({...code,android:false})).status,401)
- const result=await verify(code)
- assert.equal(result.status,200)
- const {ticket}=await result.json()
- assert.match(ticket,/^[a-f0-9]{64}$/)
- assert.equal((await post('auth/redeem',{secret,client:'Android'})).status,401)
- const redeem=()=>post('auth/android-redeem',{secret,ticket})
- const grant=await redeem()
- assert.equal(grant.status,200)
- assert.equal((await grant.json()).profile.provider,'邮箱')
- assert.equal((await redeem()).status,401)
 })

@@ -10,7 +10,8 @@ const cloud=fileURLToPath(new URL('.',import.meta.url))
 const client=resolve(cloud,'../client')
 const out=join(cloud,'generated')
 const web=join(out,'client')
-const run=(bin,args)=>execFileSync(join(client,'node_modules/.bin',bin),args,{cwd:client,stdio:'inherit'})
+const bins={tsc:join(client,'node_modules/typescript/bin/tsc'),vite:join(client,'node_modules/vite/bin/vite.js')}
+const run=(bin,args)=>execFileSync(process.execPath,[bins[bin],...args],{cwd:client,stdio:'inherit'})
 run('tsc',['--noEmit'])
 run('vite',['build','--outDir',web,'--emptyOutDir'])
 const mime={'.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8','.html':'text/html; charset=utf-8','.png':'image/png','.webmanifest':'application/manifest+json'}
@@ -43,7 +44,7 @@ assert.equal(generated.length,1)
 const worker=join(server,generated[0])
 const source=readFileSync(worker,'utf8')
 assert(!source.includes('process.env')&&!source.includes('file:///')&&!source.includes('/Users/'))
-assert(source.includes('data-cloud=')&&source.includes('oai-authenticated-user-id'))
+assert(source.includes('data-email=')&&source.includes('email-send'))
 if(checkoutArg){
   const checkout=resolve(checkoutArg)
   const manifest=join(checkout,'.openai/hosting.json')

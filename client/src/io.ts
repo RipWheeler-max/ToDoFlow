@@ -10,7 +10,6 @@ export const native=isTauri()
 const appWindow=window as Window & {ToDoFlowAndroid?:AndroidBridge;toDoFlowReply?:typeof receive}
 export const androidApp=appWindow.ToDoFlowAndroid
 if(androidApp)appWindow.toDoFlowReply=receive
-export const openPair=async(challenge:string)=>androidApp?androidApp.pair(challenge):invoke<void>('open_cloud',{challenge})
 export const openCloud=async()=>androidApp?androidApp.openCloud():invoke<void>('open_cloud')
 let grantSpace=''
 let supportsDelta=false
@@ -122,11 +121,13 @@ export async function session(pair?:Pair){
   }
   return connection
 }
-export async function cloudAction(action:'login'|'register'|'logout'|'usage'|'redeem',body:string){
-  if(androidApp)return bridgeRequest(id=>androidApp.service(id,action,body))
+export type CloudAuthAction='config'|'email-send'|'email-login'|'email-reset'|'login'|'register'|'logout'|'usage'
+export async function cloudAction(action:CloudAuthAction,body?:string){
+  const payload=action==='config'?null:(body??'{}')
+  if(androidApp)return bridgeRequest(id=>androidApp.service(id,action,payload))
   if(!native)throw Error('请使用网页登录')
-  return invoke<{status:number,data:{token?:string}}>('auth_request',{
-    url:cloudEndpoint,action,body,token:action==='logout'?connection[1]:''
+  return invoke<{status:number,data:any}>('auth_request',{
+    url:cloudEndpoint,action,body:payload,token:action==='logout'?connection[1]:''
   })
 }
 export async function disconnectCloud(){

@@ -28,3 +28,16 @@ test('安卓异步读写按请求分发，保留中文和状态码，异常响�
  const bad=ask();receive(calls[2][0],200,'bad');await assert.rejects(bad,/格式/)
  const fail=ask();receive(calls[3][0],0,'');await assert.rejects(fail,/网络/)
 })
+test('非 200 响应携带 JSON 错误码时正确透传给前端',async()=>{
+ const calls=[]
+ const p=new Promise((resolve,reject)=>{
+  const bridge={sync:()=>{},service:(id)=>calls.push(id)}
+  void bridge
+ })
+ void p
+ const {bridgeRequest}=await import('../src/devices.ts')
+ let id=''
+ const req=bridgeRequest(reqId=>{id=reqId})
+ receive(id,409,Buffer.from('{"error":"email_exists"}').toString('base64'))
+ assert.deepEqual(await req,{status:409,data:{error:'email_exists'}})
+})
