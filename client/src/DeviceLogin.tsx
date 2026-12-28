@@ -10,6 +10,8 @@ type Prompt=Conflict&{answer:(choice:'local'|'cloud'|'cancel')=>void}
 export function DeviceLogin({disabled}:{disabled:boolean}){
  const [key,change]=useState(''),[busy,lock]=useState(false),[error,report]=useState('')
  const [pair,setPair]=useState<(Attempt & {code:string,profile?:string})|null>(null)
+ const [nativeGoogle,setNativeGoogle]=useState(()=>!!androidApp?.nativeGoogleReady?.())
+ const [browserFlow,setBrowserFlow]=useState(false)
  const working=useRef(false),blocked=useRef(disabled)
  blocked.current=disabled
  useEffect(()=>{
@@ -35,7 +37,8 @@ export function DeviceLogin({disabled}:{disabled:boolean}){
  useEffect(()=>{
    if(!androidApp||disabled||launched.current)return
    launched.current=true
-   void start()
+   if(androidApp.nativeGoogleReady?.())void startGoogle()
+   else void start()
  },[disabled])
  useEffect(()=>{
    if(!androidApp||!pair||disabled||busy||error)return
@@ -57,9 +60,35 @@ export function DeviceLogin({disabled}:{disabled:boolean}){
      document.removeEventListener('visibilitychange',resume)
    }
  },[pair,disabled,busy,error])
+ async function startGoogle(){
+   const bridge=androidApp,login=bridge?.googleLogin
+   if(!bridge||!login||blocked.current||working.current)return
+   setBrowserFlow(false);report('');lock(true);working.current=true;setPair(null)
+   try{
+     const attempt=newAttempt()
+     const challenge=await challengeOf(attempt)
+     if(!active.current)return
+     const current={...attempt,code:challenge.slice(0,6).toUpperCase()}
+     const result=await bridgeRequest(id=>login.call(bridge,id,challenge),180_000)
+     if(!active.current)return
+     if(result.status===200){
+       setPair(current)
+       working.current=false
+       await run(false,true,current)
+       return
+     }
+     if(result.status===499)report('已取消 Google 登录。')
+     else if(result.status===501){
+       setNativeGoogle(false)
+       report('当前设备暂不支持应用内 Google 登录，请改用浏览器或邮箱登录。')
+     }else report('Google 登录未完成，请重试或改用浏览器登录。')
+   }catch{
+     if(active.current)report('无法启动应用内 Google 登录，请重试或改用浏览器登录。')
+   }finally{working.current=false;if(active.current)lock(false)}
+ }
  async function start(){
    if(blocked.current||working.current)return
-   report('');lock(true);working.current=true;setPair(null)
+   setBrowserFlow(true);report('');lock(true);working.current=true;setPair(null)
    try{
      const attempt=newAttempt()
      const challenge=await challengeOf(attempt)
@@ -68,7 +97,7 @@ export function DeviceLogin({disabled}:{disabled:boolean}){
      if(active.current)setPair({...attempt,code:challenge.slice(0,6).toUpperCase()})
    }catch{report('无法打开系统浏览器，请检查默认浏览器。')}finally{working.current=false;lock(false)}
  }
- async function run(manual=false,automatic=false):Promise<boolean>{
+ async function run(manual=false,automatic=false,direct?:Attempt & {code:string,profile?:string}):Promise<boolean>{
    if(blocked.current||working.current||!active.current)return false
    working.current=true
    if(!automatic){report('');lock(true)}
@@ -78,15 +107,16 @@ export function DeviceLogin({disabled}:{disabled:boolean}){
        if(!validKey(token))throw Error('请检查设备授权后重试')
        await connect([cloudEndpoint,token])
      }else{
-       if(!pair)return true
-       if(!pair.grant){
-         if(Date.now()-pair.started>10*60_000){setPair(null);throw Error('本次登录已超时，请重新开始。')}
+       const current=direct??pair
+       if(!current)return true
+       if(!current.grant){
+         if(Date.now()-current.started>10*60_000){setPair(null);throw Error('本次登录已超时，请重新开始。')}
          const bridge=androidApp
          const ticket=bridge?.loginTicket()
          if(bridge&&!ticket)return false
          const result=bridge
-           ?await bridgeRequest(id=>bridge.service(id,'android-redeem',JSON.stringify({secret:pair.secret,ticket})))
-           :await cloudAction('redeem',JSON.stringify({secret:pair.secret,client:mac?'Mac':'Windows'}))
+           ?await bridgeRequest(id=>bridge.service(id,'android-redeem',JSON.stringify({secret:current.secret,ticket})))
+           :await cloudAction('redeem',JSON.stringify({secret:current.secret,client:mac?'Mac':'Windows'}))
          if(!active.current)return true
          if(bridge&&result.status===401){
            bridge.endLogin();setPair(null)
@@ -97,20 +127,20 @@ export function DeviceLogin({disabled}:{disabled:boolean}){
            return false
          }
          if(result.status!==200||!result.data?.token||!validKey(result.data.token))throw Error('暂时无法连接登录服务，请稍后再试。')
-         pair.grant=result.data.token
-         if(bridge&&'profile' in result.data&&result.data.profile)pair.profile=JSON.stringify(result.data.profile)
+         current.grant=result.data.token
+         if(bridge&&'profile' in result.data&&result.data.profile)current.profile=JSON.stringify(result.data.profile)
        }
        if(!active.current)return true
        if(blocked.current)return false
        report('');lock(true)
-       const grant=pair.grant
+       const grant=current.grant
        if(!grant)throw Error('授权失效，请重新登录。')
        await connectMerged(grant,conflict=>new Promise(resolve=>{
          if(!active.current)return resolve('cancel')
          const p:Prompt={...conflict,answer(choice){pending.current=null;ask(null);resolve(choice)}}
          pending.current=p;ask(p)
        }),()=>active.current&&!blocked.current)
-       if(androidApp&&active.current&&pair.profile)androidApp.setProfile(grant,pair.profile)
+       if(androidApp&&active.current&&current.profile)androidApp.setProfile(grant,current.profile)
      }
      if(active.current)location.reload()
      return true
@@ -121,12 +151,13 @@ export function DeviceLogin({disabled}:{disabled:boolean}){
  }
  if(prompt)return <Compare prompt={prompt}/>
  if(androidApp)return <div className="profilePanel">
-   {pair&&<small>请在浏览器中选择 Google 或邮箱登录。若未自动返回，请点「打开 ToDoFlow」。</small>}
+   {pair&&(!nativeGoogle||browserFlow)&&<small>请在浏览器中选择 Google 或邮箱登录。若未自动返回，请点「打开 ToDoFlow」。</small>}
    <small>首次登录会合并本机和账号里的清单，有冲突时由你选择。退出后保留本机清单，应用进程结束后需要重新登录。</small>
    {busy&&<p role="status">{pair?'正在登录…':'正在处理…'}</p>}
    {error&&<p ref={feedback} role="alert" className="authError">{error}</p>}
    {pair&&error&&(pair.grant||androidApp.loginTicket())&&<button className="soft" disabled={disabled||busy} onClick={()=>void run()}>重试</button>}
-   {!busy&&!disabled&&<button className={pair?'smalllink':'primary'} onClick={()=>void start()}>{pair?'重新打开登录页':'重新登录'}</button>}
+   {!busy&&!disabled&&nativeGoogle&&<button className="primary" onClick={()=>void startGoogle()}>使用 Google 账号登录</button>}
+   {!busy&&!disabled&&<button className={pair||nativeGoogle?'smalllink':'primary'} onClick={()=>void start()}>{nativeGoogle?'改用浏览器或邮箱登录':pair?'重新打开登录页':'重新登录'}</button>}
  </div>
  return <div className="profilePanel">
   <small>不登录也可以在本机使用。首次登录会合并这台设备与账号里的清单，包括备注与已删除项目。冲突时由你选择。请只在自己的设备上登录。</small>

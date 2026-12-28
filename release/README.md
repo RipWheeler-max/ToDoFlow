@@ -13,6 +13,14 @@
 3. 预览并发布到原官网，保持公开访问。发布后从项目根目录执行 `python3 release/verify.py`，匿名获取首页、清单和各安装包，确认平台、显示版本、文件名、长度、SHA-256 均匹配。核验失败要明确记录，不能通知用户按新版测试。保留上一个完整站点版本以便恢复。
 4. 记录实际发布所用的 Git 提交、版本标签和校验结果，把真实下载地址和测试要点发给用户。
 
+## 0.4.5 · 2026 年 12 月 28 日 · GitHub Releases 唯一开发版
+
+按开发阶段规则，本版构建后直接替换 GitHub Releases（仅保留 [v0.4.5-preview.1](https://github.com/RipWheeler-max/ToDoFlow/releases/tag/v0.4.5-preview.1)，删除 `v0.4.4-preview.1` Release）。
+
+- 修复 Android 首页切换「进行中 / 已完成 / 已暂停」时整页动画闪烁的问题，改为仅动画下方列表容器。
+- 新增 Android 14+ 原生 `CredentialManager` Google 登录链路（`NativeGoogleLogin.java` + `CloudTransport` 的 `accounts:signInWithIdp` → `/v1/auth/android-login` 兑换）；待 Firebase 项目 `todoflow-95f29` 登记 SHA-1 与 Web OAuth Client ID 后启用免跳转登录，当前默认回退系统浏览器登录。
+- [校验清单](v0.4.5.json)记录本次三端安装包大小与 SHA-256。
+
 ## 0.4.4 · 2026 年 12 月 28 日 · GitHub Releases 唯一开发版
 
 开发阶段调整为 **GitHub Releases 仅保留最新一版，有新版本直接替换并删除旧 Release**（保留 Git 提交标签以便追溯代码）。已从提交 `29c7867f5502c26ffc43148a1496ce1150f53811` 在本机构建三端安装包并发布至 [v0.4.4-preview.1](https://github.com/RipWheeler-max/ToDoFlow/releases/tag/v0.4.4-preview.1)，同时删除旧的 `v0.3.0-preview.1` 至 `v0.3.3-preview.1` Releases。

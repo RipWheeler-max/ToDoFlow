@@ -9,9 +9,9 @@ ToDoFlow 是一款开源的多级待办应用。桌面版像文件夹一样逐�
 
 比如筹备一次旅行。第一栏选「夏日旅行」，第二栏打开「行前准备」，第三栏勾掉「购买旅行保险」。把行前清单单独固定在桌面，订酒店时就能随手核对。想先试试手感，可以直接操作[官网上的示例清单](https://todoflow-next.teal-quail-5634.chatgpt.site/)，刷新即可重置。
 
-## 0.4.4 开发分支
+## 0.4.5 开发分支
 
-本分支已发布至 [GitHub Releases（v0.4.4-preview.1）](https://github.com/RipWheeler-max/ToDoFlow/releases/tag/v0.4.4-preview.1)，开发阶段仅保留最新一版，不再在 GitHub Releases 保留旧版。三端共用登录和同步服务，桌面工具栏新增「今天」。以[使用指南](docs/guide.md)和[维护交接](docs/maintenance.md)为准。下方为 0.4.0 基线保留的历史下载记录。
+本分支已发布至 [GitHub Releases（v0.4.5-preview.1）](https://github.com/RipWheeler-max/ToDoFlow/releases/tag/v0.4.5-preview.1)，开发阶段每次更新都会直接替换 GitHub Releases，仅保留最新一版。Android 修复首页分组切换整页闪烁的问题，并接入原生 `CredentialManager` Google 登录链路（待配置 Firebase Android SHA-1 与 Web OAuth Client ID 后启用免跳转登录）。以[使用指南](docs/guide.md)和[维护交接](docs/maintenance.md)为准。下方为历史版本记录。
 
 ## 版本与进度
 

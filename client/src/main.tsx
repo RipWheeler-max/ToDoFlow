@@ -369,6 +369,8 @@ function App(){
     <button className="soft" onClick={()=>open('changes')}>查看更新记录<ChevronRight/></button>
   </>)
   if(kind==='changes')return dialog('更新记录',<>
+   <b>0.4.5　安卓首页分组切换与原生 Google 登录接入</b>
+   <p>修复安卓首页切换「进行中 / 已完成 / 已暂停」时整页闪烁重绘的问题，改为仅切换并动画下方列表区域，标题与标签栏保持静止。新增 Android 14+ 原生 Credential Manager Google 登录链路（配置 Firebase Web Client ID 与应用 SHA-1 后免跳转浏览器，未配置或旧系统自动回退浏览器登录）。</p>
    <b>0.4.4　登录与今天 · 测试版</b>
    <p>支持 Google 和普通邮箱注册。验证邮件后可在原页面继续，授权后返回应用自动连接。邮箱验证码在服务启用后可用。桌面新增「今天」，可定位到原项目。减少窗口切换时的重复读取。</p>
    {android&&<>

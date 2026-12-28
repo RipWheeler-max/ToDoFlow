@@ -14,6 +14,8 @@ export type AndroidBridge={
   openRelease:(github:boolean)=>void
   openCloud:()=>void
   pair:(challenge:string)=>void
+  nativeGoogleReady?:()=>boolean
+  googleLogin?:(id:string,challenge:string)=>void
   loginTicket:()=>string
   endLogin:()=>void
   setProfile:(key:string,profile:string)=>void
@@ -32,11 +34,11 @@ export function androidRequest(bridge:AndroidBridge,url:string,key:string,body:s
   if(url!==cloudEndpoint||!validKey(key))throw Error('请从云清单复制有效的设备密钥')
   return bridgeRequest(id=>bridge.sync(id,key,body??null,known))
 }
-export function bridgeRequest(send:(id:string)=>void){
+export function bridgeRequest(send:(id:string)=>void,timeoutMs=26000){
   return new Promise<{status:number,data:any}>((resolve,reject)=>{
     const id=crypto.randomUUID()
     const finish=()=>{clearTimeout(timer);requests.delete(id)}
-    const timer=setTimeout(()=>{finish();reject(Error('连接超时，请重试'))},26000)
+    const timer=setTimeout(()=>{finish();reject(Error('连接超时，请重试'))},timeoutMs)
     requests.set(id,(status,text)=>{
       finish()
       if(!status)return reject(Error('无法连接云清单，请检查网络'))

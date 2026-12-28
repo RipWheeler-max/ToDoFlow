@@ -59,6 +59,26 @@ public final class CloudTransportTest {
         try{CloudTransport.readAvatar(image);throw new AssertionError();}catch(IOException expected){}
         image.status=302;image.response=new byte[]{1};
         try{CloudTransport.readAvatar(image);throw new AssertionError();}catch(IOException expected){}
-        System.out.println("Android transport and avatar OK");
+        assert CloudTransport.validWebClientId("57466226327-abc123def.apps.googleusercontent.com");
+        assert !CloudTransport.validWebClientId("");
+        assert !CloudTransport.validWebClientId("not-a-client-id.example.com");
+        assert CloudTransport.validAuthDomain("todoflow-95f29.firebaseapp.com");
+        assert !CloudTransport.validAuthDomain("evil.example.com");
+        Fake idp=new Fake("https://identitytoolkit.googleapis.com/v1/accounts:signInWithIdp?key=testkey");
+        idp.response="{\"idToken\":\"fb.jwt.tok\"}".getBytes("UTF-8");
+        assert CloudTransport.exchangeGoogleTokenJson(idp,"todoflow-95f29.firebaseapp.com","g.jwt.tok").contains("fb.jwt.tok");
+        assert idp.getRequestMethod().equals("POST");
+        assert !idp.getInstanceFollowRedirects()&&!idp.getUseCaches();
+        String idpSent=idp.body.toString("UTF-8");
+        assert idpSent.contains("id_token=g.jwt.tok&providerId=google.com");
+        assert idpSent.contains("https://todoflow-95f29.firebaseapp.com/__/auth/handler");
+        try{CloudTransport.exchangeGoogleTokenJson(new Fake("https://example.invalid/?key=x"),"todoflow-95f29.firebaseapp.com","tok");throw new AssertionError();}catch(IOException expected){}
+        String ticketHex=String.join("",java.util.Collections.nCopies(64,"a"));
+        Fake login=new Fake(CloudTransport.SITE+"v1/auth/android-login");
+        login.response=("{\"ticket\":\""+ticketHex+"\"}").getBytes("UTF-8");
+        assert CloudTransport.createAndroidTicketJson(login,"{\"token\":\"fb.jwt.tok\",\"challenge\":\""+ticketHex+"\"}").contains(ticketHex);
+        assert !login.getInstanceFollowRedirects()&&!login.getUseCaches();
+        try{CloudTransport.createAndroidTicketJson(new Fake("https://example.invalid/v1/auth/android-login"),"{}");throw new AssertionError();}catch(IOException expected){}
+        System.out.println("Android transport, avatar and native login OK");
     }
 }

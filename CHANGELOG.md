@@ -1,5 +1,11 @@
 # ToDoFlow Next 更新记录
 
+## 0.4.5 · 2026 年 12 月 28 日 · GitHub Releases 最新开发版
+
+- 修复 Android 首页切换「进行中 / 已完成 / 已暂停」时整页（含「我的项目」标题与标签栏）一起闪烁滑动的问题。现在页面切换动画仅在切换底部导航或进出项目详情时触发，状态分组切换只对下方列表容器做轻量过渡。
+- 接入 Android 14+ 原生 `CredentialManager` Google 登录（不引入额外 Gradle / Play Services 依赖），并在 `CloudTransport` / `MainActivity` 中实现 Google ID Token → Firebase `accounts:signInWithIdp` → `/v1/auth/android-login` → `/v1/auth/android-redeem` 兑换链路；同步支持从 `/v1/config` 读取可选 `googleWebClientId`。待在 Firebase 控制台登记 Android SHA-1 并配置 Web OAuth Client ID 后即可免跳转浏览器登录，未配置或 Android 13 及以下自动保留浏览器登录回退。
+- 同步更新三端版本号为 `0.4.5`（Android 版本码 `405`），按开发阶段规则替换 GitHub Releases（仅保留最新版）。
+
 ## 0.4.4 · 2026 年 12 月 26 日 · 本地开发版，尚未发布
 
 - Windows、macOS 和 Android 共用系统浏览器登录，授权返回后自动尝试连接。保留 Google 和邮箱密码，增加由服务器开关控制的六位邮件验证码。

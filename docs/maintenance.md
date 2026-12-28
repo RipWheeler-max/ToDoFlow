@@ -1,4 +1,10 @@
-# ToDoFlow 维护交接 · 0.4.4 开发版
+# ToDoFlow 维护交接 · 0.4.5 开发版
+
+## 2026 年 12 月 28 日 · Android 分组切换与原生 Google 登录接入（0.4.5 / 405）
+
+- 修复 `AndroidHome.tsx` 切换状态分组时整页 `.ah-scene` 一起动画的问题：页面动画改为仅响应底部导航与项目进出（`sceneKey`），分组切换仅动画 `.ah-scroll` 内的 `.ah-list-pane`。
+- 新增 `android/src/NativeGoogleLogin.java`（Android 14+ 平台 `CredentialManager` 直连 Google ID Token 线协议，常量核对自 `googleid-1.1.1.aar`）和 `CloudTransport` 的 `accounts:signInWithIdp` → `/v1/auth/android-login` 兑换接口。**启用条件**：在 Firebase 项目 `todoflow-95f29` 登记包名 `local.todoflow.next` 与签名 SHA-1（`EB:F8:FF:36:A0:CD:B2:DE:2F:B4:05:44:92:3B:40:70:A0:43:C6:88`），并将 Web OAuth Client ID 填入 `CloudTransport.GOOGLE_WEB_CLIENT_ID`（或通过 `/v1/config` 返回 `googleWebClientId`）。未配置前自动回退系统浏览器登录。
+- 按用户规定：每次需求完成后提交并推送到 GitHub（备注更新内容），并重新构建替换 GitHub Releases 安装包（仅保留最新版 `v0.4.5-preview.1`）。
 
 ## 2026 年 12 月 28 日 · 跨平台整合
 

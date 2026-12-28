@@ -42,23 +42,35 @@ export function AndroidHome(props:HomeProps){
  const scroll=useRef<HTMLDivElement>(null),lastScroll=useRef(new Map<string,number>())
  const focus=selected?t.index.get(selected):undefined
  const scope=page==='projects'?(selected||'group'+group):page
+ const sceneKey=page==='projects'?(selected||'projects'):page
  const path=t.path(selected)
- const scene=useRef<HTMLDivElement>(null)
+ const scene=useRef<HTMLDivElement>(null),listPane=useRef<HTMLDivElement>(null)
  const index=destinations.findIndex(([key])=>page===key)
- const previous=useRef({index,depth:path.length,group,scope})
+ const previous=useRef({index,depth:path.length,group,sceneKey,scope})
  useLayoutEffect(()=>{
   const from=previous.current
   const depth=path.length
-  previous.current={index,depth,group,scope}
-  if(scope===from.scope||reduceMotion()||!scene.current?.animate)return
-  const push=index===from.index&&depth!==from.depth
-  const dir=Math.sign(index-from.index||depth-from.depth||group-from.group)
-  const animation=scene.current.animate([
-   {opacity:.22,transform:'translateX('+dir*(push?46:18)+'px)'},
-   {opacity:1,transform:'translateX(0)'}
-  ],{duration:push?290:205,easing:'cubic-bezier(.2,.78,.19,1)'})
-  return()=>animation.cancel()
- },[scope,index,path.length,group])
+  previous.current={index,depth,group,sceneKey,scope}
+  if(reduceMotion())return
+  if(sceneKey!==from.sceneKey){
+   if(!scene.current?.animate)return
+   const push=index===from.index&&depth!==from.depth
+   const dir=Math.sign(index-from.index||depth-from.depth)
+   const animation=scene.current.animate([
+    {opacity:.22,transform:'translateX('+dir*(push?46:18)+'px)'},
+    {opacity:1,transform:'translateX(0)'}
+   ],{duration:push?290:205,easing:'cubic-bezier(.2,.78,.19,1)'})
+   return()=>animation.cancel()
+  }
+  if(page==='projects'&&!selected&&group!==from.group&&listPane.current?.animate){
+   const dir=Math.sign(group-from.group)
+   const animation=listPane.current.animate([
+    {opacity:.42,transform:'translateX('+dir*14+'px)'},
+    {opacity:1,transform:'translateX(0)'}
+   ],{duration:185,easing:'cubic-bezier(.2,.78,.19,1)'})
+   return()=>animation.cancel()
+  }
+ },[sceneKey,scope,index,path.length,group,page,selected])
  const rows=useMemo(()=>outlineRows(t,selected,group,w.prefs.hideDone,folded),[t,selected,group,w.prefs.hideDone,folded])
 
  const kids=t.children(selected)
@@ -180,6 +192,7 @@ export function AndroidHome(props:HomeProps){
    </div>}
    {props.notice}
   <div className="ah-scroll" ref={scroll} data-android-list="" data-parent={selected||'root'}>
+   <div ref={listPane} className="ah-list-pane">
    {page==='projects'?<>
     {path.length>1&&<div className="ah-trail">{path.slice(0,-1).map(n=><button key={n.id} onClick={()=>jump(n.id)}><Layers/>{n.title}<ChevronRight/></button>)}</div>}
     {focus&&(focus.note||focus.deadline)&&<button className="ah-description" onClick={()=>open('note',focus.id)}>{focus.note}{timestamp(focus)}</button>}
@@ -190,6 +203,7 @@ export function AndroidHome(props:HomeProps){
    isToday?due.length?sections.map(({items,label})=>{
     return items.length?<section key={label}><h2>{label} · {items.length}</h2><div className="ah-list">{items.map(entry)}</div></section>:null
    }):<Empty kind="today" title="今天没有到期任务" help="设置截止日期后，到期和逾期事项会出现在这里。"/>:settings}
+   </div>
   </div>
   </div>
   <nav className="ah-nav" style={{'--tab':index} as CSSProperties} aria-label="主导航">{destinations.map(([id,label,Icon])=><button key={id} aria-current={page===id?'page':undefined} onClick={()=>tab(id)}>

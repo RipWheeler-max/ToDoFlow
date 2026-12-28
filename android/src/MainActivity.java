@@ -54,6 +54,25 @@ public final class MainActivity extends Activity {
 
     private volatile String loginTicket="",profile="";
     private volatile boolean awaitingLogin;
+    private volatile String firebaseApiKey="",firebaseAuthDomain="",googleWebClientId=CloudTransport.GOOGLE_WEB_CLIENT_ID;
+    private android.os.CancellationSignal googleCancel;
+    private void loadCloudConfig(){
+        if(feeds.isShutdown())return;
+        feeds.execute(()->{
+            try{
+                org.json.JSONObject cfg=new org.json.JSONObject(CloudTransport.cloudConfigJson());
+                org.json.JSONObject fb=cfg.optJSONObject("firebase");
+                if(fb!=null){
+                    firebaseApiKey=fb.optString("apiKey","");
+                    firebaseAuthDomain=fb.optString("authDomain","");
+                }
+                if(!CloudTransport.validWebClientId(googleWebClientId)){
+                    String remoteClient=cfg.optString("googleWebClientId","");
+                    if(CloudTransport.validWebClientId(remoteClient))googleWebClientId=remoteClient;
+                }
+            }catch(Exception ignored){}
+        });
+    }
     @Override protected void onNewIntent(Intent intent){
         super.onNewIntent(intent);
         if(!awaitingLogin || !Intent.ACTION_VIEW.equals(intent.getAction()))return;
@@ -151,11 +170,69 @@ public final class MainActivity extends Activity {
         });
         view.addJavascriptInterface(new BackupWriter(),"ToDoFlowAndroid");
         view.loadUrl(PAGE);
+        loadCloudConfig();
     }
 
     private final class BackupWriter {
         @JavascriptInterface public void appearance(boolean dark,int theme){
             runOnUiThread(()->applyAppearance(dark,theme));
+        }
+        @JavascriptInterface public boolean nativeGoogleReady(){
+            return android.os.Build.VERSION.SDK_INT>=34 && CloudTransport.validWebClientId(googleWebClientId);
+        }
+        @JavascriptInterface public void googleLogin(String id,String challenge){
+            if(id==null||!id.matches("[a-f0-9-]{36}")||challenge==null||!challenge.matches("[0-9a-f]{64}"))return;
+            if(!nativeGoogleReady()){
+                deliver(id,new CloudTransport.Reply(501,new byte[0]));
+                return;
+            }
+            loginTicket="";
+            awaitingLogin=true;
+            final String clientId=googleWebClientId;
+            runOnUiThread(()->{
+                if(isFinishing()||isDestroyed()){
+                    deliver(id,new CloudTransport.Reply(499,new byte[0]));
+                    return;
+                }
+                if(googleCancel!=null)try{googleCancel.cancel();}catch(Exception ignored){}
+                googleCancel=NativeGoogleLogin.signIn(MainActivity.this,clientId,new NativeGoogleLogin.Callback(){
+                    @Override public void onToken(String googleIdToken){
+                        googleCancel=null;
+                        if(requests.isShutdown()){
+                            deliver(id,new CloudTransport.Reply(502,new byte[0]));
+                            return;
+                        }
+                        requests.execute(()->{
+                            try{
+                                if(firebaseApiKey.isEmpty()||!CloudTransport.validAuthDomain(firebaseAuthDomain)){
+                                    org.json.JSONObject fb=new org.json.JSONObject(CloudTransport.cloudConfigJson()).getJSONObject("firebase");
+                                    firebaseApiKey=fb.getString("apiKey");
+                                    firebaseAuthDomain=fb.getString("authDomain");
+                                }
+                                String idpBody=CloudTransport.exchangeGoogleTokenJson(firebaseApiKey,firebaseAuthDomain,googleIdToken);
+                                String firebaseToken=new org.json.JSONObject(idpBody).optString("idToken","");
+                                if(firebaseToken.isEmpty()||firebaseToken.length()>6800)throw new IOException();
+                                String ticketBody=CloudTransport.createAndroidTicketJson(firebaseToken,challenge);
+                                String ticket=new org.json.JSONObject(ticketBody).optString("ticket","");
+                                if(!ticket.matches("[a-f0-9]{64}")||!awaitingLogin)throw new IOException();
+                                loginTicket=ticket;
+                                byte[] data=new org.json.JSONObject().put("ok",true).toString().getBytes(StandardCharsets.UTF_8);
+                                deliver(id,new CloudTransport.Reply(200,data));
+                            }catch(Exception ignored){
+                                deliver(id,new CloudTransport.Reply(502,new byte[0]));
+                            }
+                        });
+                    }
+                    @Override public void onCanceled(){
+                        googleCancel=null;
+                        deliver(id,new CloudTransport.Reply(499,new byte[0]));
+                    }
+                    @Override public void onUnavailable(){
+                        googleCancel=null;
+                        deliver(id,new CloudTransport.Reply(501,new byte[0]));
+                    }
+                });
+            });
         }
         @JavascriptInterface public void pair(String challenge){
             if(challenge==null||!challenge.matches("[0-9a-f]{64}"))return;
@@ -167,6 +244,7 @@ public final class MainActivity extends Activity {
         @JavascriptInterface public void endLogin(){
             awaitingLogin=false;
             loginTicket="";
+            if(googleCancel!=null)try{googleCancel.cancel();googleCancel=null;}catch(Exception ignored){}
         }
         @JavascriptInterface public void setProfile(String key,String json){
             if(CloudTransport.validKey(key)&&deviceKey.equals(key)&&json!=null&&json.length()<=3000)profile=json;
@@ -269,7 +347,8 @@ public final class MainActivity extends Activity {
     }
     @Override protected void onDestroy(){
         if(fileResult!=null)fileResult.onReceiveValue(null);
-        deviceKey=profile=loginTicket="";awaitingLogin=false;requests.shutdownNow();feeds.shutdownNow();
+        if(googleCancel!=null)try{googleCancel.cancel();googleCancel=null;}catch(Exception ignored){}
+        deviceKey=profile=loginTicket=firebaseApiKey=firebaseAuthDomain="";awaitingLogin=false;requests.shutdownNow();feeds.shutdownNow();
         view.removeJavascriptInterface("ToDoFlowAndroid");view.destroy();super.onDestroy();
     }
 }

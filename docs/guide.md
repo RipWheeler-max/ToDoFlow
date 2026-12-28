@@ -1,5 +1,9 @@
 # 使用指南
 
+## 0.4.5 开发版
+
+Android 首页切换「进行中 / 已完成 / 已暂停」现在只刷新并过渡下方列表区域，上方标题与标签栏保持静止。Android 14+ 已内置原生 Google 登录链路；在 Firebase 控制台登记 Android SHA-1 并配置 Web OAuth Client ID 之前（或 Android 13 及以下设备），仍自动使用系统浏览器登录。
+
 ## 0.4.4 开发版 · 尚未发布
 
 Windows 10/11 x64 的旧版 ZIP 包需要右键选择「全部解压」，将整个目录保存在固定位置，双击 ToDoFlow.exe。保留 DLL 和 agent 文件夹。新版测试包如为 setup.exe，请直接运行安装向导。已安装旧版的用户请先备份。
