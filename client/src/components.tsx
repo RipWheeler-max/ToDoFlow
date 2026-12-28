@@ -47,17 +47,24 @@ export function Move({items,item,close,move}:{items:Item[];item:Item;close:()=>v
 export function AI({items,selected,close,importRows,agent}:{items:Item[];selected:Parent;close:()=>void;importRows:(list:Item[])=>void;agent:ReactNode}){
  const [text,set]=useState(''),[where,go]=useState<Parent>(null),[tab,switchTo]=useState(0),[copied,copy]=useState(false)
  const t=tree(items),p=t.path(selected)
+ const [copyFailed,failed]=useState(false)
+ const prompt='请把讨论的目标整理成项目、阶段、具体行动三级 Markdown 待办，每行以短横线和空格开头，每深入一层缩进两个空格。行动后用全角竖线「｜」写做法和验收标准。只输出清单。'
+ async function copyPrompt(){
+  try{await navigator.clipboard.writeText(prompt);copy(true);failed(false)}
+  catch{failed(true);copy(false)}
+ }
  let list:Item[]=[],error=''
  try{if(text.trim())list=outline(text,where,t.path(where).length)}catch(e){error=(e as Error).message}
  const fragment=tree([...items,...list])
  const example='- 整理家庭相册\n  - 汇总照片\n    - 导入手机照片｜核对导入前后的照片总数\n  - 建立备份\n    - 复制到移动硬盘｜按年份归档'
  return <Dialog title={agent?"AI":"AI 清单导入"} close={close} wide>
  {agent&&<div className="segments"><button className={!tab?'selected':''} onClick={()=>switchTo(0)}>聊天导入</button><button className={tab?'selected':''} onClick={()=>switchTo(1)}>Agent 连接</button></div>}
- {tab?agent:<><p>粘贴聊天助手生成的清单，每深入一级缩进两个空格，用「｜」补充做法。</p>
- <div className="line wrap"><button className="soft" onClick={()=>navigator.clipboard.writeText('请把讨论的目标整理成项目、阶段、具体行动三级 Markdown 待办，每行以短横线和空格开头，每深入一层缩进两个空格。行动后用全角竖线「｜」写做法和验收标准。只输出清单。').then(()=>copy(true))}><Copy/>{copied?'已复制':'复制提示词'}</button>
+ {tab?agent:<>{agent?<p>粘贴聊天助手生成的清单，每深入一级缩进两个空格，用「｜」补充做法。</p>:<p>点「复制提示词」，和目标一起发给 AI。复制生成的清单，长按下框粘贴。选好位置，核对预览后点「导入」。</p>}
+ <div className="line wrap"><button className="soft" onClick={copyPrompt}><Copy/>{copied?'已复制':'复制提示词'}</button>
  <Files accept=".zhixu,.md,.txt" onPick={async f=>set(await f.text())}><FileUp/>打开清单</Files><button className="smalllink" onClick={()=>set(example)}>使用示例</button></div>
- <textarea rows={6} placeholder={example} value={text} onChange={e=>set(e.target.value)}/>
- <select value={where||''} onChange={e=>go(e.target.value||null)}><option value="">新建顶层项目</option>{p.map(n=><option key={n.id} value={n.id}>添加到 {n.title}</option>)}</select>
+ {copyFailed&&<><small>请长按复制下面的提示词</small><textarea readOnly value={prompt} aria-label="提示词"/></>}
+ <textarea rows={agent?6:4} aria-label="粘贴清单" placeholder={agent?example:'- 日本旅行\n  - 预订机票\n    - 比较价格｜留意行李额度'} value={text} onChange={e=>set(e.target.value)}/>
+ <select aria-label="导入位置" value={where||''} onChange={e=>go(e.target.value||null)}><option value="">新建顶层项目</option>{(agent?p:t.children(null).filter(n=>!n.done&&!n.paused).concat(p.filter(n=>!!n.parent||n.done||n.paused))).map(n=><option key={n.id} value={n.id}>添加到 {n.title}</option>)}</select>
  {error&&<p className="error">{error}</p>}
  {!!list.length&&<div className="outline">{list.map(n=><div key={n.id} style={{paddingLeft:14*(fragment.path(n.id).length-t.path(where).length-1)}}><span>{n.done?'✓':'○'} {n.title}</span>{n.note&&<small>{n.note}</small>}</div>)}</div>}
  <div className="actions"><button className="primary" disabled={!list.length||!!error} onClick={()=>importRows(list)}><Sparkles/>导入 {list.length} 项</button></div></>}

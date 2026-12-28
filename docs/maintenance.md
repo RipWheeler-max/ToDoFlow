@@ -1,4 +1,10 @@
-# ToDoFlow 维护交接 · 0.4.0
+# ToDoFlow 维护交接
+
+## 2026 年 12 月 24 日 · Android 0.4.1
+
+安卓版本来自 android/version.json，须与 AndroidManifest.xml 中的 versionName、versionCode 一致。桌面仍读取 client/package.json。先在 client 运行 npm run portable，再从工程根目录运行 android/build.sh，使用原签名。检查 APK 内 assets/index.html 与本轮 client/dist/ToDoFlow-Next.html 完全相同。详见[安卓构建记录](../release/README.md)。本轮不改公开下载站、桌面包或云端。
+
+## 0.4.0 云服务与桌面预览
 
 截至 2026 年 12 月 23 日，官网安装包和旧服务为 0.3.3，[0.4.0 云服务](https://todoflow-cloud.roguesky029.workers.dev/)已独立部署并进入验收，当前开发分支为 feat/owner-insights-sync。Android、Windows 和 macOS 已用新地址构建并逐包核验。iOS 暂停。旧 Swift 项目在仓库外，保持独立。
 

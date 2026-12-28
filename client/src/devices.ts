@@ -8,6 +8,7 @@ export function refreshDelay(quietMs:number){
   return quietMs<60_000?10_000:quietMs<300_000?30_000:180_000
 }
 export type AndroidBridge={
+  appearance?:(dark:boolean,theme:number)=>void
   save:(json:string)=>void
   service:(id:string,action:string,json:string)=>void
   openRelease:(github:boolean)=>void

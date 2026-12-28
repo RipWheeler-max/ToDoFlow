@@ -1,10 +1,12 @@
 import {useEffect,useState,useRef} from 'react'
 import {invoke} from '@tauri-apps/api/core'
 import {Download,RefreshCw,X} from 'lucide-react'
-import {version} from '../package.json'
+import {version as desktopVersion} from '../package.json'
+import {version as androidVersion} from '../../android/version.json'
 import {androidApp,native,mac,preview,pin,setting,load,cloudAction} from './io.ts'
 import {bridgeRequest} from './devices.ts'
 import {latest,notifyFor,type Release} from './updates.ts'
+export const version=androidApp||preview==='android'?androidVersion:desktopVersion
 const enabled=!!androidApp||native&&!preview&&!pin
 const every=8*3600000
 function useUsage(){

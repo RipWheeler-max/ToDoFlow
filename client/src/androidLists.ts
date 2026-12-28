@@ -1,8 +1,21 @@
 import {groups,statusOf,today,type Item,type Parent,tree} from './model.ts'
 
-export type AndroidPage='projects'|'today'|'search'|'settings'
+export type AndroidPage='projects'|'today'|'settings'
 export type TaskTree=ReturnType<typeof tree>
 export type ListEntry={item:Item,depth:number,open:boolean,count:number,completed:number}
+
+// Count actionable leaves once. Folding groups and hiding completed rows
+// must not change the progress shown on a project or branch.
+export function leafProgress(t:TaskTree,id:string){
+ let count=0,done=0
+ function visit(item:Item){
+  const children=t.children(item.id)
+  if(children.length)children.forEach(visit)
+  else {count++;if(item.done)done++}
+ }
+ t.children(id).forEach(visit)
+ return {count,done}
+}
 
 // Keep view-only expansion out of the synced tree. Deep descendants keep their
 // real parents even when the indentation is capped on a narrow display.
@@ -29,10 +42,6 @@ export function dueItems(t:TaskTree,now:Date){
   const path=t.path(n.id)
   return !path[0].paused&&!path.some(p=>p.deleted)
  }).sort((a,b)=>a.deadline!.localeCompare(b.deadline!)||a.rank-b.rank)
-}
-export function findItems(t:TaskTree,term:string){
- const text=term.trim().toLowerCase()
- return text?t.rows.filter(n=>t.active(n.id)&&(n.title+'\n'+n.note).toLowerCase().includes(text)):[]
 }
 export function expandPath(t:TaskTree,id:string,folded:ReadonlySet<string>){
  const next=new Set(folded)

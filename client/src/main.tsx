@@ -1,6 +1,6 @@
 import './compat/webview.ts'
 import {usePhoneViewport} from './phone.ts'
-import {useUpdates} from './useUpdates.tsx'
+import {useUpdates,version} from './useUpdates.tsx'
 import {DeviceLogin,Review} from './DeviceLogin.tsx'
 import {CloudPanel} from './CloudPanel.tsx'
 import {SignIn,Profile} from './AccountPanel.tsx'
@@ -17,7 +17,7 @@ import {Badge,Editor,Dialog,Move,AI,Files} from './components.tsx'
 import {dragCard,track} from './drag.ts'
 import * as io from './io.ts'
 import './style.css'
-import {AndroidHome} from './AndroidHome.tsx'
+import {AndroidHome,AndroidWaves,projectColor} from './AndroidHome.tsx'
 import type {AndroidPage} from './androidLists.ts'
 const {native,pin,preview,system,mac,isDesktop,panel}=io
 type Modal={kind:string,id?:Parent,x?:number,y?:number,original?:Item}
@@ -47,6 +47,9 @@ function App(){
  const [page,switchPage]=useState<AndroidPage>('projects')
  const [sorting,sort]=useState(false)
  usePhoneViewport(mobile&&!pin)
+ useLayoutEffect(()=>{
+   if(android)io.androidApp?.appearance?.(p.dark,p.theme)
+ },[android,p.dark,p.theme])
  const visible=mobile||pin?1:Math.min(p.limit,Math.max(1,Math.floor((width-10)/192)))
  const columns=pin?[selected]:path
  const item=modal?.id?t.index.get(modal.id):undefined
@@ -88,9 +91,10 @@ function App(){
    if(mobile){
      if(w.busy)return
      if(!label)return stopQuick()
-     const created=make(label,parent,{color:parent?0:t.children(null).length%10})
+     const created=make(label,parent,{color:parent?0:android?projectColor(t.children(null).length):t.children(null).length%10})
      if(await w.apply({kind:'create',rows:[created]})){
        stopQuick()
+       if(android&&parent&&(!selected||!t.path(parent).some(n=>n.id===selected)))jump(t.path(parent)[0].id)
        light(created.id)
        requestAnimationFrame(()=>container.current?.querySelector('[data-item="'+created.id+'"]')?.scrollIntoView({block:'nearest'}))
      }
@@ -135,7 +139,7 @@ function App(){
     else if(adding!==undefined)stopQuick()
     else if(sorting)sort(false)
     else if(android&&page!=='projects')switchPage('projects')
-    else if(android&&selected)jump(path.length>2?path[1]:null)
+    else if(android&&selected)jump(t.index.get(selected)?.parent??null)
     else if(selected)back()
     else return
     e.preventDefault()
@@ -150,7 +154,7 @@ function App(){
     switch(e.key.toLowerCase()){
       case 'n':if(e.shiftKey&&!pin)jump(null);quickAdd(e.shiftKey&&!pin?null:selected);break
       case 'i':open('ai');break
-      case 'f':query('');open('search');break
+      case 'f':if(!android){query('');open('search')}break
       case 'z':w.history(e.shiftKey);break
       case 'y':w.history(true);break
       case '[':back();break
@@ -302,11 +306,12 @@ function App(){
  <div className="segments">{['JSON','servers','TOML','命令行'].map(s=><button className={format===s?'selected':''} key={s} onClick={()=>choose(s)}>{s}</button>)}</div>
  <textarea readOnly rows={6} value={shown}/><button className="soft" onClick={()=>navigator.clipboard.writeText(shown).then(()=>tell('已复制 MCP 配置')).catch(warn)}><Copy/>复制配置</button></>:<small>请在桌面应用中配置本机连接。</small>}</>
  function preferences(){
+  const revealBackground=android&&p.opacity===0?{opacity:1}:{}
   return dialog(android?'外观与显示':'窗口设置',<>
-    <div className="caption">背景</div><div className="themes">{names.map((s,i)=><button key={s} onClick={()=>update({theme:i,image:''})}><span className={'wall t'+i}>{!p.image&&p.theme===i&&<Check/>}</span>{s}</button>)}</div>
-    <div className="line"><Files accept="image/*" onPick={f=>io.picture(f,1750).then(image=>update({image})).catch(warn)}><ImagePlus/>自定义背景</Files>{p.image&&<button className="smalllink" onClick={()=>update({image:''})}>移除图片</button>}</div>
+    <div className="caption">背景</div><div className="themes">{names.map((s,i)=><button key={s} aria-pressed={!p.image&&p.theme===i} onClick={()=>update({theme:i,image:'',...revealBackground})}><span className={'wall t'+i}>{!p.image&&p.theme===i&&<Check/>}</span>{s}</button>)}</div>
+    <div className="line"><Files accept="image/*" onPick={f=>io.picture(f,1750).then(image=>update({image,...revealBackground})).catch(warn)}><ImagePlus/>自定义背景</Files>{p.image&&<button className="smalllink" onClick={()=>update({image:''})}>移除图片</button>}</div>
     {p.image&&<label className="option">背景柔化<input type="range" min={0} max={16} value={p.blur} onChange={e=>update({blur:+e.target.value})}/>{p.blur}</label>}
-    <label className="option">透明度<input type="range" min={0} max={100} value={Math.round(100-p.opacity*100)} onChange={e=>update({opacity:1-Number(e.target.value)/100})}/>{Math.round(100-p.opacity*100)}%</label>
+    <label className="option">{android?'背景透明度':'透明度'}<input type="range" min={0} max={100} value={Math.round(100-p.opacity*100)} onChange={e=>update({opacity:1-Number(e.target.value)/100})}/>{Math.round(100-p.opacity*100)}%</label>
     {!mobile&&!pin&&<label className="option">最多显示栏数<select value={p.limit} onChange={e=>update({limit:+e.target.value})}>{[1,2,3,4,5,6].map(i=><option key={i} value={i}>{i} 栏</option>)}</select></label>}
     {isDesktop&&<><label className="option">窗口宽度<input className="width" type="number" min={pin?188:330} max={3500} defaultValue={width} onBlur={e=>e.target.value&&panel('width',e.target.value).catch(warn)} onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur()}}/></label>
     <label className="option">窗口置顶<input type="checkbox" checked={p.top} onChange={top}/></label></>}
@@ -320,7 +325,13 @@ function App(){
  function overlay(){
   const kind=modal?.kind
   if(!kind)return null
-  if(kind==='account'&&canPair&&!hasAccount)return dialog('登录云清单',<>
+  if(android&&(kind==='profile'||kind==='sync'))return dialog('我的账号',io.usingCloud()?<>
+    <p>{w.error||'清单会自动同步到同一账号的其他设备。退出后会显示这台手机原来的本机清单。'}</p>
+    {w.draft&&<button className="soft" onClick={()=>open('draft')}>查看待同步的修改</button>}
+    <button className="soft" disabled={connecting||w.busy||!!w.draft} onClick={()=>{locking(true);io.disconnectCloud().catch(e=>{warn(e);locking(false)})}}>退出登录</button>
+    {w.error&&<button className="smalllink" disabled={connecting||w.busy||!!w.draft} onClick={()=>connect(['',''])}>仅断开本机连接</button>}
+  </>:io.androidApp?<><p>{w.error||'清单保存在这台手机上。'}</p>{deviceButton}</>:syncForm)
+  if(kind==='account'&&canPair&&!hasAccount)return dialog(android?'登录':'登录云清单',<>
     <DeviceLogin disabled={w.busy||!!w.draft}/>
     {!!w.draft&&<p>请先处理未保存的草稿。</p>}
     {native&&<button className="smalllink" onClick={()=>open('customAccount')}>本机账号或自建服务器 <ChevronRight/></button>}
@@ -328,15 +339,16 @@ function App(){
   if(kind==='account'||kind==='customAccount')return dialog(hasAccount?'账号与设备':'账号同步',hasAccount?<><Profile disabled={w.busy}/>{seedButton}</>:<SignIn disabled={w.busy}/>)
   if(kind==='settings')return preferences()
   if(kind==='versions')return dialog('版本与更新',<>
-    <strong>ToDoFlow　0.4.0</strong>
+    <strong>ToDoFlow　{version}</strong>
     {updates.controls}
     <button className="soft" onClick={()=>open('changes')}>查看更新记录<ChevronRight/></button>
   </>)
   if(kind==='changes')return dialog('更新记录',<>
+   {android&&<><b>{version}　精简安卓界面</b><p>用右上角的加号快速添加，点项目名称进入清单。登录后自动同步，设置中可以直接粘贴 AI 清单。</p></>}
    <b>0.4.0　账号与云同步预览</b>
    <p>离线即可使用。新服务支持 Google、已验证邮箱和首次合并。版本使用统计可在设置中自主开启。</p>
    <b>0.3.3　Android 项目与清单</b>
-   <p>新建项目移至顶部。进入项目后，可在同一页展开多级子项。「今天」汇总到期事项，搜索可以直接定位。邮箱登录与 AI 清单导入移至设置。新版云清单的密码至少 6 位。</p>
+   <p>新建项目移至顶部。进入项目后，可在同一页展开多级子项。「今天」汇总到期事项。邮箱登录与 AI 清单导入移至设置。新版云清单的密码至少 6 位。</p>
    <b>0.3.2　邮箱登录与更新提醒</b>
    <p>Android 新建与编辑改用底部面板，键盘弹出时按可用空间调整。点标题进入子项，点「排序」后拖动右侧手柄。</p>
    <p>使用邮箱和 ToDoFlow 专用密码登录。应用启动后检查官网和 GitHub 的新版本，窗口设置中也可手动检查。</p>
@@ -398,7 +410,7 @@ function App(){
   if(kind==='edit'||kind==='note'||kind==='new'){
    const creating=kind==='new'
    if(!creating&&!item)return null
-   return <Editor creating={creating} parent={creating?target:item!.parent} focusNote={kind==='note'} image={creating?undefined:local.images[item!.id]} item={creating?make(name,target,{color:android&&!target?t.children(null).length%10:0}):item} close={close} submit={async(it,img)=>{
+   return <Editor creating={creating} parent={creating?target:item!.parent} focusNote={kind==='note'} image={creating?undefined:local.images[item!.id]} item={creating?make(name,target,{color:android&&!target?projectColor(t.children(null).length):0}):item} close={close} submit={async(it,img)=>{
     const {id,title,note,color,character,symbol,deadline}=it
     if(!creating&&JSON.stringify(item)!==JSON.stringify(modal?.original))return tell('事项已在另一端修改，请重新打开后编辑')
     if(await w.apply(creating?{kind:'create',rows:[it]}:{kind:'edit',id,patch:{title,note,color,character,symbol,deadline}})){
@@ -420,7 +432,7 @@ function App(){
   const peers=t.children(n.parent).filter(c=>statusOf(c)===statusOf(n)),at=peers.indexOf(n)
   return <div className="shade clear" onClick={e=>{if(e.target===e.currentTarget)close()}}><div className="popover choices" style={{left:Math.max(6,Math.min(width-198,modal!.x!-20)),top:Math.max(6,Math.min(innerHeight-344,modal!.y!+6))}}>
    {android&&selected!==id&&<button onClick={()=>jump(id)}><LayoutGrid/>{n.parent?'单独查看此分支':'打开项目'}</button>}
-   <button onClick={()=>edit(id)}><SquarePen/>编辑详情</button><button onClick={()=>open('new',id)} disabled={t.path(id).length>=10}><Plus/>添加子项</button>
+   <button onClick={()=>edit(id)}><SquarePen/>编辑详情</button><button onClick={()=>{if(android){close();quickAdd(id)}else open('new',id)}} disabled={t.path(id).length>=10}><Plus/>添加子项</button>
    <button onClick={()=>edit(id)}><CalendarDays/>截止日期</button>
    {!n.parent&&!n.done&&<button onClick={()=>action({kind:'pause',id})}>{n.paused?<Play/>:<Pause/>}{n.paused?'继续项目':'暂停项目'}</button>}
    <button disabled={at<=0} onClick={()=>action({kind:'reorder',id,anchor:peers[at-1].id,after:false})}><ArrowUp/>上移</button>
@@ -430,9 +442,9 @@ function App(){
    <button className="danger" onClick={()=>open('remove',id)}><Trash2/>移入已删除</button>
   </div></div>
  }
- return <main className={[system,mobile?'mobile':'',pin?'pinned':'',native&&mac&&!preview&&!pin?'traffic':'',p.dark?'dark':''].join(' ')} style={{'--opacity':p.opacity} as CSSProperties}>
+ return <main data-theme={android?p.theme:undefined} data-photo={android&&p.image?'true':undefined} className={[system,mobile?'mobile':'',pin?'pinned':'',native&&mac&&!preview&&!pin?'traffic':'',p.dark?'dark':''].join(' ')} style={{'--opacity':p.opacity} as CSSProperties}>
    <div className={'backdrop t'+p.theme} style={{opacity:p.opacity,...(p.image?{backgroundImage:'url('+io.imageURI(p.image)+')',filter:'blur('+p.blur+'px)',transform:'scale(1.06)'}:{})}}>
-   {!p.image&&p.theme!==4&&<svg preserveAspectRatio="none" viewBox="0 0 1100 660"><path d="M-100 252 Q150 515 510 350 T1200 142 L1200 790 H-100Z"/><path d="M-80 338 Q220 658 555 422 T1210 270 L1210 750 H-80Z"/><path d="M-60 498 Q220 724 575 501 T1200 381 L1200 768 H-60Z"/></svg>}
+   {!p.image&&p.theme!==4&&(android?<AndroidWaves/>:<svg preserveAspectRatio="none" viewBox="0 0 1100 660"><path d="M-100 252 Q150 515 510 350 T1200 142 L1200 790 H-100Z"/><path d="M-80 338 Q220 658 555 422 T1210 270 L1210 750 H-80Z"/><path d="M-60 498 Q220 724 575 501 T1200 381 L1200 768 H-60Z"/></svg>)}
    </div>
    {android?<AndroidHome w={w} t={t} selected={selected} group={group} page={page} switchPage={switchPage}
     open={open} jump={jump} add={quickAdd} menu={menu} circle={circle} action={action} sorting={sorting} sort={sort}
@@ -463,7 +475,17 @@ function App(){
     {!mobile&&<button className="syncbtn" title="同步与备份" onClick={()=>open('sync')}><span/>{w.draft?.queued?'待同步':w.draft?'有草稿':w.error?'连接异常':w.busy?'保存中':io.cloud||io.usingCloud()?'云端已同步':io.offline?'离线已保存':demo?'演示已同步':paired?'已同步':native?'本机已保存':'演示已同步'}</button>}
     <button className="icon" title="更多操作" onClick={()=>open('more')}><MoreHorizontal/></button></footer>}
    </>}
-   {mobile&&adding!==undefined&&<Dialog title={adding?'添加子项':'新建项目'} close={stopQuick} outside={submitQuick}>
+   {android&&adding!==undefined&&<div className="shade ah-compose-shade" onClick={e=>{if(e.target===e.currentTarget)void submitQuick()}}>
+     <div role="dialog" aria-modal="true" aria-label={adding?'添加子项':'新建项目'} className="ah-compose">
+       <button aria-label="取消" onClick={stopQuick}><X/></button>
+       <input autoFocus value={name} maxLength={2048} enterKeyHint="done" aria-label={adding?'子项名称':'项目名称'} placeholder={adding?'子项名称':'项目名称'} onChange={e=>rename(e.target.value)} onKeyDown={e=>{
+         if(e.key==='Enter'&&!e.nativeEvent.isComposing&&e.nativeEvent.keyCode!==229){e.preventDefault();if(name.trim())void submitQuick()}
+       }}/>
+       <button aria-label="详情" disabled={w.busy} onClick={()=>{open('new',adding);add(undefined)}}><CalendarDays/></button>
+       <button aria-label="保存" className="ah-save" disabled={!name.trim()||w.busy} onClick={submitQuick}><ArrowUp/></button>
+     </div>
+   </div>}
+   {mobile&&!android&&adding!==undefined&&<Dialog title={adding?'添加子项':'新建项目'} close={stopQuick} outside={submitQuick}>
      <input autoFocus value={name} maxLength={2048} enterKeyHint="done" placeholder={adding?'子项名称':'项目名称'} onChange={e=>rename(e.target.value)} onKeyDown={e=>{
        if(e.key==='Enter'&&!e.nativeEvent.isComposing&&e.nativeEvent.keyCode!==229){e.preventDefault();if(name.trim())void submitQuick()}
      }}/>

@@ -13,21 +13,51 @@ export function DeviceLogin({disabled}:{disabled:boolean}){
  const [prompt,ask]=useState<Prompt|null>(null)
  const pending=useRef<Prompt|null>(null)
  const active=useRef(true)
+ const launched=useRef(false),inFlight=useRef(false)
  const feedback=useRef<HTMLParagraphElement>(null)
  useEffect(()=>{if(error)feedback.current?.scrollIntoView({block:'center'})},[error])
  useEffect(()=>{active.current=true;return ()=>{active.current=false;pending.current?.answer('cancel')}},[])
+ // Launch from the Settings tap. A browser handoff can generate visibility,
+ // focus and Activity events within the same frame. Redeem each grant only once.
+ useEffect(()=>{
+   if(!androidApp||disabled||launched.current)return
+   launched.current=true
+   void start()
+ },[disabled])
+ useEffect(()=>{
+   if(!androidApp||!pair||disabled||busy)return
+   let timer:number|undefined
+   const resume=()=>{
+     clearTimeout(timer)
+     if(!document.hidden)timer=window.setTimeout(()=>{
+       if(active.current&&!document.hidden)void run()
+     },230)
+   }
+   window.addEventListener('todoflow-resume',resume)
+   window.addEventListener('focus',resume)
+   document.addEventListener('visibilitychange',resume)
+   return()=>{
+     clearTimeout(timer)
+     window.removeEventListener('todoflow-resume',resume)
+     window.removeEventListener('focus',resume)
+     document.removeEventListener('visibilitychange',resume)
+   }
+ },[pair,disabled,busy])
  async function start(){
-   if(disabled||busy)return
+   if(disabled||busy||inFlight.current)return
+   inFlight.current=true
    report('');lock(true)
    try{
      const secret=hex(crypto.getRandomValues(new Uint8Array(32)))
      const challenge=hex(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(secret))))
+     if(!active.current)return
      setPair({secret,code:challenge.slice(0,6).toUpperCase()})
      await openPair(challenge)
-   }catch{setPair(null);report('无法打开系统浏览器，请检查默认浏览器。')}finally{lock(false)}
+   }catch{setPair(null);report('无法打开系统浏览器，请检查默认浏览器。')}finally{inFlight.current=false;lock(false)}
  }
  async function run(manual=false){
-   if(disabled||busy)return
+   if(disabled||busy||inFlight.current)return
+   inFlight.current=true
    report('');lock(true)
    try{
      if(manual){
@@ -37,6 +67,7 @@ export function DeviceLogin({disabled}:{disabled:boolean}){
      }else{
        if(!pair)return
        const result=await cloudAction('redeem',JSON.stringify({secret:pair.secret,client:androidApp?'Android':mac?'Mac':'Windows'}))
+       if(!active.current)return
        if(result.status===401)throw Error('还未完成授权或授权已过期。完成网页授权后重试，过期请重新登录。')
        if(result.status!==200||!validKey(result.data?.token))throw Error('服务暂未就绪，请稍后再试。')
        setPair(null)
@@ -47,9 +78,18 @@ export function DeviceLogin({disabled}:{disabled:boolean}){
        }),()=>active.current)
      }
      if(active.current)location.reload()
-   }catch(e){report(e instanceof Error?e.message:String(e))}finally{lock(false)}
+   }catch(e){report(e instanceof Error?e.message:String(e))}finally{inFlight.current=false;lock(false)}
  }
  if(prompt)return <Compare prompt={prompt}/>
+ if(androidApp)return <div className="profilePanel">
+   {pair&&<><strong>核对码　{pair.code}</strong>
+    <small>在浏览器选择 Google 或邮箱登录。核对上方代码，确认授权后请在 3 分钟内回到这里，清单会自动同步。</small></>}
+   <small>首次登录会合并本机和账号里的清单。有冲突时由你选择。退出后保留本机清单，应用进程结束后需要重新登录。</small>
+   {busy&&<p role="status">{pair?'正在确认授权…':'正在处理登录…'}</p>}
+   {error&&<p ref={feedback} role="alert" className="authError">{error}</p>}
+   {pair&&<button className="soft" disabled={disabled||busy} onClick={()=>void run()}>已授权，重新检查</button>}
+   {!busy&&!disabled&&<button className={pair?'smalllink':'primary'} onClick={()=>void start()}>{pair?'重新打开登录页':'重新登录'}</button>}
+ </div>
  return <div className="profilePanel">
   <small>不登录也可以在本机使用。首次登录会合并这台设备与账号里的清单，包括备注与已删除项目。冲突时由你选择。请只在自己的设备上登录。</small>
   {pair&&<><strong>设备核对码　{pair.code}</strong><small>在系统浏览器中确认相同的核对码，授权后 3 分钟内返回。</small>

@@ -25,6 +25,40 @@ public final class MainActivity extends Activity {
     private static final int OPEN=10, SAVE=11;
     private static final String PAGE="https://appassets.androidplatform.net/index.html?preview=android";
     private WebView view;
+    private int safeLeft, safeTop, safeRight, safeBottom;
+
+    private void publishInsets(){
+        if(isFinishing()||isDestroyed()||!PAGE.equals(view.getUrl()))return;
+        String js="(()=>{const s=document.documentElement.style;["+
+            safeLeft+","+safeTop+","+safeRight+","+safeBottom+
+            "].forEach((px,i)=>s.setProperty('--tf-'+['left','top','right','bottom'][i],Math.ceil(px/window.devicePixelRatio)+'px'))})()";
+        view.evaluateJavascript(js,null);
+    }
+
+    private void applyAppearance(boolean dark,int theme){
+        if(isFinishing()||isDestroyed())return;
+        if(android.os.Build.VERSION.SDK_INT>=30){
+            android.view.WindowInsetsController controller=getWindow().getInsetsController();
+            int flags=android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS|
+                    android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+            if(controller!=null)controller.setSystemBarsAppearance(dark?0:flags,flags);
+        }else{
+            int[] palette={0xffe4edfe,0xffd8efed,0xffffe4de,0xffeae4ff,0xffedf0f5};
+            int tone=dark?0xff172137:palette[theme>=0&&theme<palette.length?theme:0];
+            getWindow().setStatusBarColor(tone);
+            getWindow().setNavigationBarColor(tone);
+            getWindow().getDecorView().setSystemUiVisibility(dark?0:
+                View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+        }
+    }
+
+    @Override protected void onResume(){
+        super.onResume();
+        if(view!=null)view.post(()->{
+            if(!isFinishing()&&!isDestroyed()&&PAGE.equals(view.getUrl()))
+                view.evaluateJavascript("window.dispatchEvent(new Event('todoflow-resume'))",null);
+        });
+    }
     private ValueCallback<Uri[]> fileResult;
     private byte[] pending;
     private final ExecutorService feeds=Executors.newFixedThreadPool(2);
@@ -35,10 +69,6 @@ public final class MainActivity extends Activity {
         super.onCreate(state);
         view=new WebView(this);
         view.setBackgroundColor(Color.rgb(230,242,255));
-        getWindow().setStatusBarColor(Color.rgb(230,242,255));
-        getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
-        // Insets must reduce the WebView's actual viewport. WebView padding alone
-        // can leave CSS fixed controls and the native touch surface out of sync.
         FrameLayout root=new FrameLayout(this);
         root.setBackgroundColor(Color.rgb(230,242,255));
         root.addView(view,new FrameLayout.LayoutParams(-1,-1));
@@ -46,14 +76,25 @@ public final class MainActivity extends Activity {
         view.setOverScrollMode(View.OVER_SCROLL_NEVER);
         if(android.os.Build.VERSION.SDK_INT>=30){
             getWindow().setDecorFitsSystemWindows(false);
+            getWindow().setStatusBarColor(Color.TRANSPARENT);
+            getWindow().setNavigationBarColor(Color.TRANSPARENT);
+            getWindow().setStatusBarContrastEnforced(false);
+            getWindow().setNavigationBarContrastEnforced(false);
             root.setOnApplyWindowInsetsListener((v,insets)->{
                 android.graphics.Insets bar=insets.getInsets(WindowInsets.Type.systemBars()|
-                        WindowInsets.Type.displayCutout()|WindowInsets.Type.ime());
-                v.setPadding(bar.left,bar.top,bar.right,bar.bottom);
+                        WindowInsets.Type.displayCutout());
+                // Keep wallpaper edge to edge. Only the keyboard shrinks the real
+                // viewport, so fixed inputs and native touches stay aligned.
+                int ime=insets.getInsets(WindowInsets.Type.ime()).bottom;
+                safeLeft=bar.left;safeRight=bar.right;safeTop=bar.top;
+                safeBottom=Math.max(0,bar.bottom-ime);
+                v.setPadding(0,0,0,ime);
+                publishInsets();
                 return WindowInsets.CONSUMED;
             });
         }
         setContentView(root);
+        applyAppearance(false,0);
         root.requestApplyInsets();
         WebSettings s=view.getSettings();
         s.setJavaScriptEnabled(true);
@@ -62,6 +103,9 @@ public final class MainActivity extends Activity {
         s.setAllowContentAccess(false);
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         view.setWebViewClient(new WebViewClient(){
+            @Override public void onPageFinished(WebView web,String url){
+                if(PAGE.equals(url))publishInsets();
+            }
             @Override public boolean shouldOverrideUrlLoading(WebView web,WebResourceRequest r){
                 return !PAGE.equals(r.getUrl().toString());
             }
@@ -92,6 +136,9 @@ public final class MainActivity extends Activity {
     }
 
     private final class BackupWriter {
+        @JavascriptInterface public void appearance(boolean dark,int theme){
+            runOnUiThread(()->applyAppearance(dark,theme));
+        }
         @JavascriptInterface public void pair(String challenge){
             if(challenge!=null&&challenge.matches("[0-9a-f]{64}"))launch(CloudTransport.SITE+"#pair="+challenge);
         }
