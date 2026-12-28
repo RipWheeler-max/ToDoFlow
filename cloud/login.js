@@ -13,6 +13,20 @@ const loginTab=get('loginTab'),registerTab=get('registerTab')
 const passwordMethod=get('passwordMethod'),codeMethod=get('codeMethod')
 const mailButton=get('sendCode'),pin=get('mailPin')
 const emailInput=get('email'),passwordInput=get('password'),againInput=get('again')
+const togglePass=get('togglePass'),eyeIcon=get('eyeIcon')
+let showPassword=false
+const eyeOpen='<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>'
+const eyeOff='<path d="M10.7 5.1A10.7 10.7 0 0 1 12 5c6.4 0 10 7 10 7a17.7 17.7 0 0 1-3.2 4.1"/><path d="M6.6 6.6A17.7 17.7 0 0 0 2 12s3.6 7 10 7a10.4 10.4 0 0 0 5.4-1.6"/><path d="M2 2l20 20"/>'
+function syncPasswordVisibility(){
+ passwordInput.type=showPassword?'text':'password'
+ againInput.type=showPassword?'text':'password'
+ if(togglePass){
+   togglePass.setAttribute('aria-pressed',String(showPassword))
+   togglePass.setAttribute('aria-label',showPassword?'隐藏密码':'显示密码')
+ }
+ if(eyeIcon)eyeIcon.innerHTML=showPassword?eyeOff:eyeOpen
+}
+if(togglePass)togglePass.onclick=()=>{showPassword=!showPassword;syncPasswordVisibility()}
 
 const address=()=>normalizeEmail(emailInput.value)
 let sdk,auth,mailEnabled=false,ready=false
@@ -33,7 +47,7 @@ function cooldown(){
 function busy(b){
  locked=b
  for(const el of [submit,loginTab,registerTab,passwordMethod,codeMethod,get('reset'),get('backToLogin'),
-   emailInput,passwordInput,againInput,pin,requestOwner,google]){
+   emailInput,passwordInput,againInput,pin,togglePass,requestOwner,google]){
    if(el)el.disabled=b
  }
  cooldown()
@@ -99,6 +113,8 @@ function showView(nextMode,nextMethod=method){
  passwordInput.value=''
  againInput.value=''
  pin.value=''
+ showPassword=false
+ syncPasswordVisibility()
  error.textContent=''
  submit.textContent=isRegister?'注册并登录':isReset?'重置密码并登录':method==='code'?'验证码登录':'邮箱登录'
  message(requestId&&needsCode?'已发送验证码，请查收邮件。5 分钟内有效。':'')

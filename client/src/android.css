@@ -132,7 +132,21 @@ main.mobile.android.dark:not(.pinned){
 .android.mobile .dialog .wall{height:48px;color:#203856}
 .android.mobile .themes button[aria-pressed=true] .wall{outline:2px solid var(--accent);outline-offset:-1px}
 .android.mobile .dialog p,.android.mobile .dialog .profilePanel small{font-size:14px;line-height:1.6}
-.android.mobile .dialog .primary{background:#2c61ed;color:white}
+.android.mobile .dialog .primary{background:var(--accent);color:white}
+.android.mobile.dark .dialog .primary{color:#0f1d33}
+.android.mobile .dialog.authDialog{width:min(100%,510px)}
+.android.mobile .dialog.authDialog>header{padding:6px 12px 6px 16px}
+.android.mobile .dialog.authDialog>header strong{font-size:15px}
+.android.mobile .authUnified .authHero img,.android.mobile .authUnified .authHero .authBrandMark{box-shadow:0 8px 20px var(--shadow)}
+.android.mobile .authUnified .authTabs{background:var(--wash);border:1px solid var(--line);border-radius:15px;padding:4px}
+.android.mobile .authUnified .authTabs button{border-radius:11px;min-height:44px}
+.android.mobile .authUnified .authTabs button[aria-pressed="true"]{background:#fff;color:var(--accent);box-shadow:0 2px 8px var(--shadow)}
+.android.mobile.dark .authUnified .authTabs button[aria-pressed="true"]{background:#2c3d57;color:var(--accent);box-shadow:0 2px 8px #00000048}
+.android.mobile .authUnified .otpBtn{border-radius:12px;border-color:var(--line)}
+.android.mobile .authUnified .authSubmitBar{background:rgba(var(--panel),.97);backdrop-filter:blur(12px);padding:8px 0 4px}
+.android.mobile .authUnified .authSubmit{border-radius:14px;box-shadow:0 6px 18px var(--shadow)}
+.android.mobile .authUnified .authStatus{font-size:13px}
+.android.mobile .authUnified .authError{font-size:13px}
 .android.mobile .dialog input:focus,.android.mobile .dialog textarea:focus{box-shadow:0 0 0 2px var(--select)}
 .android.mobile .toast{bottom:calc(var(--bottom) + 96px)}
 .android.mobile .ah-compose{display:flex;align-items:center;gap:0;width:min(100%,510px);padding:4px;border-radius:30px}

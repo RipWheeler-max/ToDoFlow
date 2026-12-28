@@ -1,5 +1,5 @@
-import {useEffect,useRef,useState,type FormEvent} from 'react'
-import {ChevronDown} from 'lucide-react'
+import {useEffect,useRef,useState,type FormEvent,type ReactNode} from 'react'
+import {ChevronDown,Eye,EyeOff} from 'lucide-react'
 import {cloudEndpoint,validKey} from './devices.ts'
 import {connect,openCloud,cloudAction,androidApp,mac,connectMerged} from './io.ts'
 import {emailCredential,normalizeEmail,validEmailAddress,authErrorText} from './email.mjs'
@@ -9,13 +9,15 @@ type Prompt=Conflict&{answer:(choice:'local'|'cloud'|'cancel')=>void}
 type Mode='login'|'register'|'reset'
 type LoginMethod='password'|'code'
 
-export function DeviceLogin({disabled}:{disabled:boolean}){
+export function DeviceLogin({disabled,footer}:{disabled:boolean;footer?:ReactNode}){
  const clientName=androidApp?'Android':mac?'Mac':'Windows'
+ const osTag=androidApp?'android':mac?'mac':'windows'
  const [mode,setMode]=useState<Mode>('login')
  const [method,setMethod]=useState<LoginMethod>('password')
  const [email,setEmail]=useState('')
  const [password,setPassword]=useState('')
  const [again,setAgain]=useState('')
+ const [showPass,setShowPass]=useState(false)
  const [pin,setPin]=useState('')
  const [requestId,setRequestId]=useState('')
  const [cooldown,setCooldown]=useState(0)
@@ -30,6 +32,7 @@ export function DeviceLogin({disabled}:{disabled:boolean}){
  const blocked=useRef(disabled)
  const active=useRef(true)
  const feedback=useRef<HTMLParagraphElement>(null)
+ const pinInput=useRef<HTMLInputElement>(null)
  blocked.current=disabled
 
  useEffect(()=>{if(error)feedback.current?.scrollIntoView({block:'center'})},[error])
@@ -52,7 +55,7 @@ export function DeviceLogin({disabled}:{disabled:boolean}){
    if(working.current)return
    if(nextMode!==mode){setRequestId('');setCooldown(0);setPin('')}
    setMode(nextMode);setMethod(nextMethod)
-   setPassword('');setAgain('');setPin('');setError('');setNotice('')
+   setPassword('');setAgain('');setShowPass(false);setPin('');setError('');setNotice('')
  }
  function onEmailChange(value:string){
    setEmail(value)
@@ -65,6 +68,9 @@ export function DeviceLogin({disabled}:{disabled:boolean}){
  const needsPassword=!isLogin||method==='password'
  const needsCode=isRegister||isReset||(isLogin&&method==='code')
  const needsConfirm=isRegister||isReset
+ const heading=isRegister?'注册云清单':isReset?'重置密码':'登录云清单'
+ const subtitle=isRegister?'设置密码并验证邮箱，之后可用密码或验证码登录。':
+   isReset?'输入注册邮箱与验证码，设置新密码。':'使用同一个邮箱账号，在四端同步你的清单。'
 
  async function sendCode(){
    if(blocked.current||working.current||cooldown>0)return
@@ -82,6 +88,7 @@ export function DeviceLogin({disabled}:{disabled:boolean}){
        setPin('')
        setMailEnabled(true)
        setNotice('已发送验证码，请查收收件箱或垃圾邮件。5 分钟内有效。')
+       requestAnimationFrame(()=>pinInput.current?.focus())
        return
      }
      if(result.data?.error==='mail_disabled')setMailEnabled(false)
@@ -161,10 +168,28 @@ export function DeviceLogin({disabled}:{disabled:boolean}){
 
  if(prompt)return <Compare prompt={prompt}/>
 
- return <form className="accountForm" onSubmit={e=>void submitForm(e)} noValidate>
-   {!isReset&&<div className="segments" role="group" aria-label="账号操作">
-     <button type="button" className={isLogin?'selected':''} disabled={disabled||busy} onClick={()=>switchView('login',method)}>邮箱登录</button>
-     <button type="button" className={isRegister?'selected':''} disabled={disabled||busy} onClick={()=>switchView('register')}>邮箱注册</button>
+ const helperText=needsCode&&mailEnabled===false
+   ?'邮箱验证码服务尚未启用，请联系维护者完成发信配置。已注册账号仍可使用密码登录。'
+   :isRegister?'请设置 6–128 位独立密码，请勿输入邮箱本身的密码。'
+   :isReset?'重置完成后，其他已登录设备将自动退出。'
+   :isLogin&&method==='code'?'验证码 5 分钟内有效，仅可使用一次。'
+   :''
+
+ return <form className="accountForm authUnified" data-client={androidApp?'android':'desktop'} data-os={osTag} onSubmit={e=>void submitForm(e)} noValidate>
+   <div className="authHero">
+     {androidApp
+       ?<svg className="authBrandMark" viewBox="0 0 64 64" width="44" height="44" aria-hidden="true">
+         <defs><linearGradient id="tfAuthIcon" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#08adff"/><stop offset="1" stopColor="#0b3df2"/></linearGradient></defs>
+         <rect width="64" height="64" rx="16" fill="url(#tfAuthIcon)"/>
+         <path d="M13 34h7.5a3 3 0 0 1 2.2 1l5.6 6.2a3 3 0 0 0 4.4 0L50 22" fill="none" stroke="#fff" strokeWidth="5.4" strokeLinecap="round" strokeLinejoin="round"/>
+       </svg>
+       :<img src="/icon.png" alt="" width={44} height={44}/>}
+     <h3>{heading}</h3>
+     <p>{subtitle}</p>
+   </div>
+   {!isReset&&<div className="authTabs" role="group" aria-label="账号操作">
+     <button type="button" aria-pressed={isLogin} disabled={disabled||busy} onClick={()=>switchView('login',method)}>邮箱登录</button>
+     <button type="button" aria-pressed={isRegister} disabled={disabled||busy} onClick={()=>switchView('register')}>邮箱注册</button>
    </div>}
    {isLogin&&<div className="authSubTabs" role="group" aria-label="登录方式">
      <button type="button" aria-pressed={method==='password'} disabled={disabled||busy} onClick={()=>switchView('login','password')}>密码登录</button>
@@ -174,50 +199,56 @@ export function DeviceLogin({disabled}:{disabled:boolean}){
      <input type="email" inputMode="email" autoComplete="email" autoCapitalize="none" spellCheck={false}
        placeholder="name@example.com" maxLength={254} value={email}
        onChange={e=>onEmailChange(e.target.value)} disabled={disabled||busy} required/>
+     {isRegister&&<span className="authFieldHint">支持 QQ、163、Gmail、Outlook 和企业邮箱等。</span>}
    </label>
-   {isRegister&&<small>支持 QQ、163、Gmail、Outlook 和企业邮箱等可收信的地址。</small>}
    {needsPassword&&<label>{isRegister?'设置 ToDoFlow 密码':isReset?'设置新密码':'ToDoFlow 密码'}
-     <input type="password" autoComplete={needsConfirm?'new-password':'current-password'}
-       placeholder={needsConfirm?'请设置 6–128 位独立密码':'请输入 ToDoFlow 密码'}
-       minLength={6} maxLength={128} value={password}
-       onChange={e=>setPassword(e.target.value)} disabled={disabled||busy} required/>
+     <span className="passbox">
+       <input type={showPass?'text':'password'} autoComplete={needsConfirm?'new-password':'current-password'}
+         placeholder={needsConfirm?'请设置 6–128 位独立密码':'请输入 ToDoFlow 密码'}
+         minLength={6} maxLength={128} value={password}
+         onChange={e=>setPassword(e.target.value)} disabled={disabled||busy} required/>
+       <button type="button" className="eyeToggle" aria-label={showPass?'隐藏密码':'显示密码'} aria-pressed={showPass}
+         disabled={disabled||busy} onClick={()=>setShowPass(v=>!v)}>
+         {showPass?<EyeOff/>:<Eye/>}
+       </button>
+     </span>
    </label>}
    {needsConfirm&&<label>确认密码
-     <input type="password" autoComplete="new-password" placeholder="再次输入密码"
+     <input type={showPass?'text':'password'} autoComplete="new-password" placeholder="再次输入密码"
        minLength={6} maxLength={128} value={again}
        onChange={e=>setAgain(e.target.value)} disabled={disabled||busy} required/>
    </label>}
    {needsCode&&<label>邮箱验证码
      <span className="mailRow">
-       <input type="text" inputMode="numeric" autoComplete="one-time-code" maxLength={6}
+       <input ref={pinInput} type="text" inputMode="numeric" autoComplete="one-time-code" maxLength={6}
          placeholder="6 位数字" value={pin} onChange={e=>setPin(e.target.value.replace(/\D/g,'').slice(0,6))}
          disabled={disabled||busy} required/>
-       <button type="button" className="soft" disabled={disabled||busy||cooldown>0||mailEnabled===false} onClick={()=>void sendCode()}>
+       <button type="button" className="otpBtn" disabled={disabled||busy||cooldown>0||mailEnabled===false} onClick={()=>void sendCode()}>
          {cooldown>0?cooldown+' 秒后重发':requestId?'重新发送':'获取验证码'}
        </button>
      </span>
    </label>}
-   {needsCode&&mailEnabled===false&&<small className="authStatus">邮箱验证码服务尚未启用，请联系维护者完成发信配置。已注册账号仍可使用密码登录。</small>}
-   {isRegister&&mailEnabled!==false&&<small>请设置 6–128 位独立密码，请勿输入邮箱本身的密码。注册验证后，即可自由选择密码或验证码登录。</small>}
-   {isReset&&mailEnabled!==false&&<small>重置完成后，其他已登录设备将自动退出。</small>}
-   {isLogin&&method==='code'&&mailEnabled!==false&&<small>验证码 5 分钟内有效，仅可使用一次。</small>}
-   {notice&&<p role="status" className="authStatus">{notice}</p>}
+   {(notice||helperText)&&<p role={notice?'status':undefined} className="authStatus">{notice||helperText}</p>}
    {error&&<p ref={feedback} role="alert" className="authError">{error}</p>}
-   <button type="submit" className="primary" disabled={disabled||busy||(needsCode&&mailEnabled===false)}>
-     {busy?'正在处理…':isRegister?'注册并登录':isReset?'重置密码并登录':method==='code'?'验证码登录':'邮箱登录'}
-   </button>
-   {isLogin&&method==='password'&&<div className="line wrap" style={{justifyContent:'flex-end'}}>
-     <button type="button" className="smalllink" disabled={disabled||busy} onClick={()=>switchView('reset')}>忘记密码</button>
+   <div className="authSubmitBar">
+     <button type="submit" className="primary authSubmit" disabled={disabled||busy||(needsCode&&mailEnabled===false)}>
+       {busy?'正在处理…':isRegister?'注册并登录':isReset?'重置密码并登录':method==='code'?'验证码登录':'邮箱登录'}
+     </button>
+   </div>
+   {((isLogin&&method==='password')||isReset)&&<div className="authSecondary">
+     {isReset
+       ?<button type="button" className="authTextLink" disabled={disabled||busy} onClick={()=>switchView('login','password')}>← 返回登录</button>
+       :<button type="button" className="authTextLink" disabled={disabled||busy} onClick={()=>switchView('reset')}>忘记密码？</button>}
    </div>}
-   {isReset&&<div className="line wrap" style={{justifyContent:'flex-end'}}>
-     <button type="button" className="smalllink" disabled={disabled||busy} onClick={()=>switchView('login','password')}>返回登录</button>
+   <small className="authSyncNote">同一邮箱账号在四端自动同步；首次登录合并本机清单。</small>
+   {(!androidApp||footer)&&<div className="authExtras">
+     {!androidApp&&<details className="advanced"><summary>已有设备密钥<ChevronDown/></summary>
+       <button type="button" className="soft" onClick={()=>openCloud().catch(()=>setError('请打开云清单网站'))}>打开云清单网页</button>
+       <input aria-label="设备密钥" type="password" autoComplete="off" value={key} placeholder="粘贴设备密钥" onChange={e=>setKey(e.target.value)}/>
+       <button type="button" className="soft" disabled={disabled||busy||!key.trim()} onClick={()=>void connectManualKey()}>仅连接云端，不上传本机内容</button>
+     </details>}
+     {footer}
    </div>}
-   <small>四端使用同一邮箱账号同步清单。首次登录会合并本机和账号里的清单，退出后保留本机清单。</small>
-   {!androidApp&&<details className="advanced"><summary>已有设备密钥<ChevronDown/></summary>
-     <button type="button" className="soft" onClick={()=>openCloud().catch(()=>setError('请打开云清单网站'))}>打开云清单网页</button>
-     <input aria-label="设备密钥" type="password" autoComplete="off" value={key} placeholder="粘贴设备密钥" onChange={e=>setKey(e.target.value)}/>
-     <button type="button" className="soft" disabled={disabled||busy||!key.trim()} onClick={()=>void connectManualKey()}>仅连接云端，不上传本机内容</button>
-   </details>}
  </form>
 }
 

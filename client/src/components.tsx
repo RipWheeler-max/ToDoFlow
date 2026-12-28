@@ -10,8 +10,8 @@ export function Badge({item,img}:{item:Item,img?:string}){
  const Glyph=symbols[(alias[key]||key) as keyof typeof symbols]||Folder
  return <span className="badge" style={{backgroundColor:colors[item.color]}}>{item.character||(img&&!item.symbol?<img src={imageURI(img)}/>:<Glyph size={17}/>)}</span>
 }
-export function Dialog({title,close,children,wide=false,outside=close}:{title:string;close:()=>void;children:ReactNode;wide?:boolean;outside?:()=>void}){
- return <div className="shade" onClick={e=>{if(e.target===e.currentTarget)outside()}}><section className={'dialog'+(wide?' wide':'')} role="dialog" aria-modal="true" aria-label={title}><header><strong>{title}</strong><button className="icon" title="关闭" onClick={close}><X/></button></header>{children}</section></div>
+export function Dialog({title,close,children,wide=false,outside=close,className=''}:{title:string;close:()=>void;children:ReactNode;wide?:boolean;outside?:()=>void;className?:string}){
+ return <div className="shade" onClick={e=>{if(e.target===e.currentTarget)outside()}}><section className={'dialog'+(wide?' wide':'')+(className?' '+className:'')} role="dialog" aria-modal="true" aria-label={title}><header><strong>{title}</strong><button className="icon" title="关闭" onClick={close}><X/></button></header>{children}</section></div>
 }
 export function Files({accept,onPick,children}:{accept:string;onPick:(f:File)=>void;children:ReactNode}){
  const input=useRef<HTMLInputElement>(null)

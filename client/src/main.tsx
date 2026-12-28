@@ -269,7 +269,7 @@ function App(){
   </section>
  }
  const download=(items=snap.items)=>w.backup(items).then(ok=>{if(ok)tell('已导出备份')}).catch(warn)
- const dialog=(title:string,children:React.ReactNode)=><Dialog title={title} close={close}>{children}</Dialog>
+ const dialog=(title:string,children:React.ReactNode,className='')=><Dialog title={title} close={close} className={className}>{children}</Dialog>
  const paired=!!(io.connection[0]||io.connection[1])
  const account=useAndroidProfile(io.androidApp,android&&io.usingCloud()?io.connection[1]:'')
  const demo=native&&io.connection[0]===io.demoURL&&!io.connection[1]
@@ -346,18 +346,17 @@ function App(){
   if(android&&(kind==='profile'||kind==='sync'))return dialog('我的账号',io.usingCloud()?<>
     {account&&<div className="ah-profile"><AccountAvatar account={account}/><div>
       <strong dir="auto">{account.name||account.hint||'我的账号'}</strong>
-      <small>{account.provider} 登录{account.name&&account.hint?' · '+account.hint:''}</small>
+      <small>{account.provider==='邮箱'?'邮箱账号 · 已开启跨端同步':account.provider+' 登录'}{account.name&&account.hint?' · '+account.hint:''}</small>
     </div></div>}
     <p>{w.error||'清单会自动同步到同一账号的其他设备。退出后会显示这台手机原来的本机清单。'}</p>
     {w.draft&&<button className="soft" onClick={()=>open('draft')}>查看待同步的修改</button>}
     <button className="soft" disabled={connecting||w.busy||!!w.draft} onClick={()=>{locking(true);io.disconnectCloud().catch(e=>{warn(e);locking(false)})}}>退出登录</button>
     {w.error&&<button className="smalllink" disabled={connecting||w.busy||!!w.draft} onClick={()=>connect(['',''])}>仅断开本机连接</button>}
   </>:io.androidApp?<><p>{w.error||'清单保存在这台手机上。'}</p>{deviceButton}</>:syncForm)
-  if(kind==='account'&&canPair&&!hasAccount)return dialog('登录或注册',<>
-    <DeviceLogin disabled={w.busy||!!w.draft}/>
-    {!!w.draft&&<p>请先处理未保存的草稿。</p>}
-    {native&&<button className="smalllink" onClick={()=>open('customAccount')}>本机账号或自建服务器 <ChevronRight/></button>}
-   </>)
+  if(kind==='account'&&canPair&&!hasAccount)return dialog('云清单账号',<>
+    <DeviceLogin disabled={w.busy||!!w.draft} footer={native?<button type="button" className="authExtraLink" onClick={()=>open('customAccount')}>本机账号或自建服务器 <ChevronRight/></button>:undefined}/>
+    {!!w.draft&&<p className="authStatus">请先处理未保存的草稿。</p>}
+   </>,'authDialog')
   if(kind==='account'||kind==='customAccount')return dialog(hasAccount?'账号与设备':'账号同步',hasAccount?<><Profile disabled={w.busy}/>{seedButton}</>:<SignIn disabled={w.busy}/>)
   if(kind==='settings')return preferences()
   if(kind==='versions')return dialog('版本与更新',<>
@@ -368,8 +367,8 @@ function App(){
   </>)
   if(kind==='changes')return dialog('更新记录',<>
    {android&&<>
-    <b>0.4.6　安卓应用内邮箱登录（桌面保持 0.4.5）</b>
-    <p>移除原生 Google Credential Manager，改为应用内邮箱登录（支持任意邮箱，包括 Gmail、QQ、163、Outlook）。未注册邮箱点击「登录」将自动注册并发送验证邮件，全程不跳转浏览器；验证后点击「我已验证，继续登录」即可同步，并支持重发验证邮件与忘记密码。</p>
+    <b>0.4.6　四端统一邮箱登录与界面优化（桌面保持 0.4.5）</b>
+    <p>移除 Google 登录与浏览器跳转，网页、Windows、macOS 和 Android 统一为应用内邮箱注册与登录界面。注册需设置独立密码并输入 6 位邮箱验证码；验证完成后，登录可自由选择密码或验证码，并支持忘记密码重置。</p>
    </>}
    <b>0.4.5　安卓首页分组切换</b>
    <p>修复安卓首页切换「进行中 / 已完成 / 已暂停」时整页闪烁重绘的问题，改为仅切换并动画下方列表区域，标题与标签栏保持静止。后续各端版本号独立递增。</p>
