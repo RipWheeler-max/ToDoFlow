@@ -15,14 +15,16 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.Collections;
-
 import java.util.concurrent.Executors;
 import java.util.concurrent.ExecutorService;
 import android.util.Base64;
+import org.json.JSONArray;
+import org.json.JSONObject;
 
 // The bundled document is local. Only explicit, fixed destinations open externally.
 public final class MainActivity extends Activity {
     private static final int OPEN=10, SAVE=11;
+    private static final long PENDING_TTL_MS=300_000L;
     private static final String PAGE="https://appassets.androidplatform.net/index.html?preview=android";
     private WebView view;
     private int safeLeft, safeTop, safeRight, safeBottom;
@@ -54,25 +56,77 @@ public final class MainActivity extends Activity {
 
     private volatile String loginTicket="",profile="";
     private volatile boolean awaitingLogin;
-    private volatile String firebaseApiKey="",firebaseAuthDomain="",googleWebClientId=CloudTransport.GOOGLE_WEB_CLIENT_ID;
-    private android.os.CancellationSignal googleCancel;
-    private void loadCloudConfig(){
-        if(feeds.isShutdown())return;
-        feeds.execute(()->{
-            try{
-                org.json.JSONObject cfg=new org.json.JSONObject(CloudTransport.cloudConfigJson());
-                org.json.JSONObject fb=cfg.optJSONObject("firebase");
-                if(fb!=null){
-                    firebaseApiKey=fb.optString("apiKey","");
-                    firebaseAuthDomain=fb.optString("authDomain","");
-                }
-                if(!CloudTransport.validWebClientId(googleWebClientId)){
-                    String remoteClient=cfg.optString("googleWebClientId","");
-                    if(CloudTransport.validWebClientId(remoteClient))googleWebClientId=remoteClient;
-                }
-            }catch(Exception ignored){}
-        });
+    private volatile String firebaseApiKey="";
+    // Pending unverified email tokens stay strictly in Activity memory (max 5 minutes) and never reach JS.
+    private volatile String pendingIdToken="",pendingRefreshToken="";
+    private volatile long pendingStartedMs;
+
+    private void clearPendingEmail(){
+        pendingIdToken="";
+        pendingRefreshToken="";
+        pendingStartedMs=0;
     }
+
+    private String ensureApiKey() throws Exception {
+        String key=firebaseApiKey;
+        if(CloudTransport.validApiKey(key))return key;
+        JSONObject cfg=new JSONObject(CloudTransport.cloudConfigJson());
+        JSONObject fb=cfg.getJSONObject("firebase");
+        key=fb.getString("apiKey");
+        if(!CloudTransport.validApiKey(key))throw new IOException();
+        firebaseApiKey=key;
+        return key;
+    }
+
+    private static String firebaseError(CloudTransport.Reply r){
+        try{
+            String raw=new JSONObject(new String(r.data,StandardCharsets.UTF_8))
+                    .getJSONObject("error").optString("message","");
+            String code=raw.split("[: ]",2)[0];
+            if("EMAIL_NOT_FOUND".equals(code)||"INVALID_LOGIN_CREDENTIALS".equals(code)||
+               "INVALID_PASSWORD".equals(code)||"EMAIL_EXISTS".equals(code)||
+               "INVALID_EMAIL".equals(code)||"USER_DISABLED".equals(code)||
+               "TOO_MANY_ATTEMPTS_TRY_LATER".equals(code)||"WEAK_PASSWORD".equals(code)||
+               "OPERATION_NOT_ALLOWED".equals(code))return code;
+        }catch(Exception ignored){}
+        return "UNKNOWN";
+    }
+
+    private static String mapError(String fbCode){
+        switch(fbCode){
+            case "INVALID_PASSWORD":
+            case "EMAIL_EXISTS":return "wrong_password";
+            case "INVALID_EMAIL":return "invalid_email";
+            case "WEAK_PASSWORD":return "weak_password";
+            case "USER_DISABLED":return "disabled";
+            case "TOO_MANY_ATTEMPTS_TRY_LATER":return "rate_limited";
+            case "OPERATION_NOT_ALLOWED":return "provider_disabled";
+            default:return "failed";
+        }
+    }
+
+    private static boolean lookupVerified(String apiKey,String idToken) throws Exception {
+        String body="{\"idToken\":\""+CloudTransport.jsonEscape(idToken)+"\"}";
+        CloudTransport.Reply r=CloudTransport.firebaseCall("lookup",apiKey,body,false);
+        if(r.status!=200)throw new IOException();
+        JSONArray users=new JSONObject(new String(r.data,StandardCharsets.UTF_8)).optJSONArray("users");
+        if(users==null||users.length()!=1)throw new IOException();
+        JSONObject user=users.getJSONObject(0);
+        if(user.optBoolean("disabled",false))throw new IOException("disabled");
+        return user.optBoolean("emailVerified",false);
+    }
+
+    private static boolean sendVerifyEmail(String apiKey,String idToken) {
+        try{
+            String body="{\"requestType\":\"VERIFY_EMAIL\",\"idToken\":\""+CloudTransport.jsonEscape(idToken)+"\"}";
+            return CloudTransport.firebaseCall("sendOobCode",apiKey,body,true).status==200;
+        }catch(Exception ignored){return false;}
+    }
+
+    private static CloudTransport.Reply jsonReply(JSONObject obj){
+        return new CloudTransport.Reply(200,obj.toString().getBytes(StandardCharsets.UTF_8));
+    }
+
     @Override protected void onNewIntent(Intent intent){
         super.onNewIntent(intent);
         if(!awaitingLogin || !Intent.ACTION_VIEW.equals(intent.getAction()))return;
@@ -170,72 +224,121 @@ public final class MainActivity extends Activity {
         });
         view.addJavascriptInterface(new BackupWriter(),"ToDoFlowAndroid");
         view.loadUrl(PAGE);
-        loadCloudConfig();
     }
 
     private final class BackupWriter {
         @JavascriptInterface public void appearance(boolean dark,int theme){
             runOnUiThread(()->applyAppearance(dark,theme));
         }
-        @JavascriptInterface public boolean nativeGoogleReady(){
-            return android.os.Build.VERSION.SDK_INT>=34 && CloudTransport.validWebClientId(googleWebClientId);
-        }
-        @JavascriptInterface public void googleLogin(String id,String challenge){
-            if(id==null||!id.matches("[a-f0-9-]{36}")||challenge==null||!challenge.matches("[0-9a-f]{64}"))return;
-            if(!nativeGoogleReady()){
-                deliver(id,new CloudTransport.Reply(501,new byte[0]));
-                return;
-            }
-            loginTicket="";
-            awaitingLogin=true;
-            final String clientId=googleWebClientId;
-            runOnUiThread(()->{
-                if(isFinishing()||isDestroyed()){
-                    deliver(id,new CloudTransport.Reply(499,new byte[0]));
-                    return;
-                }
-                if(googleCancel!=null)try{googleCancel.cancel();}catch(Exception ignored){}
-                googleCancel=NativeGoogleLogin.signIn(MainActivity.this,clientId,new NativeGoogleLogin.Callback(){
-                    @Override public void onToken(String googleIdToken){
-                        googleCancel=null;
-                        if(requests.isShutdown()){
-                            deliver(id,new CloudTransport.Reply(502,new byte[0]));
+        @JavascriptInterface public void emailAuth(String id,String action,String json){
+            if(id==null||!id.matches("[a-f0-9-]{36}")||action==null||json==null||json.length()>2048||requests.isShutdown())return;
+            requests.execute(()->{
+                try{
+                    JSONObject input=new JSONObject(json);
+                    if("login".equals(action)){
+                        String email=input.optString("email","").trim().toLowerCase();
+                        String password=input.optString("password","");
+                        String challenge=input.optString("challenge","");
+                        if(!CloudTransport.validEmail(email)){deliver(id,jsonReply(new JSONObject().put("state","error").put("code","invalid_email")));return;}
+                        if(password.length()<6||password.length()>128){deliver(id,jsonReply(new JSONObject().put("state","error").put("code","weak_password")));return;}
+                        if(!challenge.matches("[a-f0-9]{64}")){deliver(id,jsonReply(new JSONObject().put("state","error").put("code","failed")));return;}
+                        clearPendingEmail();
+                        loginTicket="";
+                        awaitingLogin=true;
+                        String apiKey=ensureApiKey();
+                        String body="{\"email\":\""+CloudTransport.jsonEscape(email)+"\",\"password\":\""+
+                                CloudTransport.jsonEscape(password)+"\",\"returnSecureToken\":true}";
+                        CloudTransport.Reply res=CloudTransport.firebaseCall("signInWithPassword",apiKey,body,true);
+                        boolean created=false;
+                        if(res.status!=200){
+                            String code=firebaseError(res);
+                            if("EMAIL_NOT_FOUND".equals(code)||"INVALID_LOGIN_CREDENTIALS".equals(code)){
+                                res=CloudTransport.firebaseCall("signUp",apiKey,body,true);
+                                if(res.status!=200){
+                                    deliver(id,jsonReply(new JSONObject().put("state","error").put("code",mapError(firebaseError(res)))));
+                                    return;
+                                }
+                                created=true;
+                            }else{
+                                deliver(id,jsonReply(new JSONObject().put("state","error").put("code",mapError(code))));
+                                return;
+                            }
+                        }
+                        JSONObject auth=new JSONObject(new String(res.data,StandardCharsets.UTF_8));
+                        String idToken=auth.optString("idToken","");
+                        String refresh=auth.optString("refreshToken","");
+                        if(idToken.isEmpty()||idToken.length()>6800)throw new IOException();
+                        boolean verified=!created&&lookupVerified(apiKey,idToken);
+                        if(!verified){
+                            if(!awaitingLogin)return;
+                            pendingIdToken=idToken;
+                            pendingRefreshToken=refresh;
+                            pendingStartedMs=System.currentTimeMillis();
+                            boolean sent=created&&sendVerifyEmail(apiKey,idToken);
+                            deliver(id,jsonReply(new JSONObject().put("state","verify").put("existing",!created).put("mailSent",sent)));
                             return;
                         }
-                        requests.execute(()->{
-                            try{
-                                if(firebaseApiKey.isEmpty()||!CloudTransport.validAuthDomain(firebaseAuthDomain)){
-                                    org.json.JSONObject fb=new org.json.JSONObject(CloudTransport.cloudConfigJson()).getJSONObject("firebase");
-                                    firebaseApiKey=fb.getString("apiKey");
-                                    firebaseAuthDomain=fb.getString("authDomain");
-                                }
-                                String idpBody=CloudTransport.exchangeGoogleTokenJson(firebaseApiKey,firebaseAuthDomain,googleIdToken);
-                                String firebaseToken=new org.json.JSONObject(idpBody).optString("idToken","");
-                                if(firebaseToken.isEmpty()||firebaseToken.length()>6800)throw new IOException();
-                                String ticketBody=CloudTransport.createAndroidTicketJson(firebaseToken,challenge);
-                                String ticket=new org.json.JSONObject(ticketBody).optString("ticket","");
-                                if(!ticket.matches("[a-f0-9]{64}")||!awaitingLogin)throw new IOException();
-                                loginTicket=ticket;
-                                byte[] data=new org.json.JSONObject().put("ok",true).toString().getBytes(StandardCharsets.UTF_8);
-                                deliver(id,new CloudTransport.Reply(200,data));
-                            }catch(Exception ignored){
-                                deliver(id,new CloudTransport.Reply(502,new byte[0]));
-                            }
-                        });
+                        String ticketBody=CloudTransport.createAndroidTicketJson(idToken,challenge);
+                        String ticket=new JSONObject(ticketBody).optString("ticket","");
+                        if(!ticket.matches("[a-f0-9]{64}")||!awaitingLogin)throw new IOException();
+                        loginTicket=ticket;
+                        deliver(id,jsonReply(new JSONObject().put("state","ok")));
+                    }else if("check".equals(action)){
+                        String challenge=input.optString("challenge","");
+                        if(!challenge.matches("[a-f0-9]{64}")){deliver(id,jsonReply(new JSONObject().put("state","error").put("code","failed")));return;}
+                        String refresh=pendingRefreshToken;
+                        long started=pendingStartedMs;
+                        if(refresh.isEmpty()||System.currentTimeMillis()-started>PENDING_TTL_MS){
+                            clearPendingEmail();
+                            deliver(id,jsonReply(new JSONObject().put("state","expired")));
+                            return;
+                        }
+                        String apiKey=ensureApiKey();
+                        CloudTransport.Reply tr=CloudTransport.refreshIdToken(apiKey,refresh);
+                        if(tr.status!=200){deliver(id,jsonReply(new JSONObject().put("state","expired")));clearPendingEmail();return;}
+                        JSONObject refreshed=new JSONObject(new String(tr.data,StandardCharsets.UTF_8));
+                        String freshToken=refreshed.optString("id_token","");
+                        String nextRefresh=refreshed.optString("refresh_token",refresh);
+                        if(freshToken.isEmpty()||freshToken.length()>6800)throw new IOException();
+                        pendingIdToken=freshToken;
+                        pendingRefreshToken=nextRefresh;
+                        if(!lookupVerified(apiKey,freshToken)){
+                            deliver(id,jsonReply(new JSONObject().put("state","unverified")));
+                            return;
+                        }
+                        String ticketBody=CloudTransport.createAndroidTicketJson(freshToken,challenge);
+                        String ticket=new JSONObject(ticketBody).optString("ticket","");
+                        if(!ticket.matches("[a-f0-9]{64}")||!awaitingLogin)throw new IOException();
+                        clearPendingEmail();
+                        loginTicket=ticket;
+                        deliver(id,jsonReply(new JSONObject().put("state","ok")));
+                    }else if("resend".equals(action)){
+                        String token=pendingIdToken;
+                        if(token.isEmpty()||System.currentTimeMillis()-pendingStartedMs>PENDING_TTL_MS){
+                            clearPendingEmail();
+                            deliver(id,jsonReply(new JSONObject().put("state","expired")));
+                            return;
+                        }
+                        boolean sent=sendVerifyEmail(ensureApiKey(),token);
+                        deliver(id,jsonReply(new JSONObject().put("state",sent?"sent":"error").put("code",sent?"":"rate_limited")));
+                    }else if("reset".equals(action)){
+                        String email=input.optString("email","").trim().toLowerCase();
+                        if(!CloudTransport.validEmail(email)){deliver(id,jsonReply(new JSONObject().put("state","error").put("code","invalid_email")));return;}
+                        String body="{\"requestType\":\"PASSWORD_RESET\",\"email\":\""+CloudTransport.jsonEscape(email)+"\"}";
+                        CloudTransport.Reply res=CloudTransport.firebaseCall("sendOobCode",ensureApiKey(),body,true);
+                        if(res.status==200)deliver(id,jsonReply(new JSONObject().put("state","sent")));
+                        else deliver(id,jsonReply(new JSONObject().put("state","error").put("code",mapError(firebaseError(res)))));
                     }
-                    @Override public void onCanceled(){
-                        googleCancel=null;
-                        deliver(id,new CloudTransport.Reply(499,new byte[0]));
-                    }
-                    @Override public void onUnavailable(){
-                        googleCancel=null;
-                        deliver(id,new CloudTransport.Reply(501,new byte[0]));
-                    }
-                });
+                }catch(Exception e){
+                    String code="disabled".equals(e.getMessage())?"disabled":"network";
+                    try{deliver(id,jsonReply(new JSONObject().put("state","error").put("code",code)));}
+                    catch(Exception ignored){deliver(id,new CloudTransport.Reply(502,new byte[0]));}
+                }
             });
         }
         @JavascriptInterface public void pair(String challenge){
             if(challenge==null||!challenge.matches("[0-9a-f]{64}"))return;
+            clearPendingEmail();
             loginTicket="";
             awaitingLogin=true;
             launch(CloudTransport.SITE+"android/login#android="+challenge);
@@ -244,7 +347,7 @@ public final class MainActivity extends Activity {
         @JavascriptInterface public void endLogin(){
             awaitingLogin=false;
             loginTicket="";
-            if(googleCancel!=null)try{googleCancel.cancel();googleCancel=null;}catch(Exception ignored){}
+            clearPendingEmail();
         }
         @JavascriptInterface public void setProfile(String key,String json){
             if(CloudTransport.validKey(key)&&deviceKey.equals(key)&&json!=null&&json.length()<=3000)profile=json;
@@ -255,10 +358,10 @@ public final class MainActivity extends Activity {
             final String account=currentProfile();
             feeds.execute(()->{
                 try{
-                    String url=new org.json.JSONObject(account).getString("photo");
+                    String url=new JSONObject(account).getString("photo");
                     String src=CloudTransport.avatar(url);
                     if(!account.equals(currentProfile()))throw new IOException();
-                    byte[] data=new org.json.JSONObject().put("src",src).toString().getBytes(StandardCharsets.UTF_8);
+                    byte[] data=new JSONObject().put("src",src).toString().getBytes(StandardCharsets.UTF_8);
                     deliver(id,new CloudTransport.Reply(200,data));
                 }catch(Exception ignored){deliver(id,new CloudTransport.Reply(404,new byte[0]));}
             });
@@ -347,8 +450,7 @@ public final class MainActivity extends Activity {
     }
     @Override protected void onDestroy(){
         if(fileResult!=null)fileResult.onReceiveValue(null);
-        if(googleCancel!=null)try{googleCancel.cancel();googleCancel=null;}catch(Exception ignored){}
-        deviceKey=profile=loginTicket=firebaseApiKey=firebaseAuthDomain="";awaitingLogin=false;requests.shutdownNow();feeds.shutdownNow();
+        deviceKey=profile=loginTicket=firebaseApiKey="";clearPendingEmail();awaitingLogin=false;requests.shutdownNow();feeds.shutdownNow();
         view.removeJavascriptInterface("ToDoFlowAndroid");view.destroy();super.onDestroy();
     }
 }

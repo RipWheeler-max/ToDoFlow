@@ -1,4 +1,9 @@
-# ToDoFlow 维护交接 · 0.4.5 开发版
+# ToDoFlow 维护交接 · 桌面 0.4.5 / Android 0.4.6
+
+## 2026 年 12 月 28 日 · Android 0.4.6 应用内邮箱登录与各端独立版本
+
+- **版本策略变更**：各端版本号独立递增。仅改动 Android 时只更新 `android/version.json` 与 `android/AndroidManifest.xml`（本次 `0.4.6` / `406`），不得连带升级 Windows / macOS（保持 `0.4.5`）。GitHub Releases 仅保留最新一页，同时挂出本次更新的 APK 与沿用未变的 `0.4.5` 桌面安装包（因 `updates.ts` 严格匹配标签版本号与文件名，桌面 `0.4.5` 不会被 `v0.4.6-preview.1` 误报更新）。
+- **Android 登录变更**：移除 `NativeGoogleLogin.java`，在 `CloudTransport.java` / `MainActivity.java` / `DeviceLogin.tsx` 实现应用内邮箱登录（登录即注册：未注册自动 `signUp` + 发验证邮件，已注册直接登录，密码错误返回提示；验证后通过 `securetoken` 刷新令牌并调用既有 `/v1/auth/android-login` → `/v1/auth/android-redeem`）。待验证令牌仅保存在 `MainActivity` 内存（最长 5 分钟）。
 
 ## 2026 年 12 月 28 日 · Android 分组切换与原生 Google 登录接入（0.4.5 / 405）
 

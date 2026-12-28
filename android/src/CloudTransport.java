@@ -15,16 +15,13 @@ final class CloudTransport {
     static final String HOME="https://todoflow-next.teal-quail-5634.chatgpt.site/";
     static final String REPO="https://github.com/RipWheeler-max/ToDoFlow/releases";
     static final String RELEASES="https://api.github.com/repos/RipWheeler-max/ToDoFlow/releases?per_page=10";
-    // Public OAuth 2.0 Web Client ID from Firebase Console (Google provider -> Web SDK configuration).
-    // Empty until the Android app SHA-1 and Web Client ID are configured in Firebase Console.
-    static final String GOOGLE_WEB_CLIENT_ID="";
+    private static final String IDENTITY_API="https://identitytoolkit.googleapis.com/v1/accounts:";
+    private static final String TOKEN_API="https://securetoken.googleapis.com/v1/token?key=";
     static boolean validKey(String s){return s!=null&&s.matches("tfd_[a-f0-9]{64}");}
-    static boolean validWebClientId(String s){
-        return s!=null&&s.length()<=200&&s.matches("[0-9]+-[a-zA-Z0-9_-]+\\.apps\\.googleusercontent\\.com");
+    static boolean validEmail(String s){
+        return s!=null&&s.length()>=3&&s.length()<=254&&s.matches("[^\\s@]+@[^\\s@]+\\.[^\\s@]+");
     }
-    static boolean validAuthDomain(String s){
-        return s!=null&&s.length()<=120&&s.matches("[a-z0-9-]+\\.firebaseapp\\.com");
-    }
+    static boolean validApiKey(String s){return s!=null&&!s.isEmpty()&&s.length()<=128&&s.matches("[A-Za-z0-9_-]+");}
     static final class Reply {
         final int status;
         final byte[] data;
@@ -111,6 +108,9 @@ final class CloudTransport {
         for(int i=0;i<s.length();i++){
             char ch=s.charAt(i);
             if(ch=='\\'||ch=='"')b.append('\\').append(ch);
+            else if(ch=='\n')b.append("\\n");
+            else if(ch=='\r')b.append("\\r");
+            else if(ch=='\t')b.append("\\t");
             else if(ch<0x20)b.append(String.format("\\u%04x",(int)ch));
             else b.append(ch);
         }
@@ -127,32 +127,42 @@ final class CloudTransport {
             return new String(r.data,StandardCharsets.UTF_8);
         }finally{c.disconnect();}
     }
-    static String exchangeGoogleTokenJson(String apiKey,String authDomain,String googleIdToken) throws IOException {
-        if(apiKey==null||apiKey.isEmpty()||apiKey.length()>128||!validAuthDomain(authDomain)||
-                googleIdToken==null||googleIdToken.isEmpty()||googleIdToken.length()>6800)throw new IOException();
-        String endpoint="https://identitytoolkit.googleapis.com/v1/accounts:signInWithIdp?key="+
-                URLEncoder.encode(apiKey,"UTF-8");
-        return exchangeGoogleTokenJson((HttpsURLConnection)new URL(endpoint).openConnection(),authDomain,googleIdToken);
+    static Reply firebaseCall(String method,String apiKey,String json,boolean chineseLocale) throws IOException {
+        if(!validApiKey(apiKey)||json==null||json.length()>12000)throw new IOException();
+        switch(method){
+            case "signInWithPassword":
+            case "signUp":
+            case "sendOobCode":
+            case "lookup":
+                break;
+            default:throw new IOException();
+        }
+        String url=IDENTITY_API+method+"?key="+URLEncoder.encode(apiKey,"UTF-8");
+        return firebasePost((HttpsURLConnection)new URL(url).openConnection(),"application/json",json,chineseLocale);
     }
-    static String exchangeGoogleTokenJson(HttpsURLConnection c,String authDomain,String googleIdToken) throws IOException {
-        if(!validAuthDomain(authDomain)||googleIdToken==null||googleIdToken.isEmpty()||
-                !c.getURL().toString().startsWith("https://identitytoolkit.googleapis.com/v1/accounts:signInWithIdp?key="))
-            throw new IOException();
+    static Reply refreshIdToken(String apiKey,String refreshToken) throws IOException {
+        if(!validApiKey(apiKey)||refreshToken==null||refreshToken.isEmpty()||refreshToken.length()>4096)throw new IOException();
+        String url=TOKEN_API+URLEncoder.encode(apiKey,"UTF-8");
+        String body="grant_type=refresh_token&refresh_token="+URLEncoder.encode(refreshToken,"UTF-8");
+        return firebasePost((HttpsURLConnection)new URL(url).openConnection(),"application/x-www-form-urlencoded",body,false);
+    }
+    static Reply firebasePost(HttpsURLConnection c,String contentType,String body,boolean chineseLocale) throws IOException {
+        String target=c.getURL().toString();
+        if(!target.startsWith(IDENTITY_API)&&!target.startsWith(TOKEN_API))throw new IOException();
         try{
             c.setInstanceFollowRedirects(false);c.setUseCaches(false);
             c.setConnectTimeout(8000);c.setReadTimeout(12000);
             c.setRequestMethod("POST");c.setDoOutput(true);
-            c.setRequestProperty("Content-Type","application/json");
             c.setRequestProperty("Accept","application/json");
-            String postBody="id_token="+URLEncoder.encode(googleIdToken,"UTF-8")+"&providerId=google.com";
-            String payload="{\"postBody\":\""+jsonEscape(postBody)+
-                    "\",\"requestUri\":\"https://"+authDomain+"/__/auth/handler\",\"returnSecureToken\":true}";
-            byte[] bytes=payload.getBytes(StandardCharsets.UTF_8);
+            c.setRequestProperty("Content-Type",contentType);
+            if(chineseLocale)c.setRequestProperty("X-Firebase-Locale","zh-CN");
+            byte[] bytes=body.getBytes(StandardCharsets.UTF_8);
             c.setFixedLengthStreamingMode(bytes.length);
             try(OutputStream out=c.getOutputStream()){out.write(bytes);}
-            Reply r=read(c,131072);
-            if(r.status!=200)throw new IOException();
-            return new String(r.data,StandardCharsets.UTF_8);
+            int status=c.getResponseCode();
+            InputStream stream=status==200?c.getInputStream():c.getErrorStream();
+            if(stream==null)return new Reply(status,new byte[0]);
+            return new Reply(status,readStream(stream,status==200?131072:16384));
         }finally{c.disconnect();}
     }
     static String createAndroidTicketJson(String firebaseIdToken,String challenge) throws IOException {
@@ -180,16 +190,19 @@ final class CloudTransport {
             return new String(r.data,StandardCharsets.UTF_8);
         }finally{c.disconnect();}
     }
-    private static Reply read(HttpsURLConnection c,int maxBytes)throws IOException {
-            int status=c.getResponseCode();
-            if(status!=200)return new Reply(status,new byte[0]);
-            try(InputStream in=c.getInputStream();ByteArrayOutputStream result=new ByteArrayOutputStream()){
-                byte[] block=new byte[8192];int n;
-                while((n=in.read(block))!=-1){
-                    if(result.size()+n>maxBytes)throw new IOException();
-                    result.write(block,0,n);
-                }
-                return new Reply(status,result.toByteArray());
+    private static byte[] readStream(InputStream in,int maxBytes)throws IOException {
+        try(InputStream s=in;ByteArrayOutputStream result=new ByteArrayOutputStream()){
+            byte[] block=new byte[8192];int n;
+            while((n=s.read(block))!=-1){
+                if(result.size()+n>maxBytes)throw new IOException();
+                result.write(block,0,n);
             }
+            return result.toByteArray();
+        }
+    }
+    private static Reply read(HttpsURLConnection c,int maxBytes)throws IOException {
+        int status=c.getResponseCode();
+        if(status!=200)return new Reply(status,new byte[0]);
+        return new Reply(status,readStream(c.getInputStream(),maxBytes));
     }
 }

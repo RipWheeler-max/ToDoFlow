@@ -13,6 +13,14 @@
 3. 预览并发布到原官网，保持公开访问。发布后从项目根目录执行 `python3 release/verify.py`，匿名获取首页、清单和各安装包，确认平台、显示版本、文件名、长度、SHA-256 均匹配。核验失败要明确记录，不能通知用户按新版测试。保留上一个完整站点版本以便恢复。
 4. 记录实际发布所用的 Git 提交、版本标签和校验结果，把真实下载地址和测试要点发给用户。
 
+## 0.4.6 · 2026 年 12 月 28 日 · 仅更新 Android（桌面保持 0.4.5）
+
+遵循各端独立版本规则：本次仅迭代并重新构建 **Android `0.4.6`（版本码 `406`）**，Windows x64 与 macOS arm64 保持 `0.4.5` 不变（沿用上一轮已校验的 `0.4.5` ZIP 包挂载到同一 Release 页，方便下载且不误触发桌面更新提醒）。
+
+- 发布页：[v0.4.6-preview.1](https://github.com/RipWheeler-max/ToDoFlow/releases/tag/v0.4.6-preview.1)（删除旧 `v0.4.5-preview.1` Release）。
+- 移除原生 Google Credential Manager，改为应用内邮箱登录（未注册自动注册并发送验证邮件，免跳转浏览器，支持重发验证与忘记密码）。
+- [Android 0.4.6 校验清单](v0.4.6.json) · 桌面 `0.4.5` 校验值见 [v0.4.5.json](v0.4.5.json)。
+
 ## 0.4.5 · 2026 年 12 月 28 日 · GitHub Releases 唯一开发版
 
 按开发阶段规则，本版构建后直接替换 GitHub Releases（仅保留 [v0.4.5-preview.1](https://github.com/RipWheeler-max/ToDoFlow/releases/tag/v0.4.5-preview.1)，删除 `v0.4.4-preview.1` Release）。
