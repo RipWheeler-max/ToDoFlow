@@ -260,6 +260,9 @@ function isolated(t){
  const mail={sent:[],codes:new Map()}
  t.mock.method(globalThis,'fetch',async(url,request)=>{
    assert.equal(request.redirect,'manual')
+   if(url==='https://api.cloudflare.com/client/v4/graphql'){
+     return mail.analytics(request)
+   }
    if(mail.unreachable)throw new TypeError('network')
    if(url==='https://identitytoolkit.googleapis.com/v1/accounts:sendOobCode?key=fixture'){
      mail.sent.push(JSON.parse(request.body))
@@ -356,6 +359,39 @@ test('认证服务重定向或网络出错时拒绝继续并清理未发出的�
   assert.equal(db.prepare('SELECT COUNT(*) n FROM report_links').get().n,0)
   assert.equal(db.prepare('SELECT COUNT(*) n FROM report_owner').get().n,0)
  }
+})
+test('只有验证后的所有者可以触发用量查询，报表不含令牌，分析故障不影响登录',async t=>{
+ const {post,request,issueCode,token,db,mail,env}=ownerFixture(t)
+ Object.assign(env,{CF_ACCOUNT:'b'.repeat(32),CF_ANALYTICS_TOKEN:'fixture-read-only'})
+ const auth=body=>post('auth/admin',body)
+ let queries=0
+ mail.analytics=({headers})=>{
+   queries++
+   assert.equal(headers.Authorization,'Bearer '+env.CF_ANALYTICS_TOKEN)
+   if(queries===2)throw new TypeError('offline')
+   return Response.json({data:{viewer:{accounts:[{
+     workersInvocationsAdaptive:[{sum:{requests:340,errors:2}}],
+     d1AnalyticsAdaptiveGroups:[{sum:{rowsRead:910,rowsWritten:12}}]
+   }]}}})
+ }
+ const nonce=await request()
+ assert.equal((await auth({token:token('ordinary')})).status,403)
+ assert.equal((await auth({nonce,code:'invalid'})).status,403)
+ assert.equal(queries,0)
+ const mailLogin=await auth({nonce,code:issueCode('first')})
+ assert.equal(mailLogin.status,200)
+ const data=await mailLogin.json()
+ assert.deepEqual(data.snapshot.usage,{requests:340,errors:2,reads:910,writes:12})
+ for(const field of [env.CF_ACCOUNT,env.CF_ANALYTICS_TOKEN,env.OWNER_EMAIL,nonce]){
+   assert.ok(!JSON.stringify(data).includes(field))
+ }
+ const googleLogin=await auth({token:token('first',{email:env.OWNER_EMAIL})})
+ assert.equal(googleLogin.status,200)
+ const {snapshot}=await googleLogin.json()
+ assert.equal(queries,2)
+ assert.equal(snapshot.usage,null)
+ assert.equal(snapshot.ranges[30].total.verified,0)
+ assert.equal(db.prepare('SELECT count(*) n FROM report_owner').get().n,1)
 })
 test('后台过期链接、配置冲突和投递失败均不产生授权',async t=>{
  const {post,env,request,issueCode,db,mail}=ownerFixture(t)

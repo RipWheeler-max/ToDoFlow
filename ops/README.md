@@ -4,6 +4,12 @@
 
 本地 `.owner/ToDoFlow-Admin.html` 是离线快照，操作系统用户目录只允许本人访问。文件本身没有登录保护，不应复制到官网、提交 Git 或转发。需要新快照时，将可信的汇总 JSON 通过标准输入交给 `node ops/build.mjs`。在线后台和本机快照都可以刷新 GitHub 公开数据。刷新云端快照需要重新验证身份。
 
+## 邮件登录排障
+
+2026 年 12 月 23 日，所有者已在正式环境完成首次绑定。邮箱未收到时先查垃圾邮件，并核对发送时间和项目名。打开已使用或过期的链接无法重新登录。不要转发邮件、粘贴链接给维护者或反复申请。
+
+按 [Firebase 发信限制](https://firebase.google.com/docs/auth/limits)，Spark 的邮件链接登录每日限发 5 封，注册邮箱验证与重置密码分别计数。发信成功不等于进了收件箱。需要再次查看报表时，可用已绑定的同一 Google 账号登录。
+
 ## 读数方法
 
 | 指标 | 计数和限制 |
@@ -20,6 +26,8 @@
 
 ## 费用与额度
 
+- Cloudflare 控制台可手工核对数据。选择当前账号，打开 Workers & Pages，查看今天的请求数。再打开 D1 数据库列表，选择「每日」，查看已读取行数、已写入行数和总存储量。每日用量从 UTC 零点累计。不要用项目概览的滚动 24 小时查询次数代替读写行数。
+- 自动读取只需要当前账号的 [Account Analytics · Read](https://developers.cloudflare.com/analytics/graphql-api/getting-started/authentication/api-token-auth/)。令牌仅作为后端密钥 CF_ANALYTICS_TOKEN 保存。切勿将它写入明文环境变量、浏览器脚本、离线快照或 Git。更新后需重新登录后台取得新快照，在「费用与额度」对照控制台。点「刷新 GitHub」不会刷新用量。
 - 70%、85%、95% 和 100% 为后台提示线。接近上限先检查轮询、错误重试、异常点击和报表频次。达到上限时优先保留本机编辑与导出，不自动升级套餐。预警显示在后台，不向外发消息。
 - Workers 请求和 D1 读写按 Cloudflare 账号汇总，需要只读分析权限。单库占用取自 D1 返回的元数据。Firebase 发信量与 Sites 积分若未接入会显示为缺失，需对照平台控制台。统计存在延迟，不能用来确认账单。
 - 2026 年 12 月 21 日核对的参考来源包括 [Workers 限额](https://developers.cloudflare.com/workers/platform/limits/)、[D1 定价](https://developers.cloudflare.com/d1/platform/pricing/)、[D1 限制](https://developers.cloudflare.com/d1/platform/limits/)、[D1 分析接口](https://developers.cloudflare.com/d1/observability/metrics-analytics/)、[Firebase 限额](https://firebase.google.com/docs/auth/limits)和 [Sites 用量与收费](https://learn.chatgpt.com/docs/sites/usage-and-cost)。平台政策可能调整，每次发布要复核。

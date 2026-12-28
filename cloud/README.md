@@ -4,7 +4,7 @@
 
 ## 当前生产配置
 
-2026 年 12 月 21 日在独立账号下通过 Cloudflare 控制台部署单文件模块。Workers Free 与 Firebase Spark 未升级。D1 绑定 DB，已核实 9 张业务表、4 个业务索引和 d1_migrations 的 4 条文件记录。项目域名已加入 Firebase 授权列表。EVENT_LIMITER 限制统计请求，每个来源每分钟 30 次。已关闭 Worker 调用日志，每天 03:17 UTC 执行过期数据清理。
+2026 年 12 月 21 日在独立账号下通过 Cloudflare 控制台部署单文件模块。Workers Free 与 Firebase Spark 未升级。D1 绑定 DB，12 月 23 日核实 11 张业务表与 d1_migrations 的 5 条记录（0000 至 0004）。所有者已通过一次性邮件验证并完成唯一绑定。项目域名已加入 Firebase 授权列表。EVENT_LIMITER 限制统计请求，每个来源每分钟 30 次。已关闭 Worker 调用日志，每天 03:17 UTC 执行过期数据清理。
 
 下文的首次部署流程针对新环境。维护现有库时先列出待迁移文件，只执行新增部分。原有环境变量、绑定和管理员密钥须在变更前后分别核对。
 

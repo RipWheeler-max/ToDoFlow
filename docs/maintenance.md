@@ -1,6 +1,6 @@
 # ToDoFlow 维护交接 · 0.4.0
 
-截至 2026 年 12 月 21 日，官网安装包和旧服务为 0.3.3，[0.4.0 云服务](https://todoflow-cloud.roguesky029.workers.dev/)已独立部署并进入验收，当前开发分支为 feat/owner-insights-sync。Android、Windows 和 macOS 已用新地址构建并逐包核验。iOS 暂停。旧 Swift 项目在仓库外，保持独立。
+截至 2026 年 12 月 23 日，官网安装包和旧服务为 0.3.3，[0.4.0 云服务](https://todoflow-cloud.roguesky029.workers.dev/)已独立部署并进入验收，当前开发分支为 feat/owner-insights-sync。Android、Windows 和 macOS 已用新地址构建并逐包核验。iOS 暂停。旧 Swift 项目在仓库外，保持独立。
 
 ## 接手时先看
 
@@ -27,6 +27,12 @@
 - 执行 `node release/check-docs.mjs`，再运行[回归测试](../cloud/README.md)。区分通过、失败、受环境限制及未实机验证。测试数据只写入临时目录或内存库。
 - 依照[发布步骤](../release/README.md)校验签名、版本、归档内容、下载和升级提醒。未完成云端验证前，保留原官网和已发布的标签。发布成功需要线上回读验证。
 
+## 2026 年 12 月 23 日验收
+
+- 已在 Cloudflare 确认 12 月 21 日 19:00（北京时间）部署的邮件修复版接收全部流量。所有者使用真实邮件完成首次登录。只读查询确认，申请前、申请后、验证后的管理员数依次为 0、0、1，有效待验证链接数依次为 0、1、0。无需重新绑定。邮件可能被 Gmail 归入垃圾邮件。
+- 线上共 11 张业务表、5 条迁移记录。排障时只查记录数量，不输出 UID、摘要、邮箱或登录链接。不要清空 report_owner，不要新建同名服务或重放旧迁移。
+- 管理员验证和普通清单登录分开记录。进入报表不会自动创建清单或计入云同步活跃账号。控制台用量含验收请求，不能用来推算用户数量。
+
 ## 当前待办
 
-Cloudflare 邮箱已验证，使用 Workers Free 与 Firebase Spark。Worker 和 D1 均名为 todoflow-cloud，DB 已绑定。迁移 0000 至 0004 已登记并核对。最后一项含所有者绑定和一次性登录请求。首次登录后核对 report_owner 恰有一行，无需读取摘要。切勿清空该表来处理登录失败。不要新建同名服务或重放旧迁移。登录域名已获授权。[后台邮件入口](https://todoflow-cloud.roguesky029.workers.dev/?admin)已上线，等待所有者亲自验证。检查所有者 UID、只读用量权限、跨账号隔离、真实 Google 与邮箱登录、验证邮件和密码重置、设备互相修改、离线补传、撤销与升级。完成验收后再切换官网。
+Cloudflare 邮箱已验证，使用 Workers Free 与 Firebase Spark。Worker 和 D1 均名为 todoflow-cloud，DB 已绑定。登录域名已获授权。[后台邮件入口](https://todoflow-cloud.roguesky029.workers.dev/?admin)已启用。仍需核对后台只读用量、普通用户之间的隔离、Google 与邮箱登录、注册验证与密码重置、设备互相修改、离线补传、撤销与升级。完成验收后再切换官网。
