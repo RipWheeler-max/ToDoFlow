@@ -1,6 +1,6 @@
 <div align="center">
 
-**Android 0.4.2 本地候选版**　登录后由同一手机的应用验证浏览器返回结果。设置显示 Google 昵称及头像。尚未上线，官网安卓测试包仍为 0.4.1。
+**Android 0.4.2 官网测试版**　登录后由同一手机的应用验证浏览器返回结果。设置显示 Google 昵称及头像。[官网安卓下载区](https://todoflow-next.teal-quail-5634.chatgpt.site/#android)已提供 0.4.2，可覆盖安装 0.4.1。
 
   <img src="client/public/icon-512.png" width="92" alt="ToDoFlow">
   <h1>ToDoFlow</h1>

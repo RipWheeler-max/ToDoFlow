@@ -1,8 +1,8 @@
 # ToDoFlow 云清单 · 0.4.0
 
-## Android 0.4.2 登录变更（未部署）
+## Android 0.4.2 登录变更（已部署）
 
-在既有 0000 至 0004 后追加 0005_android.sql，再部署 Worker。原有接口不依赖新字段。仅 Android 0.4.2 使用 /android/login、/android/return、/v1/auth/android-login 和 /v1/auth/android-redeem。回到应用后凭本机随机值和一次性票据共同领取，三分钟有效，接受后立即删除临时记录。后台每日清理未领取的过期资料。修改服务域名时同步更新 AndroidManifest.xml 及应用链接，使用 cloud/target.mjs 检查。实际生产状态以部署记录为准。
+2026 年 12 月 24 日已在现有 D1 应用 0005_android.sql，核对共 6 条迁移记录及新增的可空字段 android_profile。Worker 由 d0be78c2 更新为 c65ba178，生产流量为 100%，原数据库、限流绑定和变量名保持不变。原有接口不依赖新字段。仅 Android 0.4.2 使用 /android/login、/android/return、/v1/auth/android-login 和 /v1/auth/android-redeem。回到应用后凭本机随机值和一次性票据共同领取，三分钟有效，接受后立即删除临时记录。后台每日清理未领取的过期资料。修改服务域名时同步更新 AndroidManifest.xml 及应用链接，使用 cloud/target.mjs 检查。实际生产状态以部署记录为准。
 
 **部署状态**　[0.4.0 云清单](https://todoflow-cloud.roguesky029.workers.dev/)已部署，正在验收。[公众服务 0.3.3](https://todoflow-cloud.teal-quail-5634.chatgpt.site/) 和[下载站](https://todoflow-next.teal-quail-5634.chatgpt.site/)仍保留。原私人同步站已取消，不再构建或部署。正式切换前先确认旧数据导出和回退路径。
 
@@ -37,7 +37,7 @@ node --test cloud/*.test.mjs ops/*.test.mjs
 
 1. 核对自有账号使用 Workers Free，Firebase 项目使用 Spark。不要添加支付方式。新建名为 todoflow-cloud 的 D1，记录数据库 ID 和账户 ID。确认同名 Worker 和数据库的归属，不能覆盖其他项目。
 2. 在独立的本机环境变量文件 .owner/cloud.env 中配置 CF_ACCOUNT、D1_ID、FIREBASE_PROJECT、FIREBASE_APP、FIREBASE_KEY。后三项来自 Firebase Web 应用公开配置。不要放入服务账号私钥。生成的 cloud/wrangler.local.json 不进 Git。该脚本只生成配置，不执行远程变更。
-3. 运行下列命令。先在本地试迁移，再核对远程数据库目标与待执行清单。首次上线使用新空库。迁移目录按 0000 至 0004 顺序追加，禁止覆盖历史 SQL。
+3. 运行下列命令。先在本地试迁移，再核对远程数据库目标与待执行清单。首次上线使用新空库。迁移目录按 0000 至 0005 顺序追加，禁止覆盖历史 SQL。
 
 ```sh
 node --env-file=.owner/cloud.env cloud/standalone.mjs
