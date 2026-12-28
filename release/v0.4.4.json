@@ -1,0 +1,20 @@
+{
+  "version": "0.4.4",
+  "packages": {
+    "win": {
+      "file": "ToDoFlow-Windows-x64-0.4.4.zip",
+      "size": 9028668,
+      "sha256": "f98d0f7ac31082fc57eab80f4132aeedb51a59e8983df8d53255d2979e6e8706"
+    },
+    "mac": {
+      "file": "ToDoFlow-macOS-arm64-0.4.4.zip",
+      "size": 6356965,
+      "sha256": "8af298bd399e6eb27991835bcd5466aaeec0fb17fb4f4c36aa7c8ecf79987872"
+    },
+    "apk": {
+      "file": "ToDoFlow-Android-0.4.4.apk",
+      "size": 311866,
+      "sha256": "0fed0c4597c84f46f399986f74359ddf0241d5ae4137c2501b62117d8770926d"
+    }
+  }
+}

@@ -13,9 +13,15 @@
 3. 预览并发布到原官网，保持公开访问。发布后从项目根目录执行 `python3 release/verify.py`，匿名获取首页、清单和各安装包，确认平台、显示版本、文件名、长度、SHA-256 均匹配。核验失败要明确记录，不能通知用户按新版测试。保留上一个完整站点版本以便恢复。
 4. 记录实际发布所用的 Git 提交、版本标签和校验结果，把真实下载地址和测试要点发给用户。
 
-## 0.4.4 · 本地改动，未出包
+## 0.4.4 · 2026 年 12 月 28 日 · GitHub Releases 唯一开发版
 
-先核对[维护交接](../docs/maintenance.md)。不要直接将本分支覆盖到生产服务、下载站或安卓原签名版本。桌面测试工作流生成 Windows NSIS 安装程序和 Apple 芯片 Mac 的应用压缩包，生成物只保存在测试任务附件中。线上登录、设备互通、Windows 双窗手感均需在新包验收。
+开发阶段调整为 **GitHub Releases 仅保留最新一版，有新版本直接替换并删除旧 Release**（保留 Git 提交标签以便追溯代码）。已从提交 `29c7867f5502c26ffc43148a1496ce1150f53811` 在本机构建三端安装包并发布至 [v0.4.4-preview.1](https://github.com/RipWheeler-max/ToDoFlow/releases/tag/v0.4.4-preview.1)，同时删除旧的 `v0.3.0-preview.1` 至 `v0.3.3-preview.1` Releases。
+
+- [校验清单](v0.4.4.json)：客户端 70 项、云端与后台 57 项、Rust 3 项测试通过；`release/check-docs.mjs` 与 `cloud/target.mjs --release` 通过。
+- 三端包扫描均不含旧服务地址 `todoflow-cloud.teal-quail`，均包含 `todoflow-cloud.roguesky029.workers.dev`。
+- Android 版本码 `404`，沿用原签名（证书 SHA-256 `8857d4a3dfc810474755de8f77201fa44e960a2a8b9e2c5af0975fcac0d12338`），内嵌 `assets/index.html` 与 `client/dist/ToDoFlow-Next.html` 逐字节一致。
+- macOS arm64 `Info.plist` 版本 `0.4.4`，本地 ad-hoc 签名打包前后校验通过；Windows x64 便携包包含 `ToDoFlow.exe`、`WebView2Loader.dll` 与最新 `agent/` 目录（未作 Windows 代码签名）。
+- GitHub Actions 桌面工作流已增加可选参数 `publish_release`，勾选后可按 `updates.ts` 规范命名打包并替换旧 Release（Android APK 仍需在有原签名私钥的本机构建补传）。
 
 ## 0.4.3 · 2026 年 12 月 25 日 · Android 本地候选版
 

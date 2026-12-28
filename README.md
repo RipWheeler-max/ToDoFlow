@@ -11,7 +11,7 @@ ToDoFlow 是一款开源的多级待办应用。桌面版像文件夹一样逐�
 
 ## 0.4.4 开发分支
 
-本分支尚未发布。三端共用登录和同步服务，桌面工具栏新增「今天」。以[使用指南](docs/guide.md)和[维护交接](docs/maintenance.md)为准。下方为 0.4.0 基线保留的历史下载记录。
+本分支已发布至 [GitHub Releases（v0.4.4-preview.1）](https://github.com/RipWheeler-max/ToDoFlow/releases/tag/v0.4.4-preview.1)，开发阶段仅保留最新一版，不再在 GitHub Releases 保留旧版。三端共用登录和同步服务，桌面工具栏新增「今天」。以[使用指南](docs/guide.md)和[维护交接](docs/maintenance.md)为准。下方为 0.4.0 基线保留的历史下载记录。
 
 ## 版本与进度
 

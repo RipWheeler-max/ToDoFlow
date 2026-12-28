@@ -1,6 +1,11 @@
 name: Desktop test packages
 on:
   workflow_dispatch:
+    inputs:
+      publish_release:
+        description: Replace GitHub Releases with this version (keeps only the latest release)
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -46,6 +51,13 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
+      - id: meta
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(node -p "require('./client/package.json').version")"
+          echo "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'
+          echo "version=$version" >> "$GITHUB_OUTPUT"
       - run: rustup target add ${{ matrix.target }}
       - run: npm install --no-audit --no-fund
         working-directory: client
@@ -55,18 +67,27 @@ jobs:
         working-directory: client/src-tauri
       - run: npm run tauri -- build --target ${{ matrix.target }} --bundles ${{ matrix.bundle }}
         working-directory: client
-      - name: Collect Windows installer
+      - name: Collect Windows packages
         if: runner.os == 'Windows'
         shell: pwsh
+        env:
+          APP_VERSION: ${{ steps.meta.outputs.version }}
         run: |
           $ErrorActionPreference = 'Stop'
-          New-Item -ItemType Directory -Path packages
+          New-Item -ItemType Directory -Path packages | Out-Null
           $setup = @(Get-ChildItem -Path 'client/src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*.exe')
           if ($setup.Count -ne 1) { throw 'Expected one NSIS executable' }
           Copy-Item -LiteralPath $setup[0].FullName -Destination 'packages/ToDoFlow-Windows-x64-setup.exe'
+          $stage = New-Item -ItemType Directory -Path 'stage/ToDoFlow' -Force
+          Copy-Item -LiteralPath 'client/src-tauri/target/x86_64-pc-windows-msvc/release/todoflow-next.exe' -Destination (Join-Path $stage 'ToDoFlow.exe')
+          Copy-Item -LiteralPath 'client/src-tauri/target/x86_64-pc-windows-msvc/release/WebView2Loader.dll' -Destination (Join-Path $stage 'WebView2Loader.dll')
+          Copy-Item -LiteralPath 'client/src-tauri/agent' -Destination (Join-Path $stage 'agent') -Recurse
+          Compress-Archive -Path $stage -DestinationPath "packages/ToDoFlow-Windows-x64-$env:APP_VERSION.zip" -Force
       - name: Collect macOS app and preserve bundle permissions
         if: runner.os == 'macOS'
         shell: bash
+        env:
+          APP_VERSION: ${{ steps.meta.outputs.version }}
         run: |
           set -euo pipefail
           mkdir -p packages
@@ -74,10 +95,51 @@ jobs:
           test -d "$app"
           codesign --force --deep --sign - "$app"
           codesign --verify --deep --strict "$app"
-          ditto -c -k --keepParent "$app" packages/ToDoFlow-macOS-arm64.zip
+          ditto -c -k --keepParent "$app" "packages/ToDoFlow-macOS-arm64-${APP_VERSION}.zip"
       - uses: actions/upload-artifact@v4
         with:
           name: ToDoFlow-test-${{ matrix.label }}-${{ github.run_number }}
           path: packages/*
           if-no-files-found: error
           retention-days: 7
+  publish:
+    if: inputs.publish_release
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          pattern: ToDoFlow-test-*
+          merge-multiple: true
+      - name: Replace GitHub Releases with latest desktop packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(node -p "require('./client/package.json').version")"
+          echo "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'
+          tag="v${version}-preview.1"
+          win="artifacts/ToDoFlow-Windows-x64-${version}.zip"
+          mac="artifacts/ToDoFlow-macOS-arm64-${version}.zip"
+          test -s "$win" && test -s "$mac"
+          if gh release view "$tag" --repo "$REPO" >/dev/null 2>&1; then
+            gh release upload "$tag" "$win" "$mac" --repo "$REPO" --clobber
+          else
+            gh release create "$tag" "$win" "$mac" --repo "$REPO" --target "$SHA" --title "ToDoFlow ${version} · 开发版" --prerelease --notes "开发阶段仅保留最新 GitHub Release（提交 \`${SHA}\`）。Android APK 需使用原签名私钥在本地构建并补传。"
+          fi
+          old_tags="$(gh release list --repo "$REPO" --limit 100 --json tagName --jq '.[].tagName')"
+          for old in $old_tags; do
+            if [ "$old" != "$tag" ]; then
+              gh release delete "$old" --repo "$REPO" --yes
+            fi
+          done
