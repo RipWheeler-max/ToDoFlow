@@ -39,7 +39,7 @@ export function CloudPanel({locked,revision}:{locked:boolean,revision:number}){
   })
  }
  return <section className="profilePanel cloudPanel">
-  <p>{emailWeb?'已使用邮箱登录。在应用中输入相同邮箱和 ToDoFlow 密码即可同步。外观和图片保留在本机。':'这是原登录方式下的清单。请先导出备份，再用新邮箱账号登录并恢复，两个空间不会自动合并。'}</p>
+  <p>{emailWeb?'在应用中选择「立即登录」，使用同一账号授权即可同步。外观和图片保留在本机。':'这是原登录方式下的清单。请先导出备份，再用新邮箱账号登录并恢复，两个空间不会自动合并。'}</p>
   <button className="serverLine" disabled={working} onClick={()=>copy(location.origin+'/','已复制云清单网址')}><Cloud/><span className="grow">复制云清单网址</span><Copy/></button>
   <details onToggle={e=>{if(e.currentTarget.open)void run(reload);else{reveal(null);report('')}}}>
    <summary><Monitor/>{emailWeb?'管理设备与旧版授权':'连接设备'}<ChevronDown/></summary>

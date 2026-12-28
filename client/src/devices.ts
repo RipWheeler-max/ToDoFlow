@@ -1,4 +1,4 @@
-export const cloudEndpoint='https://todoflow-cloud.teal-quail-5634.chatgpt.site/v1/sync'
+export const cloudEndpoint='https://todoflow-cloud.roguesky029.workers.dev/v1/sync'
 export const validKey=(key:string)=>/^tfd_[a-f0-9]{64}$/.test(key)
 export function deviceScope(value:unknown){
   if(typeof value!=='string'||!/^[a-f0-9]{64}$/.test(value))throw Error('无法确认账号空间，请稍后重新连接')
@@ -8,10 +8,17 @@ export function refreshDelay(quietMs:number){
   return quietMs<60_000?10_000:quietMs<300_000?30_000:180_000
 }
 export type AndroidBridge={
+  appearance?:(dark:boolean,theme:number)=>void
   save:(json:string)=>void
   service:(id:string,action:string,json:string)=>void
   openRelease:(github:boolean)=>void
   openCloud:()=>void
+  pair:(challenge:string)=>void
+  loginTicket:()=>string
+  endLogin:()=>void
+  setProfile:(key:string,profile:string)=>void
+  currentProfile:()=>string
+  avatar:(id:string)=>void
   currentKey:()=>string
   useKey:(key:string)=>void
   sync:(id:string,key:string,body:string|null,known:number)=>void

@@ -1,0 +1,10 @@
+{
+  "version": "0.4.3",
+  "packages": {
+    "apk": {
+      "file": "ToDoFlow-Android-0.4.3.apk",
+      "size": 307770,
+      "sha256": "3cd87bf3c7d8d1c040fa2cccfcb02e316cc1dd5887f8b30ce6ec370e6c14363b"
+    }
+  }
+}

@@ -5,6 +5,15 @@ import {checkItems,type SyncItem as Item} from './compat/workspace.ts'
 const same = (a:Item,b:Item)=> (Object.keys(a) as (keyof Item)[]).every(k=>a[k]===b[k])
 export function combine(base:Item[],mine:Item[],theirs:Item[]):Item[]|null {
   const old=checkItems(base),local=checkItems(mine),remote=checkItems(theirs)
+  // A pre-0.4.3 import may have tied ranks. The next edit renumbers every
+  // row in stable display order. Compare those positions on all three sides
+  // so a real move still fails the rank check. Dense ranks end this branch.
+  if(new Set(base.map(t=>t.rank)).size!==base.length){
+    const ordered=(rows:Item[])=>rows.slice().sort((a,b)=>a.rank-b.rank).map((row,rank)=>({...row,rank}))
+    const right=ordered(theirs)
+    const result=combine(ordered(base),ordered(mine),right)
+    return result===right?theirs:result
+  }
   const changed=(version:Map<string,Item>)=>{
     const ids=new Set<string>()
     for(const [id,t] of old){

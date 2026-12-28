@@ -21,7 +21,7 @@ export function dragCard(e:ReactPointerEvent,id:string,apply:(a:Action)=>unknown
     dragging=true
     ghost=row.cloneNode(true) as HTMLElement
     ghost.classList.add('ghost')
-    ghost.style.cssText='width:'+box.width+'px;height:'+box.height+'px;left:'+box.left+'px;top:'+box.top+'px;'
+    Object.assign(ghost.style,{width:box.width+'px',height:box.height+'px',left:box.left+'px',top:box.top+'px'}) // keep item color and depth
     const host=row.closest('main')||document.body
     host.append(ghost);row.classList.add('lifted')
     document.body.classList.add('dragging')

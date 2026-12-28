@@ -1,5 +1,5 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="local.todoflow.next" android:versionCode="303" android:versionName="0.3.3">
+    package="local.todoflow.next" android:versionCode="404" android:versionName="0.4.4">
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35" />
     <application android:label="ToDoFlow" android:icon="@drawable/app_icon"
@@ -8,10 +8,17 @@
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
         <activity android:name=".MainActivity" android:exported="true"
             android:configChanges="screenSize|orientation|keyboardHidden|uiMode|smallestScreenSize"
-            android:launchMode="singleTop" android:windowSoftInputMode="adjustResize">
+            android:launchMode="singleTask" android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="https" android:host="todoflow-cloud.roguesky029.workers.dev"
+                    android:path="/android/return"/>
             </intent-filter>
         </activity>
     </application>

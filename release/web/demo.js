@@ -146,3 +146,19 @@ function results(){
 $('#search').onclick=()=>{$('#find input').value='';results();find.showModal();$('#find input').focus()}
 $('#find input').oninput=results
 draw()
+
+// Keep the download independent of reporting. A link click is not an installation.
+for(const link of document.querySelectorAll('a.download')){
+  link.addEventListener('click',event=>{
+    if(!event.isTrusted||event.defaultPrevented||location.protocol!=='https:')return
+    const file=link.getAttribute('href')?.split('/').pop()
+    const match=/^ToDoFlow-(Windows-x64|macOS-arm64|Android)-(\d+\.\d+\.\d+)\.(?:zip|apk)$/.exec(file||'')
+    const target=document.getElementById('cloud-login')
+    if(!match||!target)return
+    const body=JSON.stringify({platform:match[1].split('-')[0],version:match[2]})
+    void fetch(new URL('/v1/download',target.href),{
+      method:'POST',body,mode:'no-cors',credentials:'omit',redirect:'error',keepalive:true,
+      referrerPolicy:'strict-origin'
+    }).catch(()=>{})
+  })
+}

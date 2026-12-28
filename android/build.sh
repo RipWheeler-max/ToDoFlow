@@ -8,7 +8,7 @@ cd "$(dirname "$0")/.."
 export PATH="$JAVA_HOME/bin:$PATH"
 sign="${TODOFLOW_SIGN_DIR:-$PWD/.signing}"
 out="$PWD/android/build"
-version=$(node -p "require('./client/package.json').version")
+version=$(node -p "require('./android/version.json').version")
 apk="$out/ToDoFlow-Android-$version.apk"
 mkdir -p "$out" "$sign"
 if [[ "${1:-}" == --init-key ]]; then
@@ -18,6 +18,8 @@ if [[ "${1:-}" == --init-key ]]; then
 fi
 test -s "$sign/android.p12" && test -s "$sign/android.pass" || { echo 'Missing signing identity'; exit 1; }
 grep -Fq "android:versionName=\"$version\"" android/AndroidManifest.xml
+code=$(node -p "require('./android/version.json').code")
+grep -Fq "android:versionCode=\"$code\"" android/AndroidManifest.xml
 tmp=$(mktemp -d "$out/work.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT
 mkdir -p "$tmp/assets" "$tmp/classes" "$tmp/res/drawable-nodpi"

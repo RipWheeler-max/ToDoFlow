@@ -25,6 +25,52 @@ public final class MainActivity extends Activity {
     private static final int OPEN=10, SAVE=11;
     private static final String PAGE="https://appassets.androidplatform.net/index.html?preview=android";
     private WebView view;
+    private int safeLeft, safeTop, safeRight, safeBottom;
+
+    private void publishInsets(){
+        if(isFinishing()||isDestroyed()||!PAGE.equals(view.getUrl()))return;
+        String js="(()=>{const s=document.documentElement.style;["+
+            safeLeft+","+safeTop+","+safeRight+","+safeBottom+
+            "].forEach((px,i)=>s.setProperty('--tf-'+['left','top','right','bottom'][i],Math.ceil(px/window.devicePixelRatio)+'px'))})()";
+        view.evaluateJavascript(js,null);
+    }
+
+    private void applyAppearance(boolean dark,int theme){
+        if(isFinishing()||isDestroyed())return;
+        if(android.os.Build.VERSION.SDK_INT>=30){
+            android.view.WindowInsetsController controller=getWindow().getInsetsController();
+            int flags=android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS|
+                    android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+            if(controller!=null)controller.setSystemBarsAppearance(dark?0:flags,flags);
+        }else{
+            int[] palette={0xffe4edfe,0xffd8efed,0xffffe4de,0xffeae4ff,0xffedf0f5};
+            int tone=dark?0xff172137:palette[theme>=0&&theme<palette.length?theme:0];
+            getWindow().setStatusBarColor(tone);
+            getWindow().setNavigationBarColor(tone);
+            getWindow().getDecorView().setSystemUiVisibility(dark?0:
+                View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+        }
+    }
+
+    private volatile String loginTicket="",profile="";
+    private volatile boolean awaitingLogin;
+    @Override protected void onNewIntent(Intent intent){
+        super.onNewIntent(intent);
+        if(!awaitingLogin || !Intent.ACTION_VIEW.equals(intent.getAction()))return;
+        Uri uri=intent.getData();
+        if(uri==null || !uri.buildUpon().fragment(null).build().toString().equals(CloudTransport.SITE+"android/return"))return;
+        String ticket=uri.getEncodedFragment();
+        if(ticket==null)ticket=intent.getStringExtra("ticket");
+        if(ticket!=null && ticket.matches("[a-f0-9]{64}"))loginTicket=ticket;
+    }
+
+    @Override protected void onResume(){
+        super.onResume();
+        if(view!=null)view.post(()->{
+            if(!isFinishing()&&!isDestroyed()&&PAGE.equals(view.getUrl()))
+                view.evaluateJavascript("window.dispatchEvent(new Event('todoflow-resume'))",null);
+        });
+    }
     private ValueCallback<Uri[]> fileResult;
     private byte[] pending;
     private final ExecutorService feeds=Executors.newFixedThreadPool(2);
@@ -33,12 +79,14 @@ public final class MainActivity extends Activity {
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        if(Intent.ACTION_VIEW.equals(getIntent().getAction())){
+            // A cold start no longer has the in-memory verifier. Never accept
+            // the incoming link as authority to open a different account.
+            setIntent(new Intent(this,MainActivity.class));
+            notice("登录已中断，请在设置中重新登录");
+        }
         view=new WebView(this);
         view.setBackgroundColor(Color.rgb(230,242,255));
-        getWindow().setStatusBarColor(Color.rgb(230,242,255));
-        getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
-        // Insets must reduce the WebView's actual viewport. WebView padding alone
-        // can leave CSS fixed controls and the native touch surface out of sync.
         FrameLayout root=new FrameLayout(this);
         root.setBackgroundColor(Color.rgb(230,242,255));
         root.addView(view,new FrameLayout.LayoutParams(-1,-1));
@@ -46,14 +94,25 @@ public final class MainActivity extends Activity {
         view.setOverScrollMode(View.OVER_SCROLL_NEVER);
         if(android.os.Build.VERSION.SDK_INT>=30){
             getWindow().setDecorFitsSystemWindows(false);
+            getWindow().setStatusBarColor(Color.TRANSPARENT);
+            getWindow().setNavigationBarColor(Color.TRANSPARENT);
+            getWindow().setStatusBarContrastEnforced(false);
+            getWindow().setNavigationBarContrastEnforced(false);
             root.setOnApplyWindowInsetsListener((v,insets)->{
                 android.graphics.Insets bar=insets.getInsets(WindowInsets.Type.systemBars()|
-                        WindowInsets.Type.displayCutout()|WindowInsets.Type.ime());
-                v.setPadding(bar.left,bar.top,bar.right,bar.bottom);
+                        WindowInsets.Type.displayCutout());
+                // Keep wallpaper edge to edge. Only the keyboard shrinks the real
+                // viewport, so fixed inputs and native touches stay aligned.
+                int ime=insets.getInsets(WindowInsets.Type.ime()).bottom;
+                safeLeft=bar.left;safeRight=bar.right;safeTop=bar.top;
+                safeBottom=Math.max(0,bar.bottom-ime);
+                v.setPadding(0,0,0,ime);
+                publishInsets();
                 return WindowInsets.CONSUMED;
             });
         }
         setContentView(root);
+        applyAppearance(false,0);
         root.requestApplyInsets();
         WebSettings s=view.getSettings();
         s.setJavaScriptEnabled(true);
@@ -62,6 +121,9 @@ public final class MainActivity extends Activity {
         s.setAllowContentAccess(false);
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         view.setWebViewClient(new WebViewClient(){
+            @Override public void onPageFinished(WebView web,String url){
+                if(PAGE.equals(url))publishInsets();
+            }
             @Override public boolean shouldOverrideUrlLoading(WebView web,WebResourceRequest r){
                 return !PAGE.equals(r.getUrl().toString());
             }
@@ -92,6 +154,37 @@ public final class MainActivity extends Activity {
     }
 
     private final class BackupWriter {
+        @JavascriptInterface public void appearance(boolean dark,int theme){
+            runOnUiThread(()->applyAppearance(dark,theme));
+        }
+        @JavascriptInterface public void pair(String challenge){
+            if(challenge==null||!challenge.matches("[0-9a-f]{64}"))return;
+            loginTicket="";
+            awaitingLogin=true;
+            launch(CloudTransport.SITE+"android/login#android="+challenge);
+        }
+        @JavascriptInterface public String loginTicket(){return loginTicket;}
+        @JavascriptInterface public void endLogin(){
+            awaitingLogin=false;
+            loginTicket="";
+        }
+        @JavascriptInterface public void setProfile(String key,String json){
+            if(CloudTransport.validKey(key)&&deviceKey.equals(key)&&json!=null&&json.length()<=3000)profile=json;
+        }
+        @JavascriptInterface public String currentProfile(){return deviceKey.isEmpty()?"":profile;}
+        @JavascriptInterface public void avatar(String id){
+            if(id==null||!id.matches("[a-f0-9-]{36}")||feeds.isShutdown())return;
+            final String account=currentProfile();
+            feeds.execute(()->{
+                try{
+                    String url=new org.json.JSONObject(account).getString("photo");
+                    String src=CloudTransport.avatar(url);
+                    if(!account.equals(currentProfile()))throw new IOException();
+                    byte[] data=new org.json.JSONObject().put("src",src).toString().getBytes(StandardCharsets.UTF_8);
+                    deliver(id,new CloudTransport.Reply(200,data));
+                }catch(Exception ignored){deliver(id,new CloudTransport.Reply(404,new byte[0]));}
+            });
+        }
         @JavascriptInterface public void openCloud(){launch(CloudTransport.SITE);}
         @JavascriptInterface public void openRelease(boolean github){launch(github?CloudTransport.REPO:CloudTransport.HOME+"#downloads");}
         private void launch(String url){
@@ -103,7 +196,11 @@ public final class MainActivity extends Activity {
         // Only retained in this Activity, including across document reloads.
         @JavascriptInterface public String currentKey(){return deviceKey;}
         @JavascriptInterface public void useKey(String key){
-            if("".equals(key)||CloudTransport.validKey(key))deviceKey=key;
+            if("".equals(key)||CloudTransport.validKey(key)){
+                endLogin();
+                if(!deviceKey.equals(key)||key.isEmpty())profile="";
+                deviceKey=key;
+            }
         }
         @JavascriptInterface public void sync(String id,String key,String body,long revision){
             if(id==null||!id.matches("[a-f0-9-]{36}")||!CloudTransport.validKey(key)||requests.isShutdown())return;
@@ -172,7 +269,7 @@ public final class MainActivity extends Activity {
     }
     @Override protected void onDestroy(){
         if(fileResult!=null)fileResult.onReceiveValue(null);
-        deviceKey="";requests.shutdownNow();feeds.shutdownNow();
+        deviceKey=profile=loginTicket="";awaitingLogin=false;requests.shutdownNow();feeds.shutdownNow();
         view.removeJavascriptInterface("ToDoFlowAndroid");view.destroy();super.onDestroy();
     }
 }

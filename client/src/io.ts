@@ -1,3 +1,5 @@
+import {payload} from './pending.ts'
+import {mergeFirst,firstPolicy,type Select} from './firstSync.ts'
 import {receive,bridgeRequest,cloudEndpoint,validKey,deviceScope,androidRequest,type AndroidBridge} from './devices.ts'
 import {invoke,isTauri} from '@tauri-apps/api/core'
 import {listen} from '@tauri-apps/api/event'
@@ -8,8 +10,10 @@ export const native=isTauri()
 const appWindow=window as Window & {ToDoFlowAndroid?:AndroidBridge;toDoFlowReply?:typeof receive}
 export const androidApp=appWindow.ToDoFlowAndroid
 if(androidApp)appWindow.toDoFlowReply=receive
+export const openPair=async(challenge:string)=>androidApp?androidApp.pair(challenge):invoke<void>('open_cloud',{challenge})
 export const openCloud=async()=>androidApp?androidApp.openCloud():invoke<void>('open_cloud')
 let grantSpace=''
+let supportsDelta=false
 export const usingCloud=()=>connection[0]===cloudEndpoint
 export const localOnly=()=>(offline||native)&&!connection[0]
 export const offline=!native&&(location.protocol==='file:'||document.documentElement.hasAttribute('data-offline'))
@@ -118,7 +122,7 @@ export async function session(pair?:Pair){
   }
   return connection
 }
-export async function cloudAction(action:'login'|'register'|'logout',body:string){
+export async function cloudAction(action:'login'|'register'|'logout'|'usage'|'redeem',body:string){
   if(androidApp)return bridgeRequest(id=>androidApp.service(id,action,body))
   if(!native)throw Error('请使用网页登录')
   return invoke<{status:number,data:{token?:string}}>('auth_request',{
@@ -146,7 +150,7 @@ export async function signOut(remote=true){
   location.reload()
 }
 async function request(body?:string,pair=connection,known=-1){
-  let status:number,data:Snap&{workspace?:string}
+  let status:number,data:Snap&{workspace?:string,delta?:boolean}
   if(androidApp){
     const result=await androidRequest(androidApp,pair[0],pair[1],body,known)
     status=result.status;data=result.data
@@ -160,6 +164,7 @@ async function request(body?:string,pair=connection,known=-1){
     if(known>=0)headers['X-ToDoFlow-Revision']=String(known)
     if(pair[1])headers.Authorization='Bearer '+pair[1]
     const result=await fetch('/v1/sync',{method:body?'PUT':'GET',headers,body,cache:'no-store',redirect:'error',signal:AbortSignal.timeout(10000)})
+      .catch(()=>{throw Error('无法连接云清单，请检查网络')})
     status=result.status;data=await result.json().catch(()=>null)
   }
   if(cloud&&(status===401||status===403))throw new SignedOut('登录已变更，请重新打开清单')
@@ -173,6 +178,7 @@ async function request(body?:string,pair=connection,known=-1){
     throw Error('设备授权已过期或被撤销，请重新登录')
   }
   if(status===401)throw Error('请登录或输入有效的设备密钥')
+  if(status===413)throw Error('清单超过 1 MiB，请先导出备份并缩减内容')
   if(status===422)throw Error('同步服务拒绝了本次修改，请检查层级或恢复缺失的项目')
   if(status!==200||!Number.isSafeInteger(data?.revision))throw Error('无法同步，服务状态 '+status)
   if(pair[0]===cloudEndpoint&&!body&&known<0){
@@ -180,15 +186,60 @@ async function request(body?:string,pair=connection,known=-1){
     if(pair===connection){
       if(grantSpace&&space!==grantSpace)throw new SignedOut('账号已变更')
       grantSpace=space
+      supportsDelta=data.delta===true
     }
   }
   return data
 }
+const ownerKey='first-sync-owner'
+async function reserve(space:string){
+  // The native store and the IndexedDB transaction both use insert-if-absent.
+  await setting(ownerKey,space)
+  return await load<string>(ownerKey,'')===space
+}
 export async function connect(pair:[string,string]){
   if(validKey(pair[1])&&pair[0]!==cloudEndpoint)throw Error('云清单密钥仅可连接官网服务')
   if(native&&pair[1]&&!pair[0])throw Error('请填写同步服务地址')
-  if(pair[0]||pair[1])checkItems((await request(undefined,pair)).items)
+  if(pair[0]||pair[1]){
+    const remote=await request(undefined,pair)
+    checkItems(remote.items)
+    if(pair[0]===cloudEndpoint&&validKey(pair[1])){
+      const space=deviceScope(remote.workspace)
+      await reserve(space)
+      await setting(space+'first-import',true)
+    }
+  }
   await session(pair)
+}
+export async function connectMerged(token:string,select:Select,active:()=>boolean){
+  if(!validKey(token)||connection[0])throw Error('请先退出已连接的账号')
+  const pair:Pair=[cloudEndpoint,token]
+  try{
+    const remote=await request(undefined,pair)
+    checkItems(remote.items)
+    const space=deviceScope(remote.workspace)
+    const marker=space+'first-import'
+    const policy=firstPolicy(await load(ownerKey,''),space,await load(marker,false),remote.revision>0&&!remote.items.length)
+    if(policy==='merge'){
+      const local=await localSnapshot()
+      const result=await mergeFirst(local.items,remote.items,select)
+      if(!active())throw Error('登录已取消')
+      if(result.changed){
+        const body=changeBody(result.items,remote.revision,crypto.randomUUID())
+        if(local.revision!==(await localSnapshot()).revision)throw Error('本机清单已变更，请重新登录合并')
+        // Reserve the device before upload. A lost response cannot transfer the same local list to another account.
+        if(!await reserve(space))throw Error('本机已连接其他账号，已停止自动合并')
+        if(!active())throw Error('登录已取消')
+        await request(body,pair)
+      }else await reserve(space)
+    }else if(policy==='skip')await reserve(space)
+    if(!active())throw Error('登录已取消')
+    await setting(marker,true)
+    await session(pair)
+  }catch(e){
+    if(e instanceof Error&&e.message==='stale')throw Error('云端刚刚有修改，请重新登录合并。本机内容已保留。')
+    throw e
+  }
 }
 export async function localSnapshot(){
   const result=androidApp?await offlineRead(-1):await invoke<Snap>('snapshot',{known:-1})
@@ -209,8 +260,8 @@ export async function read(known:number):Promise<Snap|null>{
   checkItems(snap.items)
   return snap
 }
-export async function save(items:SyncItem[],base:number,op:string){
-  const body=changeBody(items,base,op)
+export async function save(items:SyncItem[],base:number,op:string,ancestor?:SyncItem[]){
+  const body=payload(items,base,op,(usingCloud()&&supportsDelta||emailWeb)?ancestor:undefined)
   if(offline&&!connection[0])return offlineSave(items,base,op)
   if(native&&!connection[0])return invoke<number>('commit',{body})
   return (await request(body)).revision
