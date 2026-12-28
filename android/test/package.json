@@ -1,0 +1,6 @@
+{
+  "name": "todoflow-android-qa",
+  "private": true,
+  "scripts": {"test": "node --test apk.test.mjs"},
+  "devDependencies": {"linkedom": "0.18.12"}
+}

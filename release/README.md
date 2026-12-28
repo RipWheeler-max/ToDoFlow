@@ -17,9 +17,28 @@
 
 先核对[维护交接](../docs/maintenance.md)。不要直接将本分支覆盖到生产服务、下载站或安卓原签名版本。桌面测试工作流生成 Windows NSIS 安装程序和 Apple 芯片 Mac 的应用压缩包，生成物只保存在测试任务附件中。线上登录、设备互通、Windows 双窗手感均需在新包验收。
 
+## 0.4.3 · 2026 年 12 月 25 日 · Android 本地候选版
+
+版本码 403，包名和签名与 0.4.2 一致。[本地候选包校验值](v0.4.3.json)仅对应本轮构建。APK 的 v2、v3 签名和 zipalign 验证通过，内嵌页面与本次构建相同。未修改官网、默认更新清单、GitHub Release 或生产服务。
+
+0.4.2 复测中，首次合并后立即断网勾选、另一端独立改名时出现了误报。0.4.3 通过 10 项 APK 页面模拟测试，包括原失败场景、重复编号旧数据、有效冲突、退出、换号与设备撤销。客户端 66 项、云端和后台 38 项、Rust 3 项、Java 传输与头像套件均通过。另用 1 至 10 项的手机和电脑清单组合验证两种编号格式，共 200 组。
+
+### 复测 Android 候选包
+
+先按下文步骤在本机构建 APK，并运行 `node cloud/prepare.mjs`。使用 Node.js 22.23 及以上版本并确保可运行 unzip。在仓库根目录运行下列命令。
+
+```sh
+npm install --prefix android/test --ignore-scripts
+npm test --prefix android/test
+```
+
+测试从本项目构建的 APK 提取页面，使用模拟 Android 接口、内存存储和模拟身份访问本地 Worker。只运行可信的本地构建。真机的系统浏览器、账号验证、输入法、应用升级与真实多设备操作仍须单独验收。
+
 ## 0.4.2 · 2026 年 12 月 24 日 · Android 官网测试版
 
-构建版本码 402，沿用 0.4.1 的包名和签名。已通过 64 项客户端测试、38 项云端和后台测试以及 Java 传输与头像测试，构建包内嵌页面一致。用模拟账号验证了免核对码登录、换号、退出、头像回退和重新登录。尚未用真实安卓设备测试 Google 授权和浏览器返回应用。12 月 24 日的本地发布记录已确认官网提供 0.4.2，正式更新清单仍为 0.3.3。
+构建版本码 402，沿用 0.4.1 的包名和签名。已通过 64 项客户端测试、38 项云端和后台测试以及 Java 传输与头像测试，构建包内嵌页面一致。用模拟账号验证了免核对码登录、换号、退出、头像回退和重新登录。尚未用真实安卓设备测试 Google 授权和浏览器返回应用。
+
+官网第 7 版已从提交 `b3918e10cd9e5b35d28cc3b3789c96f5a10f7080` 远程构建发布，应用提交 `c0d5cab`。线上重新下载 [ToDoFlow-Android-0.4.2.apk](https://todoflow-next.teal-quail-5634.chatgpt.site/files/ToDoFlow-Android-0.4.2.apk) 收到 HTTP 200，307770 字节，与本机签名包逐字节一致。[校验值](v0.4.2.json) 与线上 android-preview.json 一致，已核对 APK v2 和 v3 签名、版本码及 zipalign。正式更新清单仍指向 0.3.3。
 
 [公开下载页](https://todoflow-next.teal-quail-5634.chatgpt.site/) · [在线发布清单](https://todoflow-next.teal-quail-5634.chatgpt.site/release.json) · [问题跟踪](https://github.com/RipWheeler-max/ToDoFlow/issues)
 
