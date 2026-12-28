@@ -4,6 +4,8 @@ import {serviceOrigin} from './generated/assets.mjs'
 import {isolated,item,change} from './test-fixture.mjs'
 import {emailCredential} from '../client/src/email.mjs'
 import {report,prune,day} from './insights.mjs'
+import {sendSmtp} from './mailProvider.mjs'
+import {mailReady,smtpReady} from './mailCode.mjs'
 
 test('未登录、伪造平台头或缺少页面身份不能访问私人数据',async t=>{
   const {fetch,browser}=isolated(t)
@@ -465,4 +467,50 @@ test('设备统计按日去重，按数字比较版本，留存到期清理，�
  offset=180
  await prune(env.DB)
  assert.equal(db.prepare('SELECT count(*) n FROM activity_days').get().n,3)
+})
+
+test('Gmail SMTP（隐式 TLS 465）支持多行 EHLO、中文 Base64、应用密码去空格与拒绝注入',async()=>{
+ const baseEnv={LOGIN_MAIL_ENABLED:'true',LOGIN_MAIL_KEY:'k'.repeat(32),SMTP_USER:'owner@gmail.com',SMTP_PASS:'abcd efgh ijkl mnop'}
+ assert.equal(smtpReady(baseEnv),true)
+ assert.equal(mailReady(baseEnv),true)
+ assert.equal(smtpReady({...baseEnv,SMTP_PORT:'25'}),false)
+ assert.equal(smtpReady({...baseEnv,SMTP_HOST:'evil.example/bad'}),false)
+
+ function fakeSocket(authOk=true){
+  const sent=[],enc=new TextEncoder(),dec=new TextDecoder()
+  let ctl
+  const replies=[
+    '220 smtp.gmail.com ESMTP ready\r\n',
+    '250-smtp.gmail.com at your service\r\n250-SIZE 35882577\r\n250 AUTH LOGIN\r\n',
+    '334 VXNlcm5hbWU6\r\n',
+    '334 UGFzc3dvcmQ6\r\n',
+    authOk?'235 2.7.0 Accepted\r\n':'535-5.7.8 Bad credentials\r\n535 5.7.8 Failed\r\n',
+    '250 2.1.0 OK\r\n',
+    '250 2.1.5 OK\r\n',
+    '354 Go ahead\r\n',
+    '250 2.0.0 OK queued\r\n'
+  ]
+  const readable=new ReadableStream({start(c){ctl=c;c.enqueue(enc.encode(replies.shift()))}})
+  const writable=new WritableStream({write(chunk){
+    const text=dec.decode(chunk)
+    sent.push(text)
+    if(replies.length)ctl.enqueue(enc.encode(replies.shift()))
+  }})
+  return {sent,closed:false,connect(addr,opts){
+    assert.deepEqual(addr,{hostname:'smtp.gmail.com',port:465})
+    assert.deepEqual(opts,{secureTransport:'on'})
+    return {readable,writable,close(){this.closed=true}}
+  }}
+ }
+
+ const ok=fakeSocket(true)
+ await sendSmtp(baseEnv,'user@qq.com',{subject:'ToDoFlow 注册验证码',text:c=>'验证码：'+c},'123456','req-1',ok.connect)
+ assert.ok(ok.sent.includes(btoa('owner@gmail.com')+'\r\n'))
+ assert.ok(ok.sent.includes(btoa('abcdefghijklmnop')+'\r\n'))
+ assert.ok(ok.sent.some(s=>s.includes('RCPT TO:<user@qq.com>')))
+ assert.ok(ok.sent.some(s=>s.includes('Subject: =?UTF-8?B?')))
+
+ const bad=fakeSocket(false)
+ await assert.rejects(sendSmtp(baseEnv,'user@qq.com',{subject:'t',text:c=>c},'123456','req-2',bad.connect),/SMTP rejected/)
+ await assert.rejects(sendSmtp(baseEnv,'bad\r\nRCPT TO:<x@y.z>',{subject:'t',text:c=>c},'123456','req-3',ok.connect),/Invalid mail address/)
 })

@@ -37,7 +37,9 @@ for(const f of ['index.html','icon.png','icon-512.png','manifest.webmanifest',..
   assets['/'+f]=[type,data]
 }
 writeFileSync(join(out,'assets.mjs'),'export const publicSite='+publicSite+';export const serviceOrigin='+JSON.stringify(serviceOrigin)+';export const assets='+JSON.stringify(assets))
-run('vite',['build','--ssr',join(cloud,'worker.mjs'),'--outDir',join(out,'server'),'--emptyOutDir'])
+const workerConfig=join(out,'worker.config.mjs')
+writeFileSync(workerConfig,"export default {build:{rolldownOptions:{external:['cloudflare:sockets']}}}\n")
+run('vite',['build','--config',workerConfig,'--ssr',join(cloud,'worker.mjs'),'--outDir',join(out,'server'),'--emptyOutDir'])
 const server=join(out,'server')
 const generated=readdirSync(server).filter(file=>file.endsWith('.js')||file.endsWith('.mjs'))
 assert.equal(generated.length,1)

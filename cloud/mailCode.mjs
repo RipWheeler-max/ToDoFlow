@@ -18,9 +18,18 @@ export function validEmail(value){
 export function validPurpose(value){
  return typeof value==='string'&&purposes.has(value)
 }
+export function resendReady(env){
+ return !!env.RESEND_API_KEY&&validEmail(env.LOGIN_MAIL_FROM||'')
+}
+export function smtpReady(env){
+ const host=(env.SMTP_HOST||'smtp.gmail.com').trim().toLowerCase()
+ const port=Number(env.SMTP_PORT||'465')
+ return !!env.SMTP_PASS&&validEmail(env.SMTP_USER||'')&&
+   /^[a-z0-9.-]+$/.test(host)&&port===465
+}
 export function mailReady(env){
- return env.LOGIN_MAIL_ENABLED==='true'&&!!env.RESEND_API_KEY&&
-   validEmail(env.LOGIN_MAIL_FROM||'')&&env.LOGIN_MAIL_KEY?.length>=32
+ return env.LOGIN_MAIL_ENABLED==='true'&&env.LOGIN_MAIL_KEY?.length>=32&&
+   (resendReady(env)||smtpReady(env))
 }
 function randomCode(){
  const buffer=new Uint32Array(1)

@@ -77,7 +77,7 @@ button:disabled{opacity:.6;cursor:default}button:focus-visible{outline:3px solid
 <script type="module" src="/login.js"></script>
 <details id="privacy"><summary>我的数据会保存在哪里？</summary>
 <p>ToDoFlow 使用邮箱账号统一管理云端清单。密码在设备端与服务端均经 PBKDF2 摘要处理，服务器仅保存邮箱摘要与随机账号编号，不保存明文密码。</p>
-<p>注册、验证码登录和重置密码时，Resend 会处理收件地址并投递 6 位数字验证码。验证码 5 分钟内有效，仅可使用一次，请勿转发或在其他网站输入。</p>
+<p>注册、验证码登录和重置密码时，系统会通过已配置的邮件服务投递 6 位数字验证码。验证码 5 分钟内有效，仅可使用一次，请勿转发或在其他网站输入。</p>
 <p>清单内容、备注、已删除项目和已授权会话保存在 Cloudflare D1，用于网页、Windows、macOS 和 Android 跨端同步。背景图片、外观和未提交草稿保存在当前设备。请勿存入密码或敏感资料。</p>
 <p>登录状态最长保留 7 天，网页会话仅保存在当前标签页中。登录后可在「同步与备份」中导出、撤销设备会话或清空云端清单。清空会保留账号、版本号与修改标记，防止旧设备重新上传已清空的数据。共用设备上请退出登录。</p>
 <p>官网单独统计下载点击、平台和版本。使用统计由你选择开启，只发送随机安装标识、平台及版本，不发送待办正文、邮箱或背景。<a href="https://github.com/RipWheeler-max/ToDoFlow/issues">联系维护者</a>。</p>

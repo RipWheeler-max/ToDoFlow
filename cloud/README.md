@@ -12,11 +12,18 @@
 ### 启用 6 位邮箱验证码（部署前准备）
 
 - 应用已有迁移 `0006_mail_codes.sql`（如生产库尚未应用，仅执行新增迁移，不要重放历史迁移）。
-- 在 Worker 密钥设置中配置：
-  - `LOGIN_MAIL_FROM`：Resend 已验证域名的发件邮箱（若未验证域名，Resend 免费版仅支持发给账号本人邮箱，无法向 QQ/163/Gmail 等任意邮箱发信）
-  - `RESEND_API_KEY`：仅发信权限的 Resend API Key（免费额度 100 封/天、3000 封/月）
+- **方案 A（0 元免域名，默认推荐）：Gmail / QQ / 163 邮箱 SMTP（465 端口隐式 TLS）**
+  - `SMTP_USER`：发信邮箱地址（例如 `you@gmail.com`、`you@qq.com` 或 `you@163.com`）
+  - `SMTP_PASS`：邮箱生成的**应用专用密码 / SMTP 授权码**（不要填主密码；Gmail 的 16 位空格会自动去除）
+  - `SMTP_HOST`：可选，默认 `smtp.gmail.com`（QQ 填 `smtp.qq.com`，163 填 `smtp.163.com`）
+  - `SMTP_PORT`：可选，仅支持 `465`（强制隐式 TLS）
   - `LOGIN_MAIL_KEY`：独立随机密钥，至少 32 字节
   - `LOGIN_MAIL_ENABLED`：设为 `true`
+- **方案 B（有自有域名时推荐）：Resend HTTP API**
+  - `LOGIN_MAIL_FROM`：Resend 已验证域名的发件邮箱
+  - `RESEND_API_KEY`：仅发信权限的 Resend API Key
+  - `LOGIN_MAIL_KEY`、`LOGIN_MAIL_ENABLED=true`
+  - 注：无自有域名时 Resend 免费版仅支持发给账号本人邮箱；同时配置方案 A 与 B 时优先使用 Resend。
 - **不再需要** `FIREBASE_SIGNER_EMAIL` 或 `FIREBASE_SIGNER_KEY`（除非独立配置运营后台 `/?admin`）。禁止将任何密钥写入 Git、客户端、日志或对话。
 - 验证码 5 分钟有效，按用途隔离（`register` / `login` / `reset`），每次最多 5 次尝试。每个邮箱 60 秒冷却、每小时最多 6 封；同一来源 10 分钟最多 20 封；全站 24 小时最多 90 封（适配 Resend 免费额度）。过期记录由每日定时任务清理。
 - 未配置发信服务前，`/v1/config` 返回 `mailCode: false`，注册、验证码登录和重置密码入口会禁用获取验证码并提示尚未启用，已注册的 D1 账号仍可使用密码登录。
