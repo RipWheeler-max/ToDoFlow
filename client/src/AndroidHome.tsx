@@ -1,7 +1,8 @@
-import {useState,useEffect,useLayoutEffect,useMemo,useRef,type ReactNode,type CSSProperties,type MouseEvent} from 'react'
+import {useState,useLayoutEffect,useMemo,useRef,type ReactNode,type CSSProperties,type MouseEvent} from 'react'
 import {ArrowDownWideNarrow,CalendarDays,ChevronDown,ChevronUp,ChevronLeft,ChevronRight,Clock3,Ellipsis,Folder,GripVertical,Info,Layers,Monitor,Plus,Redo2,Settings,Sparkles,Trash2,Undo2,UserRound} from 'lucide-react'
 import {groups,statusOf,deadline,type Action,type Item,type Parent} from './model.ts'
-import {leafProgress,outlineRows,dueItems,expandPath,type ListEntry,type TaskTree,type AndroidPage} from './androidLists.ts'
+import {useAgenda} from './useAgenda.ts'
+import {leafProgress,outlineRows,expandPath,type ListEntry,type TaskTree,type AndroidPage} from './androidLists.ts'
 import {dragCard} from './drag.ts'
 import {Badge,colors} from './components.tsx'
 import type {useWorkspace} from './workspace.ts'
@@ -37,7 +38,7 @@ function Progress({done,count}:{done:number;count:number}){
 export function AndroidHome(props:HomeProps){
  const {w,t,selected,group,page,switchPage,open,jump,add,menu,circle,action,sorting,sort,flash,locate}=props
  const [folded,fold]=useState<Set<string>>(()=>new Set())
- const [now,tick]=useState(()=>new Date())
+ const {now,due,sections}=useAgenda(t)
  const scroll=useRef<HTMLDivElement>(null),lastScroll=useRef(new Map<string,number>())
  const focus=selected?t.index.get(selected):undefined
  const scope=page==='projects'?(selected||'group'+group):page
@@ -60,8 +61,6 @@ export function AndroidHome(props:HomeProps){
  },[scope,index,path.length,group])
  const rows=useMemo(()=>outlineRows(t,selected,group,w.prefs.hideDone,folded),[t,selected,group,w.prefs.hideDone,folded])
 
- const due=useMemo(()=>dueItems(t,now),[t,now])
-
  const kids=t.children(selected)
  const progress=useMemo(()=>{
    const projects=selected?[selected]:t.children(null).map(n=>n.id)
@@ -70,12 +69,6 @@ export function AndroidHome(props:HomeProps){
  const descendants=useMemo(()=>selected?t.below(selected):[],[t,selected])
  const branches=useMemo(()=>descendants.filter(n=>t.children(n.id).length),[t,descendants])
  const anyOpen=branches.some(n=>!folded.has(n.id))
- useEffect(()=>{
-  const change=()=>tick(new Date())
-  const interval=setInterval(change,60000)
-  document.addEventListener('visibilitychange',change)
-  return()=>{clearInterval(interval);document.removeEventListener('visibilitychange',change)}
- },[])
  useLayoutEffect(()=>{
   const list=scroll.current
   if(!list)return
@@ -169,7 +162,7 @@ export function AndroidHome(props:HomeProps){
  const hasProjects=t.children(null).length>0
  const settingsRow=(kind:string,label:string,icon:ReactNode,extra='')=><button className="ah-setting" onClick={()=>open(kind)}>{icon}<span>{label}{extra&&<small>{extra}</small>}</span><ChevronRight/></button>
  const settings=<section className="ah-list ah-settings">
-    {props.canLogin&&!props.connected&&settingsRow('account','登录',<UserRound/>,'Google 或邮箱登录后自动同步')}
+    {props.canLogin&&!props.connected&&settingsRow('account','登录或注册 · 云同步',<UserRound/>,'Google 或邮箱登录后自动同步')}
     {props.connected&&settingsRow('profile',props.account?.name||props.account?.hint||'我的账号',
       props.account?<AccountAvatar account={props.account}/>:<UserRound/>,w.error?'连接异常':w.draft?'有修改待同步':w.busy?'正在同步':'已开启自动同步')}
     {settingsRow('settings','外观与显示',<Monitor/>)}
@@ -194,8 +187,7 @@ export function AndroidHome(props:HomeProps){
      <Empty kind="list" title={focus?(kids.length?'已隐藏完成项':path.length===10?'已到第十层':'还没有子项'):group?'暂无'+groups[group]+'的项目':hasProjects?'没有进行中的项目':'开始第一个项目'}
       help={focus?(kids.length?'可以在设置的「外观与显示」里取消隐藏。':path.length===10?'点上方标题，编辑这项任务。':'点右上角 ＋ 拆分任务。'):group?'在「进行中」管理其他项目。':hasProjects?'可以切换到其他分组，或在右上角新建项目。':'点右上角 ＋，写下你想做的事。'}/>}
    </>:
-   isToday?due.length?['已逾期','今天到期'].map((label,i)=>{
-    const items=due.filter(n=>deadline(n.deadline!,now).late===(i===0))
+   isToday?due.length?sections.map(({items,label})=>{
     return items.length?<section key={label}><h2>{label} · {items.length}</h2><div className="ah-list">{items.map(entry)}</div></section>:null
    }):<Empty kind="today" title="今天没有到期任务" help="设置截止日期后，到期和逾期事项会出现在这里。"/>:settings}
   </div>

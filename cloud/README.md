@@ -1,8 +1,21 @@
-# ToDoFlow 云清单 · 0.4.0
+# ToDoFlow 云清单 · 0.4.4 本地开发版
 
-## Android 0.4.2 登录变更（未部署）
+## 三端共用的注册与登录
 
-在既有 0000 至 0004 后追加 0005_android.sql，再部署 Worker。原有接口不依赖新字段。仅 Android 0.4.2 使用 /android/login、/android/return、/v1/auth/android-login 和 /v1/auth/android-redeem。回到应用后凭本机随机值和一次性票据共同领取，三分钟有效，接受后立即删除临时记录。后台每日清理未领取的过期资料。修改服务域名时同步更新 AndroidManifest.xml 及应用链接，使用 cloud/target.mjs 检查。实际生产状态以部署记录为准。
+Windows、Mac 和安卓都打开同一个系统浏览器登录页。Firebase 项目启用 Google 和 Email/Password 后即可使用 Google 与普通邮箱注册登录。普通邮箱无需逐家配置，用户需能收到 Firebase 发出的验证链接。注册后只在此标签页内存暂存待验证身份，点击「我已验证，继续登录」时重新向 Firebase 查询邮箱状态并刷新令牌。超过 5 分钟、点击返回或关闭标签页后，需用已验证账号重新登录。验证成功前不发放云清单会话或设备授权。原有管理员与自建服务流程独立。
+
+## 邮箱验证码
+
+原有 Google 和密码登录不依赖验证码服务。只有邮件配置完整且开关打开时，登录页才显示验证码入口。数字验证码由服务端生成，Resend 投递。校验成功后由服务端通过 Firebase 的邮件链接接口签发并立即兑换认证凭据，再沿用现有 Firebase 令牌校验和 UID 映射。该流程仅用于普通用户，不赋予管理权限。
+
+- 先对比现有生产 Worker 和数据库迁移记录，在独立测试环境应用新增的 0006_mail_codes.sql。不要重放历史迁移。使用 Firebase 的单邮箱单账号配置，在现有项目启用邮件链接登录，核对授权域名。参考 [Firebase 邮件登录](https://firebase.google.com/docs/auth/web/email-link-auth) 和 [Google 身份接口](https://docs.cloud.google.com/identity-platform/docs/reference/rest/v1/accounts/sendOobCode)。
+- 在 Worker 密钥设置中配置 LOGIN_MAIL_FROM（已验证域名的发件邮箱）、RESEND_API_KEY（仅发信）、LOGIN_MAIL_KEY（独立随机密钥，至少 32 字节）、FIREBASE_SIGNER_EMAIL 和 FIREBASE_SIGNER_KEY（仅允许该项目生成邮件登录链接的服务账号与 PKCS#8 私钥）。禁止写入 Git、客户端、访问日志或对话。使用 [Resend 投递 API](https://resend.com/docs/api-reference/emails/send-email)，在域名、发信权限和费用方案确认前保持关闭。
+- 上述配置和测试库均就绪后，将 LOGIN_MAIL_ENABLED 作为 Worker 密钥设为 true。先用受控测试邮箱检查实际送达、禁用账号、UID 一致性、已开启多因素认证的账号、设备授权和重放拒绝。关闭该开关可撤下验证码入口并保持 Google 和密码登录。不能以旧版数据库的地址认领账号。
+- 邮件码 5 分钟有效，绑定请求和设备，每次最多 5 次尝试。每个地址每分钟最多 1 封，每小时 5 封，同一来源 10 分钟 12 封，全站每个 24 小时窗口 90 封。限制是开发期配置。D1 只保存地址摘要、请求标识、带密钥的校验值、过期时间和尝试次数。过期行由定时清理处理。
+
+## Android 0.4.2 登录变更（已部署）
+
+根据 12 月 24 日的维护记录，0005_android.sql 已执行，配套 Worker 已部署。原有接口不依赖新字段。Android 0.4.2 及以上使用 /android/login、/android/return、/v1/auth/android-login 和 /v1/auth/android-redeem。回到应用后凭本机随机值和一次性票据共同领取，三分钟有效，接受后立即删除临时记录。后台每日清理未领取的过期资料。修改服务域名时同步更新 AndroidManifest.xml 及应用链接，使用 cloud/target.mjs 检查。实际生产状态以部署记录为准。
 
 **部署状态**　[0.4.0 云清单](https://todoflow-cloud.roguesky029.workers.dev/)已部署，正在验收。[公众服务 0.3.3](https://todoflow-cloud.teal-quail-5634.chatgpt.site/) 和[下载站](https://todoflow-next.teal-quail-5634.chatgpt.site/)仍保留。原私人同步站已取消，不再构建或部署。正式切换前先确认旧数据导出和回退路径。
 
@@ -37,7 +50,7 @@ node --test cloud/*.test.mjs ops/*.test.mjs
 
 1. 核对自有账号使用 Workers Free，Firebase 项目使用 Spark。不要添加支付方式。新建名为 todoflow-cloud 的 D1，记录数据库 ID 和账户 ID。确认同名 Worker 和数据库的归属，不能覆盖其他项目。
 2. 在独立的本机环境变量文件 .owner/cloud.env 中配置 CF_ACCOUNT、D1_ID、FIREBASE_PROJECT、FIREBASE_APP、FIREBASE_KEY。后三项来自 Firebase Web 应用公开配置。不要放入服务账号私钥。生成的 cloud/wrangler.local.json 不进 Git。该脚本只生成配置，不执行远程变更。
-3. 运行下列命令。先在本地试迁移，再核对远程数据库目标与待执行清单。首次上线使用新空库。迁移目录按 0000 至 0004 顺序追加，禁止覆盖历史 SQL。
+3. 运行下列命令。先在本地试迁移，再核对远程数据库目标与待执行清单。首次上线使用新空库。迁移目录按 0000 至 0006 顺序追加，禁止覆盖历史 SQL。
 
 ```sh
 node --env-file=.owner/cloud.env cloud/standalone.mjs

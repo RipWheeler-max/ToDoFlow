@@ -1,3 +1,4 @@
+import {focusRefresh,backgroundDelay} from './windowRefresh.ts'
 import {refreshDelay} from './devices.ts'
 import {useEffect,useRef,useState} from 'react'
 import {checkItems,type LocalFields} from './compat/workspace.ts'
@@ -94,7 +95,7 @@ export function useWorkspace(){
         undo.current=[];redo.current=[]
         accept(value)
         setLocal(await io.load(space.current+'extras',{preferences:{},images:{},trash:{}}))
-      }else if(!await io.load(key('draft'),null))problem('')
+      }else if(!stored.current)problem('')
     }catch(e){
       if(e instanceof SignedOut&&!writing.current){loaded.current=false;setReady(false);await io.signOut(false);return}
       problem(String(e).replace(/^Error: /,''))
@@ -135,31 +136,43 @@ export function useWorkspace(){
           if(item||id==='root')io.panel('pin',id,item?.title||'我的项目').catch(warn)})
       }
     }
-    init().catch(e=>problem(String(e).replace(/^Error: /,'')))
-    // On a remote workspace, writes and focus changes stay immediate. Avoid
-    // running a constant fast timer in background windows or idle clients.
+    init().catch(async e=>{
+      if(!alive)return
+      if(e instanceof SignedOut){await io.signOut(false);return}
+      problem(String(e).replace(/^Error: /,''))
+    })
+    // Native change notifications stay immediate. Poll only as a fallback
+    // for edits made by other processes that do not emit window events.
     let timer:number|undefined,pulling=false,active=Date.now(),checked=Date.now()
     const remote=()=>!!io.cloud||io.usingCloud()
+    let changedAgain=false
     const tick=async()=>{
-      if(!alive||pulling||!loaded.current||remote()&&document.hidden)return
+      if(!alive||pulling||!loaded.current||document.hidden)return
       pulling=true
       const rev=current.current.revision
       try{await refresh()}finally{
         if(rev!==current.current.revision)active=Date.now()
         checked=Date.now();pulling=false
+        if(changedAgain){changedAgain=false;void tick()}
       }
     }
     const schedule=()=>{
       if(!alive)return
       clearTimeout(timer)
-      timer=window.setTimeout(()=>{void tick().finally(schedule)},remote()?refreshDelay(Date.now()-active):io.native?1600:2400)
+      timer=window.setTimeout(()=>{void tick().finally(schedule)},remote()?refreshDelay(Date.now()-active):backgroundDelay(io.native,document.hasFocus?.()??true))
     }
     timer=window.setTimeout(schedule,1000)
+    const wake=focusRefresh(tick,()=>alive&&loaded.current&&!document.hidden,()=>Date.now()-checked)
     const resume=()=>{
+      wake.resume()
       if(document.hidden)return
       active=Date.now()
-      if(!remote()||active-checked>=1000)void tick()
-      if(remote())schedule()
+      schedule()
+    }
+    const changed=()=>{
+      wake.cancel()
+      if(pulling){changedAgain=true;return}
+      void tick()
     }
     const interact=()=>{
       const now=Date.now()
@@ -180,11 +193,11 @@ export function useWorkspace(){
       if(io.pin&&k===key('prefs'))io.load(k,defaults).then(v=>{
         prefRef.current=v;setPrefs(v);io.panel('top',String(v.top)).catch(warn)
       }).catch(warn)
-    }),io.on('changed',refresh),io.on('connection',()=>location.reload()),
+    }),io.on('changed',changed),io.on('connection',()=>location.reload()),
       io.on('unpinned',id=>{if(io.profile==='main')pinList(pinRef.current.filter(t=>t!==id))})]
     window.addEventListener('focus',resume)
     return ()=>{
-      alive=false;clearTimeout(timer);subscriptions.forEach(p=>p.then(f=>f()))
+      alive=false;wake.stop();clearTimeout(timer);subscriptions.forEach(p=>p.then(f=>f()))
       window.removeEventListener('focus',resume)
       document.removeEventListener('visibilitychange',resume)
       window.removeEventListener('pointerdown',interact)

@@ -31,7 +31,7 @@ export async function probe(address,project,request=fetch){
  const cfg=await r.json()
  assert.equal(cfg.firebase?.projectId,project)
  assert.equal(cfg.legacy,false);assert.equal(cfg.sites,false)
- assert.deepEqual(Object.keys(cfg).sort(),['firebase','legacy','sites'])
+ assert.deepEqual(Object.keys(cfg).sort(),['firebase','legacy','mailCode','sites'])
  for(const path of ['/v1/sync','/v1/devices','/v1/clear'])assert.equal((await get(path)).status,401,path)
  assert.equal((await get('/ops.html')).status,404)
  const home=await get('/')

@@ -1,6 +1,7 @@
 import {digest,reply,fail} from './devices.mjs'
 import {issue,permit} from './email.mjs'
 import {report,day} from './insights.mjs'
+import {mailCode} from './mailCode.mjs'
 const alphabet=/^[a-f0-9]{64}$/
 const isHex=v=>typeof v==='string'&&alphabet.test(v)
 // The app retains the verifier. Only the browser that finished Firebase sign-in
@@ -128,8 +129,17 @@ export async function identity(req,env,action,origin){
  }
  if(action==='admin-link')return sendOwnerLink(env,origin,b,now)
  const byLink=action==='admin'&&b.code!==undefined
- const jwt=byLink?null:await verified(env,b.token)
+ const androidLogin=action==='android-login'||(action==='mail-verify'&&b.android===true)
+ if((androidLogin||b.challenge!==undefined||(action==='mail-send'&&b.android===true))&&!isHex(b.challenge))return fail(400,'challenge')
+ let token=b.token,expectedEmail
+ if(action==='mail-send'||action==='mail-verify'){
+  const result=await mailCode(env,action,b,network,now,origin)
+  if(result instanceof Response)return result
+  token=result.token;expectedEmail=result.email
+ }
+ const jwt=byLink?null:await verified(env,token)
  if(!jwt&&!byLink)return fail(401,'verified_login_required')
+ if(expectedEmail&&(jwt.email?.toLowerCase()!==expectedEmail||jwt.firebase.sign_in_provider!=='password'))return fail(401,'verified_login_required')
  if(action==='admin'){
   if(!(byLink?await acceptOwnerLink(env,b,now):await googleOwner(env,jwt,now)))return fail(403,'owner_only')
   const ranges={}
@@ -137,11 +147,11 @@ export async function identity(req,env,action,origin){
   const usage=await providerUsage(env,now).catch(()=>null)
   return reply({at:new Date(now).toISOString(),ranges,usage})
  }
- if((action==='android-login'||b.challenge!==undefined)&&(!isHex(b.challenge)||jwt.auth_time*1000<now-300000))return fail(400,'challenge')
+ if(b.challenge!==undefined&&jwt.auth_time*1000<now-300000)return fail(400,'challenge')
  const subject=await digest('tf:firebase:'+jwt.iss+':'+jwt.sub)
  const owner=(await db.prepare('INSERT INTO identity_links(subject,owner,created_ms) VALUES(?,?,?) ON CONFLICT(subject) DO UPDATE SET subject=excluded.subject RETURNING owner')
    .bind(subject,await digest(crypto.randomUUID()),now).first()).owner
- if(action==='android-login'){
+ if(androidLogin){
   const ticket=await digest(crypto.randomUUID())
   const key=await androidGrant(b.challenge,ticket)
   await db.prepare('INSERT INTO device_approvals(challenge,owner,expires_ms,android_profile) VALUES(?,?,?,?)')
