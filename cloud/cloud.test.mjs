@@ -12,6 +12,7 @@ function fixture(t){
   db.exec(readFileSync(new URL('drizzle/0002_email.sql',import.meta.url),'utf8'))
   db.exec(readFileSync(new URL('drizzle/0003_insights.sql',import.meta.url),'utf8'))
   db.exec(readFileSync(new URL('drizzle/0004_owner.sql',import.meta.url),'utf8'))
+  db.exec(readFileSync(new URL('drizzle/0005_android.sql',import.meta.url),'utf8'))
   t.after(()=>db.close())
   const env={LEGACY_EMAIL:'true',TRUST_SITES_IDENTITY:'true',DB:{batch:async queries=>Promise.all(queries.map(q=>q.run())),prepare(sql){const stmt=db.prepare(sql)
     return {bind(...args){return {first:async()=>stmt.get(...args),all:async()=>({results:stmt.all(...args)}),run:async()=>({meta:stmt.run(...args)})}}}
@@ -530,4 +531,86 @@ test('设备统计按日去重，按数字比较版本，留存到期清理，�
  offset=180
  await prune(env.DB)
  assert.equal(db.prepare('SELECT count(*) n FROM activity_days').get().n,3)
+})
+test('安卓同机登录只允许原应用领取一次，并用 Google 资料显示头像',async t=>{
+ const {post,token,db,web,sync}=isolated(t)
+ const headers=await web('mobile')
+ const task=item('手机样例')
+ assert.equal((await sync(headers,change(0,[task]))).status,200)
+ const secret=await digest(crypto.randomUUID()),challenge=await digest(secret)
+ const photo='https://lh3.googleusercontent.com/a/example=s96-c'
+ const verified=token('mobile',{},{
+   email:'mobile@example.test',displayName:'备用昵称',providerUserInfo:[
+     {providerId:'google.com',displayName:'晨光',photoUrl:photo}
+   ]
+ })
+ const login=await post('auth/android-login',{token:verified,challenge,profile:{name:'ignore'}})
+ assert.equal(login.status,200)
+ const result=await login.json()
+ assert.deepEqual(Object.keys(result),['ticket'])
+ const {ticket}=result
+ assert.match(ticket,/^[a-f0-9]{64}$/)
+ const row=()=>db.prepare('SELECT * FROM device_approvals').get()
+ assert.ok(!JSON.stringify(row()).includes(ticket))
+ assert.ok(!JSON.stringify(row()).includes('mobile@example.test'))
+ assert.equal((await post('auth/redeem',{secret,client:'Android'})).status,401)
+ assert.equal((await post('auth/android-redeem',{secret})).status,400)
+ assert.equal((await post('auth/android-redeem',{secret:'f'.repeat(64),ticket})).status,401)
+ assert.equal((await post('auth/android-redeem',{secret,ticket:'f'.repeat(64)})).status,401)
+ const redeem=()=>post('auth/android-redeem',{secret,ticket})
+ const responses=await Promise.all([redeem(),redeem()])
+ assert.deepEqual(responses.map(r=>r.status).sort(),[200,401])
+ const {profile,token:key}=await responses.find(r=>r.ok).json()
+ assert.deepEqual(profile,{name:'晨光',hint:'m•••@example.test',photo,provider:'Google'})
+ assert.match(key,/^tfd_/)
+ assert.deepEqual((await (await sync({authorization:'Bearer '+key})).json()).items,[task])
+ assert.equal(row(),undefined)
+})
+test('安卓只使用已验证账号，邮箱登录不读取绑定 Google 的头像，拒绝非 Google 图片',async t=>{
+ const {post,token}=isolated(t)
+ const secret='b'.repeat(64),challenge=await digest(secret)
+ const grant=async user=>post('auth/android-login',{token:user,challenge})
+ assert.equal((await grant(token('stale',{auth_time:1}))).status,400)
+ assert.equal((await grant(token('unverified',{},{emailVerified:false}))).status,401)
+ assert.equal((await post('auth/android-login',{token:token('no-challenge')})).status,400)
+ for(const [provider,photoUrl] of [['password','https://lh3.googleusercontent.com/a/avatar'],['google.com','https://lh3.googleusercontent.com.example.test/img'],['google.com','data:text/html,foo'],['google.com','']]){
+   const result=await grant(token('other',{firebase:{sign_in_provider:provider}},
+     {email:'t@example.test',displayName:'测试',photoUrl}))
+   const {ticket}=await result.json()
+   const res=await post('auth/android-redeem',{secret,ticket})
+   const {profile}=await res.json()
+   assert.equal(profile.photo,'')
+   assert.equal(profile.name,provider==='password'?'':'测试')
+   assert.equal(profile.hint,'t•••@example.test')
+ }
+})
+test('安卓临时授权过期、清空后失效，定时清理未领取资料',async t=>{
+ const {post,token,web,fetch,db,env}=isolated(t)
+ const secret='1'.repeat(64),challenge=await digest(secret)
+ const grant=async uid=>{
+   const {ticket}=await (await post('auth/android-login',{token:token(uid),challenge})).json()
+   return ()=>post('auth/android-redeem',{ticket,secret})
+ }
+ const a=await grant('a'),b=await grant('b')
+ const headers=await web('a')
+ assert.equal((await fetch('/v1/clear',null,{method:'DELETE',headers:{...headers,'x-confirm-clear':'clear-my-workspace','x-todoflow-revision':'0'}})).status,200)
+ assert.equal((await a()).status,401)
+ const now=Date.now()+181000
+ t.mock.method(Date,'now',()=>now)
+ assert.equal((await b()).status,401)
+ await prune(env.DB,now)
+ assert.equal(db.prepare('SELECT count(*) AS n FROM device_approvals').get().n,0)
+})
+test('安卓应用链接只关联正式签名，登录和返回页不允许缓存',async t=>{
+ const {fetch}=isolated(t)
+ const r=await fetch('/.well-known/assetlinks.json')
+ assert.equal(r.status,200)
+ const [app]=await r.json()
+ assert.equal(app.target.package_name,'local.todoflow.next')
+ assert.deepEqual(app.target.sha256_cert_fingerprints,['88:57:D4:A3:DF:C8:10:47:47:55:DE:8F:77:20:1F:A4:4E:96:0A:2A:8B:9E:2C:5A:F0:97:5F:CA:C0:D1:23:38'])
+ for(const path of ['/android/login','/android/return']){
+   const page=await fetch(path)
+   assert.match(page.headers.get('cache-control'),/no-store/)
+   assert.match(await page.text(),/id="openApp"/)
+ }
 })

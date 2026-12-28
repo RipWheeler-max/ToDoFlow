@@ -1,5 +1,11 @@
 # ToDoFlow 维护交接
 
+## 2026 年 12 月 24 日 · Android 0.4.2 本地候选版
+
+应用与服务端需配套发布。先检查远程迁移记录并应用 cloud/drizzle/0005_android.sql，再部署配套 Worker，核验 /.well-known/assetlinks.json 的正式签名和域名，最后替换官网安卓测试包。0.4.1 及桌面使用原设备配对接口。回退时先恢复旧版安装入口，避免已装 0.4.2 的客户端失去登录能力。新增字段允许为空，不必删除已有数据。
+
+安卓 App 内的随机值和浏览器返回的一次性票据必须同时有效。处理应用链接时只接受对应 HTTPS 主机和 /android/return 路径，冷启动必须重新开始。未领取的头像地址、昵称和掩码邮箱三分钟后无法领取，按日清理。成功领取时删除临时记录。头像由原生层限域限量下载，失败不阻塞同步。禁止记录认证数据与个人资料。
+
 ## 2026 年 12 月 24 日 · Android 0.4.1
 
 安卓版本来自 android/version.json，须与 AndroidManifest.xml 中的 versionName、versionCode 一致。桌面仍读取 client/package.json。先在 client 运行 npm run portable，再从工程根目录运行 android/build.sh，使用原签名。检查 APK 内 assets/index.html 与本轮 client/dist/ToDoFlow-Next.html 完全相同。详见[安卓构建记录](../release/README.md)。官网第 6 版已提供安卓测试包，桌面包、默认更新清单和云端未变。后续切换下载站前先对齐官网源码提交 3c9e89a，保留 0.4.1 测试包及历史下载链接。

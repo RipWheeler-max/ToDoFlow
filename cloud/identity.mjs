@@ -2,6 +2,23 @@ import {digest,reply,fail} from './devices.mjs'
 import {issue,permit} from './email.mjs'
 import {report,day} from './insights.mjs'
 const alphabet=/^[a-f0-9]{64}$/
+const isHex=v=>typeof v==='string'&&alphabet.test(v)
+// The app retains the verifier. Only the browser that finished Firebase sign-in
+// receives the ticket. Neither alone can redeem an Android grant.
+const androidGrant=async(challenge,ticket)=>'android:'+challenge+':'+await digest(ticket)
+function androidProfile(user,google){
+ const clean=value=>typeof value==='string'?value.replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g,'').trim():''
+ const account=google&&Array.isArray(user.providerUserInfo)?user.providerUserInfo.find(p=>p?.providerId==='google.com'):null
+ const photo=google?clean(account?.photoUrl||user.photoUrl):''
+ const email=clean(user.email)
+ const initial=Array.from(email.split('@')[0])[0]||''
+ return {
+   provider:google?'Google':'邮箱',
+   name:google?Array.from(clean(account?.displayName||user.displayName)).slice(0,64).join(''):'',
+   hint:initial&&email.includes('@')?initial+'•••@'+email.split('@').pop().slice(0,100):'',
+   photo:photo.length<=1024&&/^https:\/\/lh[1-6]\.googleusercontent\.com\/[a-zA-Z0-9_./=+-]+$/.test(photo)?photo:''
+ }
+}
 export function config(env){
  const {FIREBASE_KEY:apiKey,FIREBASE_PROJECT:projectId,FIREBASE_APP:appId}=env
  if(!apiKey||!appId||!projectId||!/^[a-z][a-z0-9-]{4,28}[a-z0-9]$/.test(projectId))return null
@@ -28,7 +45,7 @@ export async function verified(env,token){
    !Number.isFinite(jwt.auth_time)||jwt.auth_time>now+60||jwt.auth_time>jwt.iat||
    jwt.auth_time<Number(user.validSince||0)||jwt.firebase?.tenant||
    !['google.com','password'].includes(jwt.firebase?.sign_in_provider))return null
- return jwt
+ return {...jwt,androidProfile:androidProfile(user,jwt.firebase.sign_in_provider==='google.com')}
 }
 const emailName=value=>typeof value==='string'?value.trim().toLowerCase():''
 const ownerDigest=(env,uid)=>digest('tf:owner:v1:'+env.FIREBASE_PROJECT+':'+uid)
@@ -96,6 +113,14 @@ export async function identity(req,env,action,origin){
  const db=env.DB,now=Date.now()
  const network=await digest('tf:login-limit:'+day()+':'+(req.headers.get('cf-connecting-ip')||'shared'))
  if(!await permit(db,'auth:'+network,90,now,60000))return fail(429,'later')
+ if(action==='android-redeem'){
+  if(!isHex(b.secret)||!isHex(b.ticket))return fail(400,'format')
+  const key=await androidGrant(await digest(b.secret),b.ticket)
+  const row=await db.prepare('DELETE FROM device_approvals WHERE challenge=? AND used=0 AND expires_ms>? AND android_profile IS NOT NULL RETURNING owner,android_profile').bind(key,now).first()
+  if(!row)return fail(401,'not_approved')
+  const device=await issue(db,row.owner,'Android',now)
+  return reply({...await device.json(),profile:JSON.parse(row.android_profile)})
+ }
  if(action==='redeem'){
   if(typeof b.secret!=='string'||!alphabet.test(b.secret)||!['Windows','Mac','Android'].includes(b.client))return fail(400,'format')
   const ok=await db.prepare('UPDATE device_approvals SET used=1 WHERE challenge=? AND used=0 AND expires_ms>? RETURNING owner').bind(await digest(b.secret),now).first()
@@ -112,10 +137,17 @@ export async function identity(req,env,action,origin){
   const usage=await providerUsage(env,now).catch(()=>null)
   return reply({at:new Date(now).toISOString(),ranges,usage})
  }
- if(b.challenge!==undefined&&(typeof b.challenge!=='string'||!alphabet.test(b.challenge)||jwt.auth_time*1000<now-300000))return fail(400,'challenge')
+ if((action==='android-login'||b.challenge!==undefined)&&(!isHex(b.challenge)||jwt.auth_time*1000<now-300000))return fail(400,'challenge')
  const subject=await digest('tf:firebase:'+jwt.iss+':'+jwt.sub)
  const owner=(await db.prepare('INSERT INTO identity_links(subject,owner,created_ms) VALUES(?,?,?) ON CONFLICT(subject) DO UPDATE SET subject=excluded.subject RETURNING owner')
    .bind(subject,await digest(crypto.randomUUID()),now).first()).owner
+ if(action==='android-login'){
+  const ticket=await digest(crypto.randomUUID())
+  const key=await androidGrant(b.challenge,ticket)
+  await db.prepare('INSERT INTO device_approvals(challenge,owner,expires_ms,android_profile) VALUES(?,?,?,?)')
+    .bind(key,owner,now+180000,JSON.stringify(jwt.androidProfile)).run()
+  return reply({ticket})
+ }
  if(b.challenge){
   const added=await db.prepare('INSERT OR IGNORE INTO device_approvals(challenge,owner,expires_ms) VALUES(?,?,?)').bind(b.challenge,owner,now+180000).run()
   return added.meta.changes?reply({approved:true}):fail(409,'already_approved')

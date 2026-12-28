@@ -1,4 +1,7 @@
 <div align="center">
+
+**Android 0.4.2 本地候选版**　登录后由同一手机的应用验证浏览器返回结果。设置显示 Google 昵称及头像。尚未上线，官网安卓测试包仍为 0.4.1。
+
   <img src="client/public/icon-512.png" width="92" alt="ToDoFlow">
   <h1>ToDoFlow</h1>
   <p>把一个大项目，拆成今天能完成的下一步。</p>

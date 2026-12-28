@@ -1,6 +1,6 @@
 import {useEffect,useRef,useState} from 'react'
 import {Cloud,ChevronDown} from 'lucide-react'
-import {cloudEndpoint,validKey} from './devices.ts'
+import {bridgeRequest,cloudEndpoint,validKey} from './devices.ts'
 import {connect,openCloud,openPair,cloudAction,androidApp,mac,connectMerged} from './io.ts'
 import type {Conflict,Select} from './firstSync.ts'
 
@@ -16,7 +16,7 @@ export function DeviceLogin({disabled}:{disabled:boolean}){
  const launched=useRef(false),inFlight=useRef(false)
  const feedback=useRef<HTMLParagraphElement>(null)
  useEffect(()=>{if(error)feedback.current?.scrollIntoView({block:'center'})},[error])
- useEffect(()=>{active.current=true;return ()=>{active.current=false;pending.current?.answer('cancel')}},[])
+ useEffect(()=>{active.current=true;return ()=>{active.current=false;androidApp?.endLogin();pending.current?.answer('cancel')}},[])
  // Launch from the Settings tap. A browser handoff can generate visibility,
  // focus and Activity events within the same frame. Redeem each grant only once.
  useEffect(()=>{
@@ -30,7 +30,7 @@ export function DeviceLogin({disabled}:{disabled:boolean}){
    const resume=()=>{
      clearTimeout(timer)
      if(!document.hidden)timer=window.setTimeout(()=>{
-       if(active.current&&!document.hidden)void run()
+       if(active.current&&!document.hidden&&androidApp?.loginTicket())void run()
      },230)
    }
    window.addEventListener('todoflow-resume',resume)
@@ -51,7 +51,7 @@ export function DeviceLogin({disabled}:{disabled:boolean}){
      const secret=hex(crypto.getRandomValues(new Uint8Array(32)))
      const challenge=hex(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(secret))))
      if(!active.current)return
-     setPair({secret,code:challenge.slice(0,6).toUpperCase()})
+     setPair({secret,code:androidApp?'':challenge.slice(0,6).toUpperCase()})
      await openPair(challenge)
    }catch{setPair(null);report('无法打开系统浏览器，请检查默认浏览器。')}finally{inFlight.current=false;lock(false)}
  }
@@ -66,8 +66,17 @@ export function DeviceLogin({disabled}:{disabled:boolean}){
        await connect([cloudEndpoint,token])
      }else{
        if(!pair)return
-       const result=await cloudAction('redeem',JSON.stringify({secret:pair.secret,client:androidApp?'Android':mac?'Mac':'Windows'}))
+       const bridge=androidApp
+       const ticket=bridge?.loginTicket()
+       if(androidApp&&!ticket)return
+       const result=bridge
+         ?await bridgeRequest(id=>bridge.service(id,'android-redeem',JSON.stringify({secret:pair.secret,ticket})))
+         :await cloudAction('redeem',JSON.stringify({secret:pair.secret,client:mac?'Mac':'Windows'}))
        if(!active.current)return
+       if(androidApp&&result.status===401){
+         androidApp.endLogin();setPair(null)
+         throw Error('本次登录已失效，请重新登录。')
+       }
        if(result.status===401)throw Error('还未完成授权或授权已过期。完成网页授权后重试，过期请重新登录。')
        if(result.status!==200||!validKey(result.data?.token))throw Error('服务暂未就绪，请稍后再试。')
        setPair(null)
@@ -76,18 +85,20 @@ export function DeviceLogin({disabled}:{disabled:boolean}){
          const p:Prompt={...conflict,answer(choice){pending.current=null;ask(null);resolve(choice)}}
          pending.current=p;ask(p)
        }),()=>active.current)
+       if(androidApp&&'profile' in result.data&&result.data.profile){
+         androidApp.setProfile(result.data.token,JSON.stringify(result.data.profile))
+       }
      }
      if(active.current)location.reload()
    }catch(e){report(e instanceof Error?e.message:String(e))}finally{inFlight.current=false;lock(false)}
  }
  if(prompt)return <Compare prompt={prompt}/>
  if(androidApp)return <div className="profilePanel">
-   {pair&&<><strong>核对码　{pair.code}</strong>
-    <small>在浏览器选择 Google 或邮箱登录。核对上方代码，确认授权后请在 3 分钟内回到这里，清单会自动同步。</small></>}
-   <small>首次登录会合并本机和账号里的清单。有冲突时由你选择。退出后保留本机清单，应用进程结束后需要重新登录。</small>
-   {busy&&<p role="status">{pair?'正在确认授权…':'正在处理登录…'}</p>}
+   {pair&&<small>请在浏览器中选择 Google 或邮箱登录。若未自动返回，请点「打开 ToDoFlow」。</small>}
+   <small>首次登录会合并本机和账号里的清单，有冲突时由你选择。退出后保留本机清单，应用进程结束后需要重新登录。</small>
+   {busy&&<p role="status">{pair?'正在登录…':'正在处理…'}</p>}
    {error&&<p ref={feedback} role="alert" className="authError">{error}</p>}
-   {pair&&<button className="soft" disabled={disabled||busy} onClick={()=>void run()}>已授权，重新检查</button>}
+   {pair&&error&&androidApp.loginTicket()&&<button className="soft" disabled={disabled||busy} onClick={()=>void run()}>重试</button>}
    {!busy&&!disabled&&<button className={pair?'smalllink':'primary'} onClick={()=>void start()}>{pair?'重新打开登录页':'重新登录'}</button>}
  </div>
  return <div className="profilePanel">
@@ -122,7 +133,7 @@ export function Review({resolve,close,children}:{resolve:(select:Select)=>Promis
  const [prompt,show]=useState<Prompt|null>(null)
  const pending=useRef<Prompt|null>(null)
  const active=useRef(true)
- useEffect(()=>{active.current=true;return ()=>{active.current=false;pending.current?.answer('cancel')}},[])
+ useEffect(()=>{active.current=true;return ()=>{active.current=false;androidApp?.endLogin();pending.current?.answer('cancel')}},[])
  const [busy,lock]=useState(false)
  async function start(){
    if(busy)return

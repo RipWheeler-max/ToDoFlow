@@ -10,7 +10,7 @@ import {targets,origin} from './target.mjs'
 test('一次更新三个客户端和官网的服务地址，并拒绝不安全的地址',t=>{
  const dir=mkdtempSync(join(tmpdir(),'tf-cloud-test-'))
  t.after(()=>rmSync(dir,{recursive:true,force:true}))
- for(const path of ['client/src/devices.ts','android/src/CloudTransport.java','client/src-tauri/src/lib.rs','release/web/index.html']){
+ for(const path of ['client/src/devices.ts','android/src/CloudTransport.java','android/AndroidManifest.xml','client/src-tauri/src/lib.rs','release/web/index.html']){
    const to=join(dir,path)
    mkdirSync(dirname(to),{recursive:true})
    copyFileSync(new URL('../'+path,import.meta.url),to)

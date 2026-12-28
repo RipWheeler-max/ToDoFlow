@@ -102,6 +102,12 @@ main.mobile.android.dark:not(.pinned){
 .ah-empty strong{font-size:18px;color:var(--ink);font-weight:600}
 .ah-empty p{margin:8px 0;max-width:260px}
 .ah-settings{margin-top:10px}
+.ah-avatar{display:grid;place-items:center;width:42px;height:42px;flex:none;border-radius:50%;overflow:hidden;background:var(--select);color:var(--accent);font:650 19px/1 system-ui,sans-serif}
+.ah-avatar img{display:block;width:100%;height:100%;object-fit:cover}
+.ah-profile{display:flex;align-items:center;gap:14px;overflow-wrap:anywhere}
+.ah-profile .ah-avatar{width:56px;height:56px;font-size:24px}
+.ah-profile small{display:block;color:var(--muted);font-size:14px;margin-top:4px}
+.ah-profile>div,.ah-setting>span{min-width:0;overflow-wrap:anywhere}
 .android .ah-setting{display:flex;width:100%;gap:17px;position:relative;min-height:58px;padding:14px 17px 14px 21px;border-radius:0;text-align:left;font-size:16px;font-weight:550}
 .ah-setting>span{flex:1;overflow-wrap:anywhere}
 .ah-setting small{display:block;color:var(--muted);font-weight:400;font-size:13.5px;margin-top:3px}

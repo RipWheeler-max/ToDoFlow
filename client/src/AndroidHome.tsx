@@ -5,9 +5,11 @@ import {leafProgress,outlineRows,dueItems,expandPath,type ListEntry,type TaskTre
 import {dragCard} from './drag.ts'
 import {Badge,colors} from './components.tsx'
 import type {useWorkspace} from './workspace.ts'
+import {AccountAvatar,type AndroidProfile} from './AndroidProfile.tsx'
 import './android.css'
 
 type HomeProps={
+ account:AndroidProfile
  w:ReturnType<typeof useWorkspace>;t:TaskTree;selected:Parent;group:number;page:AndroidPage
  switchPage:(page:AndroidPage)=>void;open:(kind:string,id?:Parent)=>void
  jump:(id:Parent)=>void;add:(id:Parent)=>void;menu:(e:MouseEvent,n:Item)=>void
@@ -168,7 +170,8 @@ export function AndroidHome(props:HomeProps){
  const settingsRow=(kind:string,label:string,icon:ReactNode,extra='')=><button className="ah-setting" onClick={()=>open(kind)}>{icon}<span>{label}{extra&&<small>{extra}</small>}</span><ChevronRight/></button>
  const settings=<section className="ah-list ah-settings">
     {props.canLogin&&!props.connected&&settingsRow('account','登录',<UserRound/>,'Google 或邮箱登录后自动同步')}
-    {props.connected&&settingsRow('profile','我的账号',<UserRound/>,w.error?'连接异常':w.draft?'有修改待同步':w.busy?'正在同步':'已开启自动同步')}
+    {props.connected&&settingsRow('profile',props.account?.name||props.account?.hint||'我的账号',
+      props.account?<AccountAvatar account={props.account}/>:<UserRound/>,w.error?'连接异常':w.draft?'有修改待同步':w.busy?'正在同步':'已开启自动同步')}
     {settingsRow('settings','外观与显示',<Monitor/>)}
     {settingsRow('ai','AI 清单导入',<Sparkles/>)}
     {settingsRow('trash','已删除',<Trash2/>)}

@@ -9,6 +9,8 @@ public final class CloudTransportTest {
         ByteArrayOutputStream body=new ByteArrayOutputStream();
         byte[] response=new byte[0];
         int status=200;
+        String type="image/png";
+        public String getContentType(){return type;}
         Fake(String address)throws Exception{super(new URL(address));}
         public int getResponseCode(){return status;}
         public InputStream getInputStream(){return new ByteArrayInputStream(response);}
@@ -42,6 +44,21 @@ public final class CloudTransportTest {
         try{CloudTransport.request(c,key,null,0);throw new AssertionError();}catch(IOException expected){}
         try{CloudTransport.request(new Fake("https://example.invalid/"),key,null,0);throw new AssertionError();}catch(IOException expected){}
         try{CloudTransport.request(new Fake(endpoint),"malformed",null,0);throw new AssertionError();}catch(IOException expected){}
-        System.out.println("Android transport OK");
+        String photo="https://lh3.googleusercontent.com/a/fixture=s96-c";
+        Fake image=new Fake(photo);image.response=new byte[]{1,2,3};
+        assert CloudTransport.readAvatar(image).equals("data:image/png;base64,AQID");
+        assert image.getRequestProperty("Authorization")==null;
+        assert !image.getInstanceFollowRedirects()&&!image.getUseCaches();
+        for(String src:new String[]{"https://evil.example/a","http://lh3.googleusercontent.com/a",
+                "https://lh3.googleusercontent.com.evil.example/a","https://lh3.googleusercontent.com@evil.example/a"}){
+            assert !CloudTransport.validPhoto(src);
+        }
+        image.type="image/svg+xml";
+        try{CloudTransport.readAvatar(image);throw new AssertionError();}catch(IOException expected){}
+        image.type="image/jpeg";image.response=new byte[131073];
+        try{CloudTransport.readAvatar(image);throw new AssertionError();}catch(IOException expected){}
+        image.status=302;image.response=new byte[]{1};
+        try{CloudTransport.readAvatar(image);throw new AssertionError();}catch(IOException expected){}
+        System.out.println("Android transport and avatar OK");
     }
 }

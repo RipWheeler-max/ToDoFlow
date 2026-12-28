@@ -1,5 +1,9 @@
 # ToDoFlow 下载与版本管理
 
+## 0.4.2 · 2026 年 12 月 24 日 · Android 本地候选版
+
+构建版本码 402，沿用 0.4.1 的包名和签名。已通过 64 项客户端测试、38 项云端和后台测试以及 Java 传输与头像测试，构建包内嵌页面一致。用模拟账号验证了免核对码登录、换号、退出、头像回退和重新登录。尚未用真实安卓设备测试 Google 授权和浏览器返回应用。官网尚未发布。发布前须核验配套服务和数据库迁移，跟踪安卓真机应用链接、Google 和邮箱登录、取消、换号与离线头像的结果。
+
 [公开下载页](https://todoflow-next.teal-quail-5634.chatgpt.site/) · [在线发布清单](https://todoflow-next.teal-quail-5634.chatgpt.site/release.json) · [问题跟踪](https://github.com/RipWheeler-max/ToDoFlow/issues)
 
 ## 0.4.1 · 2026 年 12 月 24 日 · Android 官网测试包

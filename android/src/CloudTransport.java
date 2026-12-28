@@ -25,7 +25,7 @@ final class CloudTransport {
         switch(action){
             case "site":target=HOME+"release.json";break;
             case "github":target=RELEASES;break;
-            case "redeem":case "usage":case "login":case "register":case "logout":target=SITE+"v1/auth/"+action;break;
+            case "android-redeem":case "usage":case "login":case "register":case "logout":target=SITE+"v1/auth/"+action;break;
             default:throw new IOException();
         }
         HttpsURLConnection c=(HttpsURLConnection)new URL(target).openConnection();
@@ -49,6 +49,28 @@ final class CloudTransport {
                 try(OutputStream out=c.getOutputStream()){out.write(bytes);}
             }
             return read(c,524288);
+        }finally{c.disconnect();}
+    }
+    // Independent of cloud transport. No bearer token, redirects, or WebView access.
+    static boolean validPhoto(String url){
+        return url!=null&&url.length()<=1024&&url.matches("https://lh[1-6]\\.googleusercontent\\.com/[a-zA-Z0-9_./=+-]+");
+    }
+    static String avatar(String url)throws IOException {
+        if(!validPhoto(url))throw new IOException();
+        return readAvatar((HttpsURLConnection)new URL(url).openConnection());
+    }
+    static String readAvatar(HttpsURLConnection c)throws IOException {
+        if(!validPhoto(c.getURL().toString()))throw new IOException();
+        try{
+            c.setInstanceFollowRedirects(false);
+            c.setUseCaches(false);
+            c.setConnectTimeout(4500);
+            c.setReadTimeout(4500);
+            c.setRequestProperty("Accept","image/jpeg,image/png,image/webp");
+            Reply r=read(c,131072);
+            String type=c.getContentType();
+            if(r.status!=200||r.data.length==0||type==null||!type.matches("image/(jpeg|png|webp)"))throw new IOException();
+            return "data:"+type+";base64,"+java.util.Base64.getEncoder().encodeToString(r.data);
         }finally{c.disconnect();}
     }
     static Reply sync(String key,String data,long revision) throws IOException {

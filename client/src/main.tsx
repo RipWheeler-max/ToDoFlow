@@ -17,6 +17,7 @@ import {Badge,Editor,Dialog,Move,AI,Files} from './components.tsx'
 import {dragCard,track} from './drag.ts'
 import * as io from './io.ts'
 import './style.css'
+import {useAndroidProfile,AccountAvatar} from './AndroidProfile.tsx'
 import {AndroidHome,AndroidWaves,projectColor} from './AndroidHome.tsx'
 import type {AndroidPage} from './androidLists.ts'
 const {native,pin,preview,system,mac,isDesktop,panel}=io
@@ -252,6 +253,7 @@ function App(){
  const download=(items=snap.items)=>w.backup(items).then(ok=>{if(ok)tell('已导出备份')}).catch(warn)
  const dialog=(title:string,children:React.ReactNode)=><Dialog title={title} close={close}>{children}</Dialog>
  const paired=!!(io.connection[0]||io.connection[1])
+ const account=useAndroidProfile(io.androidApp,android&&io.usingCloud()?io.connection[1]:'')
  const demo=native&&io.connection[0]===io.demoURL&&!io.connection[1]
  const connect=async(pair:[string,string])=>{
    if(connecting||w.busy)return
@@ -326,6 +328,10 @@ function App(){
   const kind=modal?.kind
   if(!kind)return null
   if(android&&(kind==='profile'||kind==='sync'))return dialog('我的账号',io.usingCloud()?<>
+    {account&&<div className="ah-profile"><AccountAvatar account={account}/><div>
+      <strong dir="auto">{account.name||account.hint||'我的账号'}</strong>
+      <small>{account.provider} 登录{account.name&&account.hint?' · '+account.hint:''}</small>
+    </div></div>}
     <p>{w.error||'清单会自动同步到同一账号的其他设备。退出后会显示这台手机原来的本机清单。'}</p>
     {w.draft&&<button className="soft" onClick={()=>open('draft')}>查看待同步的修改</button>}
     <button className="soft" disabled={connecting||w.busy||!!w.draft} onClick={()=>{locking(true);io.disconnectCloud().catch(e=>{warn(e);locking(false)})}}>退出登录</button>
@@ -340,6 +346,7 @@ function App(){
   if(kind==='settings')return preferences()
   if(kind==='versions')return dialog('版本与更新',<>
     <strong>ToDoFlow　{version}</strong>
+    {android&&<><b>0.4.2　账号与登录</b><p>这台手机会自动核验登录。设置页显示 Google 头像和昵称，没有头像时显示首字。</p></>}
     {updates.controls}
     <button className="soft" onClick={()=>open('changes')}>查看更新记录<ChevronRight/></button>
   </>)
@@ -446,7 +453,7 @@ function App(){
    <div className={'backdrop t'+p.theme} style={{opacity:p.opacity,...(p.image?{backgroundImage:'url('+io.imageURI(p.image)+')',filter:'blur('+p.blur+'px)',transform:'scale(1.06)'}:{})}}>
    {!p.image&&p.theme!==4&&(android?<AndroidWaves/>:<svg preserveAspectRatio="none" viewBox="0 0 1100 660"><path d="M-100 252 Q150 515 510 350 T1200 142 L1200 790 H-100Z"/><path d="M-80 338 Q220 658 555 422 T1210 270 L1210 750 H-80Z"/><path d="M-60 498 Q220 724 575 501 T1200 381 L1200 768 H-60Z"/></svg>)}
    </div>
-   {android?<AndroidHome w={w} t={t} selected={selected} group={group} page={page} switchPage={switchPage}
+   {android?<AndroidHome account={account} w={w} t={t} selected={selected} group={group} page={page} switchPage={switchPage}
     open={open} jump={jump} add={quickAdd} menu={menu} circle={circle} action={action} sorting={sorting} sort={sort}
     flash={flash} locate={locate} connected={!!io.cloud||paired} canLogin={canPair||authAvailable}
     notice={<>{updates.notice}{(w.error||w.draft)&&<button className="banner" onClick={()=>open(w.draft?'draft':'sync')}>{w.draft?.queued?'已存本机，联网后自动同步':w.draft?'有未同步的修改，点击处理':w.error}<ChevronRight/></button>}</>}/>:<>

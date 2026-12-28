@@ -52,6 +52,18 @@ public final class MainActivity extends Activity {
         }
     }
 
+    private volatile String loginTicket="",profile="";
+    private volatile boolean awaitingLogin;
+    @Override protected void onNewIntent(Intent intent){
+        super.onNewIntent(intent);
+        if(!awaitingLogin || !Intent.ACTION_VIEW.equals(intent.getAction()))return;
+        Uri uri=intent.getData();
+        if(uri==null || !uri.buildUpon().fragment(null).build().toString().equals(CloudTransport.SITE+"android/return"))return;
+        String ticket=uri.getEncodedFragment();
+        if(ticket==null)ticket=intent.getStringExtra("ticket");
+        if(ticket!=null && ticket.matches("[a-f0-9]{64}"))loginTicket=ticket;
+    }
+
     @Override protected void onResume(){
         super.onResume();
         if(view!=null)view.post(()->{
@@ -67,6 +79,12 @@ public final class MainActivity extends Activity {
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        if(Intent.ACTION_VIEW.equals(getIntent().getAction())){
+            // A cold start no longer has the in-memory verifier. Never accept
+            // the incoming link as authority to open a different account.
+            setIntent(new Intent(this,MainActivity.class));
+            notice("登录已中断，请在设置中重新登录");
+        }
         view=new WebView(this);
         view.setBackgroundColor(Color.rgb(230,242,255));
         FrameLayout root=new FrameLayout(this);
@@ -140,7 +158,32 @@ public final class MainActivity extends Activity {
             runOnUiThread(()->applyAppearance(dark,theme));
         }
         @JavascriptInterface public void pair(String challenge){
-            if(challenge!=null&&challenge.matches("[0-9a-f]{64}"))launch(CloudTransport.SITE+"#pair="+challenge);
+            if(challenge==null||!challenge.matches("[0-9a-f]{64}"))return;
+            loginTicket="";
+            awaitingLogin=true;
+            launch(CloudTransport.SITE+"android/login#android="+challenge);
+        }
+        @JavascriptInterface public String loginTicket(){return loginTicket;}
+        @JavascriptInterface public void endLogin(){
+            awaitingLogin=false;
+            loginTicket="";
+        }
+        @JavascriptInterface public void setProfile(String key,String json){
+            if(CloudTransport.validKey(key)&&deviceKey.equals(key)&&json!=null&&json.length()<=3000)profile=json;
+        }
+        @JavascriptInterface public String currentProfile(){return deviceKey.isEmpty()?"":profile;}
+        @JavascriptInterface public void avatar(String id){
+            if(id==null||!id.matches("[a-f0-9-]{36}")||feeds.isShutdown())return;
+            final String account=currentProfile();
+            feeds.execute(()->{
+                try{
+                    String url=new org.json.JSONObject(account).getString("photo");
+                    String src=CloudTransport.avatar(url);
+                    if(!account.equals(currentProfile()))throw new IOException();
+                    byte[] data=new org.json.JSONObject().put("src",src).toString().getBytes(StandardCharsets.UTF_8);
+                    deliver(id,new CloudTransport.Reply(200,data));
+                }catch(Exception ignored){deliver(id,new CloudTransport.Reply(404,new byte[0]));}
+            });
         }
         @JavascriptInterface public void openCloud(){launch(CloudTransport.SITE);}
         @JavascriptInterface public void openRelease(boolean github){launch(github?CloudTransport.REPO:CloudTransport.HOME+"#downloads");}
@@ -153,7 +196,11 @@ public final class MainActivity extends Activity {
         // Only retained in this Activity, including across document reloads.
         @JavascriptInterface public String currentKey(){return deviceKey;}
         @JavascriptInterface public void useKey(String key){
-            if("".equals(key)||CloudTransport.validKey(key))deviceKey=key;
+            if("".equals(key)||CloudTransport.validKey(key)){
+                endLogin();
+                if(!deviceKey.equals(key)||key.isEmpty())profile="";
+                deviceKey=key;
+            }
         }
         @JavascriptInterface public void sync(String id,String key,String body,long revision){
             if(id==null||!id.matches("[a-f0-9-]{36}")||!CloudTransport.validKey(key)||requests.isShutdown())return;
@@ -222,7 +269,7 @@ public final class MainActivity extends Activity {
     }
     @Override protected void onDestroy(){
         if(fileResult!=null)fileResult.onReceiveValue(null);
-        deviceKey="";requests.shutdownNow();feeds.shutdownNow();
+        deviceKey=profile=loginTicket="";awaitingLogin=false;requests.shutdownNow();feeds.shutdownNow();
         view.removeJavascriptInterface("ToDoFlowAndroid");view.destroy();super.onDestroy();
     }
 }

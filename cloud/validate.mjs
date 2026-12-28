@@ -11,5 +11,6 @@ if(body.includes('id="emailLogin"')){
  assert.match(body,/邮箱登录/)
  assert.match(readFileSync('dist/drizzle/0003_insights.sql','utf8'),/identity_links/)
  assert.match(readFileSync('dist/drizzle/0004_owner.sql','utf8'),/report_owner/)
+ assert.match(readFileSync('dist/drizzle/0005_android.sql','utf8'),/android_profile/)
 }else assert.match(body,/data-cloud="[a-f0-9]{64}"/)
 console.log('Community client and Worker verified')

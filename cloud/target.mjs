@@ -25,10 +25,15 @@ export function targets(dir=root,next){
    assert.equal(data.split(current).length-1,n,'Unexpected endpoint count in '+name)
    return {path,data,current}
  })
+ const manifest=resolve(dir,'android/AndroidManifest.xml')
+ const xml=readFileSync(manifest,'utf8')
  const current=result[0].current
+ const host=new URL(current).hostname
+ assert.equal(xml.match(/android:host="([^"]+)"/)?.[1],host,'Android App Link host mismatch')
  assert(result.every(f=>f.current===current),'Cloud endpoint mismatch')
  if(next){
    origin(next)
+   writeFileSync(manifest,xml.replace('android:host="'+host+'"','android:host="'+new URL(next).hostname+'"'))
    for(const f of result)writeFileSync(f.path,f.data.replaceAll(current,next))
  }
  return next||current

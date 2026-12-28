@@ -7,7 +7,9 @@ const nonce=params.get('admin')
 const code=params.get('mode')==='signIn'?params.get('oobCode'):null
 if(params.has('oobCode'))history.replaceState(null,'',admin?'/?admin':'/')
 const ownerForm=get('ownerLogin'),requestOwner=get('requestOwner')
-const challenge=/^#pair=([a-f0-9]{64})$/.exec(location.hash)?.[1]
+const android=location.pathname==='/android/login'
+const returning=location.pathname==='/android/return'
+const challenge=(android?/^#android=([a-f0-9]{64})$/:/^#pair=([a-f0-9]{64})$/).exec(location.hash)?.[1]
 const pairCode=challenge?.slice(0,6).toUpperCase()
 const address=()=>get('email').value.trim()
 let sdk,auth,create=false,legacy=false
@@ -59,12 +61,20 @@ async function finish(user){
    if(create)toggle()
    return
  }
- if(challenge&&!confirm('请在你本人打开的 ToDoFlow 中核对 '+pairCode+'。代码相同才允许该设备读写整份清单。'))return
+ if(!android&&challenge&&!confirm('请在你本人打开的 ToDoFlow 中核对 '+pairCode+'。代码相同才允许该设备读写整份清单。'))return
  const token=await user.getIdToken(true)
  if(admin){
    const result=await post('admin',{token})
    await sdk.signOut(auth)
    return openReport(result)
+ }
+ if(android){
+   const {ticket}=await post('android-login',{token,challenge})
+   if(!/^[a-f0-9]{64}$/.test(ticket))throw Error()
+   await sdk.signOut(auth).catch(()=>{})
+   showReturn(ticket)
+   location.replace('/android/return#'+ticket)
+   return
  }
  const result=await post('firebase',{token,challenge})
  if(!challenge)return enter(result)
@@ -99,7 +109,28 @@ form.onsubmit=e=>{
    await finish((await fn(auth,address(),pw)).user)
  })
 }
+function showReturn(ticket){
+ if(!/^[a-f0-9]{64}$/.test(ticket))throw Error()
+ form.hidden=google.hidden=get('other').hidden=true
+ get('heading').textContent='返回 ToDoFlow'
+ get('intro').textContent='账号已验证，请在这台手机上完成登录。'
+ info.textContent='如果没有自动跳转，请在 3 分钟内点下方按钮。'
+ const link=get('openApp')
+ link.href='intent://'+location.host+'/android/return#Intent;scheme=https;package=local.todoflow.next;S.ticket='+ticket+';end'
+ link.hidden=false
+}
 async function init(){
+ if(android||returning){
+   if(location.search||location.origin!=='https://'+location.host)throw Error()
+   if(returning){
+     const ticket=location.hash.slice(1)
+     history.replaceState(null,'','/android/return')
+     return showReturn(ticket)
+   }
+   if(!challenge)throw Error()
+   get('heading').textContent='登录 ToDoFlow'
+   get('intro').textContent='登录后会合并这台手机和账号里的清单。'
+ }
  const cfg=await (await fetch('/v1/config',{cache:'no-store'})).json()
  if((admin&&challenge)||(location.hash.startsWith('#pair')&&!challenge))throw Error()
  if(admin){
@@ -121,7 +152,8 @@ async function init(){
    await sdk.setPersistence(auth,sdk.inMemoryPersistence)
    auth.languageCode='zh-CN'
    google.hidden=false;get('reset').hidden=false
-   if(!admin)info.textContent=challenge?'设备核对码 '+pairCode+' · 请勿授权陌生设备。':'首次邮箱登录请先完成验证。'
+   if(android)info.textContent='选择登录方式，完成后返回应用。'
+   else if(!admin)info.textContent=challenge?'设备核对码 '+pairCode+' · 请勿授权陌生设备。':'首次邮箱登录请先完成验证。'
  }else if(cfg.legacy&&!admin&&!challenge){legacy=true;info.textContent='旧测试服务，邮箱未验证，不支持找回。'}
  else throw Error()
  get('recover').hidden=!cfg.sites

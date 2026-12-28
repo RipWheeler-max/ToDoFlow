@@ -69,7 +69,7 @@ async function handle(req,env,ctx){
     if((origin&&origin!==url.origin)||req.headers.get('sec-fetch-site')==='cross-site')return fail(403,'cross_origin')
     if(publicSite&&path.startsWith('/v1/auth/')){
       const action=path.slice('/v1/auth/'.length)
-      if(['firebase','admin','admin-link','redeem'].includes(action)){
+      if(['firebase','android-login','android-redeem','admin','admin-link','redeem'].includes(action)){
         const result=await identity(req,env,action,serviceOrigin)
         if(action==='admin'&&result.ok)return reply({snapshot:await result.json(),layout:assets['/ops.html'][1]})
         return result
@@ -100,7 +100,14 @@ async function handle(req,env,ctx){
   if(req.method!=='GET'&&req.method!=='HEAD')return fail(405,'method')
   if(!browser&&!publicSite)return fail(401,'sign_in_required')
   if(publicSite&&path==='/legacy'&&!browser)return Response.redirect(url.origin+'/',302)
-  if(publicSite&&(path==='/privacy'||path==='/index.html')){
+  if(publicSite&&path==='/.well-known/assetlinks.json'){
+    const fingerprint='8857d4a3dfc810474755de8f77201fa44e960a2a8b9e2c5af0975fcac0d12338'
+    return reply([{relation:['delegate_permission/common.handle_all_urls'],target:{
+      namespace:'android_app',package_name:'local.todoflow.next',
+      sha256_cert_fingerprints:[fingerprint.toUpperCase().match(/../g).join(':')]
+    }}])
+  }
+  if(publicSite&&['/privacy','/index.html','/android/login','/android/return'].includes(path)){
     const cfg=config(env)
     const csp=cfg?baseHeaders['content-security-policy'].replace("script-src 'self'", "script-src 'self' https://www.gstatic.com https://apis.google.com").replace("connect-src 'self'", "connect-src 'self' https://*.googleapis.com https://apis.google.com https://api.github.com https://"+cfg.authDomain+"; frame-src https://"+cfg.authDomain+" https://accounts.google.com"):baseHeaders['content-security-policy']
     return new Response(req.method==='HEAD'?null:(path==='/privacy'?assets['/login.html'][1].replace('<details id="privacy">','<details open id="privacy">'):assets['/login.html'][1]),{headers:{...baseHeaders,'content-security-policy':csp,'content-type':'text/html; charset=utf-8'}})
