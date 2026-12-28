@@ -2,7 +2,7 @@
 
 ## 2026 年 12 月 24 日 · Android 0.4.1
 
-安卓版本来自 android/version.json，须与 AndroidManifest.xml 中的 versionName、versionCode 一致。桌面仍读取 client/package.json。先在 client 运行 npm run portable，再从工程根目录运行 android/build.sh，使用原签名。检查 APK 内 assets/index.html 与本轮 client/dist/ToDoFlow-Next.html 完全相同。详见[安卓构建记录](../release/README.md)。本轮不改公开下载站、桌面包或云端。
+安卓版本来自 android/version.json，须与 AndroidManifest.xml 中的 versionName、versionCode 一致。桌面仍读取 client/package.json。先在 client 运行 npm run portable，再从工程根目录运行 android/build.sh，使用原签名。检查 APK 内 assets/index.html 与本轮 client/dist/ToDoFlow-Next.html 完全相同。详见[安卓构建记录](../release/README.md)。官网第 6 版已提供安卓测试包，桌面包、默认更新清单和云端未变。后续切换下载站前先对齐官网源码提交 3c9e89a，保留 0.4.1 测试包及历史下载链接。
 
 ## 0.4.0 云服务与桌面预览
 

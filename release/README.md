@@ -2,13 +2,15 @@
 
 [公开下载页](https://todoflow-next.teal-quail-5634.chatgpt.site/) · [在线发布清单](https://todoflow-next.teal-quail-5634.chatgpt.site/release.json) · [问题跟踪](https://github.com/RipWheeler-max/ToDoFlow/issues)
 
-## 0.4.1 · 2026 年 12 月 24 日 · Android 本地测试包
+## 0.4.1 · 2026 年 12 月 24 日 · Android 官网测试包
+
+[官网安卓下载区](https://todoflow-next.teal-quail-5634.chatgpt.site/#android)已于 12 月 24 日开放手动下载。官网版本 6，源码提交 `3c9e89a08c6cf9f3321255233960481ba5c5a6cc`，应用提交 `ecd81ff`。匿名下载获得 HTTP 200，APK 长度 307770 字节，逐字节核对、签名和对齐校验通过。android-preview.json 对应安卓测试包，release.json 继续指向 0.3.3，未触发全量更新。
 
 [本次 APK 校验值](v0.4.1.json)仅对应安卓包。包名 local.todoflow.next，版本码 401，签名证书 SHA-256 为 `8857d4a3dfc810474755de8f77201fa44e960a2a8b9e2c5af0975fcac0d12338`，与 0.3.3 和 0.4.0 一致。
 
-- 从 client 运行 npm run portable 后使用 JDK 17、Android SDK 35 和原签名运行 android/build.sh。通过 APK v2、v3 签名与 zipalign 校验，内嵌页面与本次构建一致。只将此 APK 复制到工程外的 outputs。release/pack.py 用于三端统一版本的发布，不用于单端预览。
+- 从 client 运行 npm run portable 后使用 JDK 17、Android SDK 35 和原签名运行 android/build.sh。通过 APK v2、v3 签名与 zipalign 校验，内嵌页面与本次构建一致。APK 保存在工程外的 outputs。release/pack.py 用于三端统一版本的发布，不用于单端预览。
 - 64 项客户端测试和 Java 传输测试通过。用 APK 内嵌页面及模拟 Android 接口验证了窄屏输入、项目与子项、三级清单导入、深色模式、背景重载及模拟账号合并。预览框架出现过一条 MutationObserver 报错，单独打开应用页面未复现。
-- 待真机检查覆盖升级、旧数据保留、系统相册、实际输入法、系统返回键、真实 Google 或邮箱登录和跨设备同步。未发布到官网或 GitHub。
+- 待真机检查覆盖升级、旧数据保留、系统相册、实际输入法、系统返回键、真实 Google 或邮箱登录和跨设备同步。未发布 GitHub Release。
 
 ## 0.4.0 · 云服务已部署，安装包验收中
 
