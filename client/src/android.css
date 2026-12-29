@@ -3,7 +3,7 @@ main.mobile.android:not(.pinned){
  --top:var(--tf-top,env(safe-area-inset-top,0px));--bottom:var(--tf-bottom,env(safe-area-inset-bottom,0px));
  --left:var(--tf-left,env(safe-area-inset-left,0px));--right:var(--tf-right,env(safe-area-inset-right,0px));
  --ink:#111b32;--muted:#4f607d;--accent:#215af0;--wash:#2a55a20f;--select:#2f6bff18;
- --surface:rgba(248,251,255,.94);--panel:255,255,255;--line:#14306614;--rim:#ffffffe6;--gleam:#fff;
+ --surface:rgba(248,251,255,.94);--surface-solid:#f8fbff;--panel:255,255,255;--line:#14306614;--rim:#ffffffe6;--gleam:#fff;
  --card:rgba(255,255,255,.78);--card-strong:rgba(255,255,255,.96);
  --card-shadow:0 1px 2px rgba(15,35,75,.04),0 10px 30px rgba(18,52,115,.08),inset 0 1px 0 rgba(255,255,255,.82);
  --spring:cubic-bezier(.22,1.15,.36,1);--smooth:cubic-bezier(.16,1,.3,1);
@@ -17,7 +17,7 @@ main.mobile.android[data-theme="2"]{--paper:#ffe4de;--light:#fff7ea;--tint:#ee78
 main.mobile.android[data-theme="3"]{--paper:#eae4ff;--light:#fff5ff;--tint:#9464e5;--accent:#6745cd;--panel:249,246,255;--surface:#f8f6ff}
 main.mobile.android[data-theme="4"]{--paper:#edf0f5;--light:#fbfcfe;--tint:#607795;--accent:#335d98;--panel:251,252,255;--surface:#fafbfd}
 main.mobile.android.dark:not(.pinned){
- color-scheme:dark;--ink:#f2f6ff;--muted:#b4c4dc;--surface:rgba(25,35,53,.94);--panel:26,38,58;
+ color-scheme:dark;--ink:#f2f6ff;--muted:#b4c4dc;--surface:rgba(25,35,53,.94);--surface-solid:#192335;--panel:26,38,58;
  --card:rgba(27,39,59,.74);--card-strong:rgba(34,48,72,.96);
  --card-shadow:0 2px 6px rgba(0,0,0,.22),0 14px 34px rgba(0,0,0,.32),inset 0 1px 0 rgba(226,239,255,.11);
  --accent:#8ab4ff;--line:#d6e3ff1b;--rim:#e2efff24;--gleam:#e7f3ff0d;--wash:#ddeaff14;
@@ -65,8 +65,25 @@ main.mobile.android.dark:not(.pinned){
 .ah-tools .ah-progress{flex:1;margin:0 6px 0 0;font-size:15px;color:var(--ink)}
 .ah-tools .ah-fold{color:var(--accent);gap:2px;min-height:44px;font-size:14px;padding:0 4px}
 .ah-date{font-size:14px;color:var(--muted);margin-right:12px}
-.ah-scroll{min-height:0;flex:1;overflow:auto;overscroll-behavior:contain;margin-bottom:calc(var(--dock) + var(--lift) + 2px);padding:4px var(--gap) 12px;scroll-padding-block:8px 12px;scrollbar-width:none;-webkit-mask-image:linear-gradient(black calc(100% - 10px),transparent)}
+.ah-scroll{min-height:0;flex:1;overflow:auto;overscroll-behavior:contain;margin-bottom:calc(var(--dock) + var(--lift) + 2px);padding:4px var(--gap) 16px;scroll-padding-block:8px 92px;scrollbar-width:none;-webkit-mask-image:linear-gradient(black calc(100% - 10px),transparent)}
+.ah-scroll[data-has-fab]{padding-bottom:92px}
 .ah-scroll::-webkit-scrollbar{display:none}
+.ah-fab{
+ position:absolute;right:clamp(16px,4.6vw,24px);bottom:calc(var(--dock) + var(--lift) + 16px);z-index:40;
+ width:58px;height:58px;border-radius:50%;color:#fff;
+ background:linear-gradient(145deg,#5a92ff,#2157f2);
+ box-shadow:0 10px 28px rgba(33,87,242,.42),0 3px 10px rgba(33,87,242,.22),inset 0 1.5px 1.5px rgba(255,255,255,.55);
+ transition:transform .22s var(--spring),box-shadow .2s ease;
+ animation:ah-fab-in .32s var(--spring)
+}
+.android.mobile.dark .ah-fab{
+ background:linear-gradient(145deg,#7baaff,#3f78ff);color:#0f1d33;
+ box-shadow:0 12px 30px rgba(63,120,255,.45),inset 0 1px 1.5px rgba(255,255,255,.55)
+}
+.ah-fab svg{width:27px;height:27px;stroke-width:2.5;transition:transform .22s var(--spring)}
+.android.mobile .ah-fab:active{transform:scale(.88);background:linear-gradient(145deg,#4f87ff,#1d4ee0);box-shadow:0 5px 16px rgba(33,87,242,.32)}
+.android.mobile .ah-fab:active svg{transform:rotate(45deg)}
+@keyframes ah-fab-in{from{transform:scale(.5) translate3d(0,16px,0);opacity:0}to{transform:scale(1) translate3d(0,0,0);opacity:1}}
 .ah-scroll h2{font-size:15px;color:var(--muted);font-weight:550;margin:4px 10px 10px}
 .ah-scroll section+section{margin-top:24px}
 .ah-list{
@@ -92,7 +109,8 @@ main.mobile.android.dark:not(.pinned){
 .android.mobile .ah-row.pressing{background:var(--select);transform:scale(.978);border-radius:16px}
 .android.mobile .ah-row.lifted{opacity:0!important;pointer-events:none!important;background:transparent!important;box-shadow:none!important;outline:none!important}
 .android.mobile .ah-row.lifted::before,.android.mobile .ah-row.ghost::before,.android.mobile .ah-row.displaced::before{display:none!important}
-.android.mobile .ah-row.displaced{transition:transform .28s var(--spring);z-index:1}
+.android.mobile .ah-row.displaced{transition:transform .24s cubic-bezier(.22,1,.36,1);z-index:1}
+.no-anim .ah-row,.no-anim .ah-row.displaced{transition:none!important;animation:none!important}
 .android.mobile .ah-row.flash{animation:ah-flash .9s ease-out}
 @keyframes ah-flash{20%{background:var(--select)}}
 .android.mobile .ah-row:not(.ghost):not(.lifted):not(.pressing):hover{background:transparent}
@@ -111,19 +129,24 @@ main.mobile.android.dark:not(.pinned){
 .dragging .ah-scroll,.dragging .ah-task{touch-action:none}
 .android.mobile .ah-row.ghost{
  animation:none!important;
- background:var(--card-strong)!important;
- backdrop-filter:blur(24px) saturate(180%);
- -webkit-backdrop-filter:blur(24px) saturate(180%);
- box-shadow:0 24px 54px rgba(12,35,88,.24),0 8px 18px rgba(12,35,88,.12),0 0 0 1px rgba(255,255,255,.92)!important;
+ background:#ffffff!important;
+ box-shadow:0 22px 48px rgba(12,35,88,.22),0 6px 16px rgba(12,35,88,.12),0 0 0 1px rgba(15,35,75,.06)!important;
  border-radius:20px!important;
  z-index:999;
  transition:none;
  will-change:transform
 }
 .android.mobile.dark .ah-row.ghost{
- background:var(--card-strong)!important;
- box-shadow:0 26px 56px rgba(0,0,0,.55),0 8px 20px rgba(0,0,0,.36),0 0 0 1px rgba(226,239,255,.18)!important
+ background:#25344d!important;
+ box-shadow:0 24px 52px rgba(0,0,0,.55),0 8px 20px rgba(0,0,0,.35),0 0 0 1px rgba(226,239,255,.16)!important
 }
+.android.mobile .ah-todo-row[data-todo-color]{background:var(--todo-bg)}
+.android.mobile .ah-todo-row[data-todo-color]::after{content:"";position:absolute;left:5px;top:9px;bottom:9px;width:3.5px;border-radius:99px;background:var(--todo-bar);pointer-events:none}
+.android.mobile .ah-todo-row[data-todo-color]::before{left:52px}
+.android.mobile .ah-todo-row.ghost[data-todo-color]{background:linear-gradient(var(--todo-bg),var(--todo-bg)),#fff!important}
+.android.mobile.dark .ah-todo-row.ghost[data-todo-color]{background:linear-gradient(var(--todo-bg),var(--todo-bg)),#25344d!important}
+.ah-note-badge{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;margin-left:7px;border-radius:6px;background:var(--wash);color:var(--muted);vertical-align:text-bottom}
+.ah-note-badge svg{width:12px!important;height:12px!important;margin:0!important;stroke-width:2}
 .android.mobile .ah-task .badge{width:33px;height:33px;margin:0;background:transparent!important;box-shadow:none;border-radius:8px;font-size:21px;color:var(--item-color);flex:none}
 .ah-task .badge svg{width:29px;height:29px;stroke-width:1.8;fill:currentColor;fill-opacity:.21}
 .ah-task .badge img{width:100%;height:100%;object-fit:cover}
@@ -264,7 +287,12 @@ main.mobile.android.dark:not(.pinned){
 .android.mobile.dark .dialog,.android.mobile.dark .popover.choices{
  box-shadow:0 22px 58px rgba(0,0,0,.52),inset 0 1px 0 rgba(226,239,255,.12)
 }
-.android.mobile .dialog>header,.android.mobile .dialog>.actions:last-child{background:transparent}
+.android.mobile .dialog>header,.android.mobile .dialog>.actions:last-child{background:var(--surface-solid)}
+.android.mobile .dialog.editorDialog{padding:0;gap:0;overflow:hidden;border-radius:28px;max-height:100%}
+.android.mobile .dialog.editorDialog>header{flex:none;position:relative;margin:0;padding:12px 12px 10px 20px;border-bottom:1px solid var(--line);background:var(--surface-solid)}
+.android.mobile .dialog.editorDialog>.editorBody{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:14px 18px 18px;display:flex;flex-direction:column;gap:11px;scroll-padding-bottom:24px}
+.android.mobile .dialog.editorDialog>.actions{flex:none;position:relative;margin:0;bottom:auto;padding:10px 16px calc(12px + var(--bottom,0px));border-top:1px solid var(--line);background:var(--surface-solid)}
+.android.mobile .dialog.editorDialog .todoSwatch{width:34px;height:34px;min-height:34px!important}
 .android.mobile .dialog>header{font-size:18px}
 .android.mobile .dialog .themes button{font-size:12px;gap:5px}
 .android.mobile .dialog .wall{height:48px;color:#203856}

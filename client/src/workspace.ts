@@ -290,12 +290,20 @@ export function useWorkspace(){
         return !retry
       }
       if(e instanceof SignedOut){loaded.current=false;setReady(false);await io.signOut(false,e.message);return false}
+      publish(current.current)
       problem(String(e).includes('stale')?'另一端刚刚修改过清单，已保留你的草稿。':String(e))
       return false
     }finally{writing.current=false;setBusy(false)}
   }
   async function apply(action:Action){
-    try{return await write(change(current.current.items,action))}catch(e){warn(e);return false}
+    try{
+      const next=change(current.current.items,action)
+      if(action.kind==='reorder'&&!stored.current&&!writing.current&&loaded.current){
+        // Optimistically render the new order on the exact drop frame so neighbors never snap back.
+        publish({revision:current.current.revision,items:next})
+      }
+      return await write(next)
+    }catch(e){warn(e);return false}
   }
   async function history(forward=false){
     const next=(forward?redo:undo).current.at(-1)

@@ -293,7 +293,7 @@ function App(){
  }
  function todoRowDesktop(n:Item){
   const date=n.deadline&&!n.done?deadline(n.deadline):null
-  return <div key={n.id} data-item={n.id} data-group={statusOf(n)} className={'row todoRow '+(n.done?'done ':'')+(flash===n.id?'flash':'')} onContextMenu={mobile?undefined:e=>menu(e,n)}>
+  return <div key={n.id} data-item={n.id} data-group={statusOf(n)} data-todo-color={n.color>0?n.color:undefined} className={'row todoRow '+(n.done?'done ':'')+(flash===n.id?'flash':'')} onContextMenu={mobile?undefined:e=>menu(e,n)}>
     {circle(n)}
     <div className="grow bodytext">
       <button className="headline" onPointerDown={mobile?undefined:e=>dragCard(e,n.id,action)} onClick={()=>edit(n.id)}>
@@ -462,6 +462,8 @@ function App(){
     </>)
   if(kind==='changes')return dialog('更新记录',<>
    {android?<>
+    <b>0.4.10　零卡顿拖动、右下角悬浮加号、Todo 配色与备注角标</b>
+    <p>拖动改为缓存坐标并乐观提交排序（彻底消除邻居让位卡顿与松手回跳）；新建加号移至右下角拇指悬浮区并取消多余排序/折叠按钮；修复编辑备注时弹窗遮挡，手机端 Todo 备注收起为角标；Todo 取消图标选择，新增 9 款柔和卡片配色。</p>
     <b>0.4.9　自由悬浮拖动、液态玻璃质感与高帧率弹簧动效</b>
     <p>重做长按拖动为真正的「拿起浮起、自由拖行」物理体验（保留原卡清晰度、取消丑陋虚线空白洞、加入水平速度倾角与平滑让位/回弹落位）；全面升级液态毛玻璃卡片与悬浮底栏、iOS 风格滑动分段胶囊、跟手左右切栏、底部抽屉弹簧进场与列表级联入场动画。</p>
     <b>0.4.8　拖动排序、新建面板与整体 UI 精修</b>
@@ -469,6 +471,8 @@ function App(){
     <b>0.4.7　登录持久化、Todo 与体验全面优化</b>
     <p>登录状态改用 Android Keystore 加密持久化（90 天滑动续期，杀后台与重启不掉线）；新增 Todo 与底栏 4 栏左右滑动切换；个人资料独立成页并支持相册直达与拖动缩放裁剪头像；支持长按直接拖动排序；优化弹窗动画流畅度；截止日期新增「今天」与自定义日历；移除「今天」红点。</p>
    </>:<>
+    <b>0.4.7　Todo 卡片配色、防遮挡编辑弹窗与零卡顿拖动</b>
+    <p>Todo 取消图标选择，新增 9 款柔和卡片配色（默认保持纯净）；编辑弹窗改为固定顶/底栏加独立滚动体；拖动排序改为缓存坐标与乐观落位。</p>
     <b>0.4.6　登录持久化、Todo 与自定义日历</b>
     <p>桌面端会话持久化到本机 SQLite（90 天活跃自动滑动续期，关闭重开不掉线）；新增左侧 Todo 列；截止日期新增「今天」快捷按钮与自定义月历；支持按平台独立识别 GitHub Release 版本号。</p>
    </>}

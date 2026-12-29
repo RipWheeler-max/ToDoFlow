@@ -89,21 +89,49 @@ function DeadlinePicker({value,onChange}:{value:string|null;onChange:(v:string|n
   </div>}
  </div>
 }
+export const todoColors=[
+ {id:0,name:'默认',dot:'transparent'},
+ {id:1,name:'暖阳',dot:'#f59e0b'},
+ {id:2,name:'珊瑚',dot:'#f97316'},
+ {id:3,name:'玫果',dot:'#e11d48'},
+ {id:4,name:'鸢尾',dot:'#8b5cf6'},
+ {id:5,name:'晴空',dot:'#3b82f6'},
+ {id:6,name:'薄荷',dot:'#14b8a6'},
+ {id:7,name:'森绿',dot:'#22c55e'},
+ {id:8,name:'暖砂',dot:'#a8714e'},
+ {id:9,name:'石板',dot:'#64748b'}
+]
 export function Editor({creating=false,item,parent,image,submit,close,focusNote=false}:{creating?:boolean,item?:Item,parent:Parent,image?:string;submit:(it:Item,image?:string)=>void;close:()=>void;focusNote?:boolean}){
+ const isTodo=parent===TODO_ID
  const [it,edit]=useState(item||make('',parent)),[img,setImg]=useState(image),[open,show]=useState(false),[error,report]=useState('')
  const patch=(a:Partial<Item>)=>edit(v=>({...v,...a}))
- const save=()=>{if(!it.title.trim())return report('请填写名称');submit({...it,title:it.title.trim()},img)}
- return <Dialog title={!creating?'编辑详情':parent?'添加子项':'新建项目'} close={close}>
- <div className="line"><button title="图标与颜色" onClick={()=>show(!open)}><Badge item={it} img={img}/></button>
- <input className="grow" autoFocus={!focusNote} placeholder="名称" maxLength={2048} value={it.title} onChange={e=>patch({title:e.target.value})} onKeyDown={e=>{if(e.key==='Enter'&&!e.nativeEvent.isComposing&&e.nativeEvent.keyCode!==229)save()}}/></div>
- <button className="smalllink" onClick={()=>show(!open)}>图标与颜色 <ChevronRight size={14}/></button>
- {open&&<div className="pickers"><div className="swatches">{colors.map((c,i)=><button key={c} title={'颜色 '+(i+1)} style={{background:c}} onClick={()=>patch({color:i})}>{it.color===i&&<Check size={15}/>}</button>)}</div>
- <div className="symbols">{Object.entries(symbols).map(([s,G])=><button key={s} title={s} className={it.symbol===s?'active':''} onClick={()=>{setImg(undefined);patch({symbol:s,character:null})}}><G size={18}/></button>)}</div>
- <div className="line"><input placeholder="输入文字或表情" className="grow" maxLength={20} value={it.character||''} onChange={e=>{setImg(undefined);patch({character:e.target.value||null,symbol:null})}}/><Files accept="image/*" onPick={f=>picture(f,128).then(v=>{setImg(v);patch({symbol:null,character:null})}).catch(()=>report('图片读取失败'))}><ImagePlus/>选择图片</Files></div></div>}
- <textarea rows={4} autoFocus={focusNote} placeholder="添加备注" maxLength={65536} value={it.note} onChange={e=>patch({note:e.target.value})} onKeyDown={e=>{if((e.metaKey||e.ctrlKey)&&e.key==='s'){e.preventDefault();save()}}}/>
- <div className="caption">截止日期</div>
- <DeadlinePicker value={it.deadline} onChange={deadline=>patch({deadline})}/>
- {error&&<p className="error">{error}</p>}<div className="actions"><button onClick={close}>取消</button><button className="primary" onClick={save}>保存</button></div>
+ const save=()=>{if(!it.title.trim())return report('请填写名称');submit({...it,title:it.title.trim()},isTodo?undefined:img)}
+ return <Dialog title={!creating?'编辑详情':isTodo?'新建 Todo':parent?'添加子项':'新建项目'} close={close} className="editorDialog">
+ <div className="editorBody">
+  {isTodo?<>
+   <input className="editorTitleInput" autoFocus={!focusNote} placeholder="想记点什么…" maxLength={2048} value={it.title} onChange={e=>patch({title:e.target.value})} onKeyDown={e=>{if(e.key==='Enter'&&!e.nativeEvent.isComposing&&e.nativeEvent.keyCode!==229)save()}}/>
+   <div className="caption">卡片颜色</div>
+   <div className="todoSwatches" role="group" aria-label="Todo 颜色">
+    {todoColors.map(c=><button type="button" key={c.id} aria-label={c.name} aria-pressed={it.color===c.id}
+      className={'todoSwatch'+(c.id===0?' none':'')+(it.color===c.id?' active':'')}
+      style={c.id>0?{background:c.dot}:undefined}
+      onClick={()=>patch({color:c.id})}>{it.color===c.id&&<Check size={14}/>}</button>)}
+   </div>
+  </>:<>
+   <div className="line"><button title="图标与颜色" onClick={()=>show(!open)}><Badge item={it} img={img}/></button>
+   <input className="grow" autoFocus={!focusNote} placeholder="名称" maxLength={2048} value={it.title} onChange={e=>patch({title:e.target.value})} onKeyDown={e=>{if(e.key==='Enter'&&!e.nativeEvent.isComposing&&e.nativeEvent.keyCode!==229)save()}}/></div>
+   <button className="smalllink" onClick={()=>show(!open)}>图标与颜色 <ChevronRight size={14}/></button>
+   {open&&<div className="pickers"><div className="swatches">{colors.map((c,i)=><button key={c} title={'颜色 '+(i+1)} style={{background:c}} onClick={()=>patch({color:i})}>{it.color===i&&<Check size={15}/>}</button>)}</div>
+   <div className="symbols">{Object.entries(symbols).map(([s,G])=><button key={s} title={s} className={it.symbol===s?'active':''} onClick={()=>{setImg(undefined);patch({symbol:s,character:null})}}><G size={18}/></button>)}</div>
+   <div className="line"><input placeholder="输入文字或表情" className="grow" maxLength={20} value={it.character||''} onChange={e=>{setImg(undefined);patch({character:e.target.value||null,symbol:null})}}/><Files accept="image/*" onPick={f=>picture(f,128).then(v=>{setImg(v);patch({symbol:null,character:null})}).catch(()=>report('图片读取失败'))}><ImagePlus/>选择图片</Files></div></div>}
+  </>}
+  <div className="caption">备注</div>
+  <textarea rows={4} autoFocus={focusNote} placeholder="添加备注（列表里仅显示角标）" maxLength={65536} value={it.note} onChange={e=>patch({note:e.target.value})} onKeyDown={e=>{if((e.metaKey||e.ctrlKey)&&e.key==='s'){e.preventDefault();save()}}}/>
+  <div className="caption">截止日期</div>
+  <DeadlinePicker value={it.deadline} onChange={deadline=>patch({deadline})}/>
+  {error&&<p className="error">{error}</p>}
+ </div>
+ <div className="actions"><button onClick={close}>取消</button><button className="primary" onClick={save}>保存</button></div>
  </Dialog>
 }
 export function Move({items,item,close,move}:{items:Item[];item:Item;close:()=>void;move:(p:Parent)=>void}){
