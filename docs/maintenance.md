@@ -1,5 +1,7 @@
 # ToDoFlow 维护交接 · 桌面 0.4.5 / Android 0.4.6
 
+> **快速迭代阶段安装包清理规则（自 2026-12-29 起生效）**：每次有新版本时，**直接删除旧版本安装包**（删除所有旧 GitHub Releases、旧 Release 附件与旧 Actions Artifacts），只保留当前最新构建，不再保留或混挂旧包（Git 提交与标签仍保留用于追溯代码）。
+
 ## 2026 年 12 月 28 日 · Android 0.4.6 应用内邮箱登录与各端独立版本
 
 - **版本策略变更**：各端版本号独立递增。仅改动 Android 时只更新 `android/version.json` 与 `android/AndroidManifest.xml`（本次 `0.4.6` / `406`），不得连带升级 Windows / macOS（保持 `0.4.5`）。GitHub Releases 仅保留最新一页，同时挂出本次更新的 APK 与沿用未变的 `0.4.5` 桌面安装包（因 `updates.ts` 严格匹配标签版本号与文件名，桌面 `0.4.5` 不会被 `v0.4.6-preview.1` 误报更新）。
