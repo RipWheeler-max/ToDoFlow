@@ -248,7 +248,7 @@ main.mobile:not(.pinned){height:var(--phone-h,100%);top:var(--phone-top,0);paddi
 .mobile .dialog .symbols{grid-template-columns:repeat(auto-fit,minmax(44px,1fr))}
 .mobile .dialog .swatches{grid-template-columns:repeat(5,1fr);justify-items:center}
 .mobile .dialog .swatches button{min-height:34px;max-width:34px}
-.mobile .authSubmitBar{position:sticky;bottom:0;z-index:2;background:var(--surface);padding:6px 0 2px;margin-top:0}
+.mobile .authSubmitBar{position:static;background:transparent;padding:6px 0 0;margin-top:0}
 .mobile .authHero{padding-top:4px}
 .mobile .authHero img,.mobile .authHero .authBrandMark{width:42px;height:42px}
 .mobile .authHero h3{font-size:19px}

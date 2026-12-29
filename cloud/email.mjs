@@ -128,7 +128,7 @@ export async function issue(db,owner,client,now,email){
    db.prepare('INSERT INTO desktop_devices(digest,device_id,owner,label,expires_ms) VALUES(?,?,?,?,?)').bind(await digest(token),id,owner,label,expires),
    db.prepare('DELETE FROM desktop_devices WHERE owner=? AND device_id IN (SELECT device_id FROM desktop_devices WHERE owner=? ORDER BY expires_ms DESC,rowid DESC LIMIT -1 OFFSET 16)').bind(owner,owner)
  ])
- const hint=email?maskEmail(email):''
+ const hint=email?normalizeEmail(email):''
  return reply({
    token,id,expires,
    ...(web?{space:owner,...(hint?{hint}:{})}:hint?{profile:{provider:'邮箱',name:'',hint,photo:''}}:{})

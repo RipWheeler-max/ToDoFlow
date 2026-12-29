@@ -92,5 +92,13 @@ export function useUpdates(){
  const controls=enabled&&<><div className="line wrap"><button className="soft" disabled={busy} onClick={()=>void check(true)}><RefreshCw/>{busy?'检查中…':'检查更新'}</button>
   {release&&<button className="primary" onClick={open}>下载 {release.version}</button>}<span role="status">{status}</span></div>
   <small>启动时和使用期间每 8 小时检查官网与 GitHub。仅提示，不自动安装。</small>{usage}</>
- return {notice,controls}
+ const simpleControls=enabled&&<div className="ah-version-card">
+  <div className="ah-version-row"><span>当前版本</span><strong>{version}</strong></div>
+  <div className="ah-version-row"><span>最新版本</span><strong role="status">{busy?'正在检查…':release?release.version:status||'尚未检查'}</strong></div>
+  <div className="ah-version-actions">
+   <button type="button" className="soft" disabled={busy} onClick={()=>void check(true)}><RefreshCw/>{busy?'检查中…':'检查更新'}</button>
+   {release&&<button type="button" className="primary" onClick={open}><Download/>下载更新 {release.version}</button>}
+  </div>
+ </div>
+ return {notice,controls,simpleControls}
 }

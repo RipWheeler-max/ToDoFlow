@@ -40,7 +40,7 @@ async function page(t,{mail=true,admin=false,timers=true}={}){
     requests.push({requestId,...data})
     return Response.json({requestId,expiresIn:300})
   }
-  return Response.json({space:'b'.repeat(64),token:'tfw_'+'c'.repeat(64),hint:'t•••@example.com'})
+  return Response.json({space:'b'.repeat(64),token:'tfw_'+'c'.repeat(64),hint:'test+flow@gmail.com'})
  })
  const hooks=registerHooks({resolve(spec,context,next){
   if(spec==='./email.mjs')return {url:new URL('../client/src/email.mjs',import.meta.url).href,shortCircuit:true}
@@ -91,7 +91,7 @@ test('网页注册需设置密码并校验 6 位验证码，成功后直接进�
  assert.equal(posts[1].data.requestId,requests[0].requestId)
  assert.equal(posts[1].data.client,'web')
  assert.equal(session.get('tf.email.space'),'b'.repeat(64))
- assert.equal(session.get('tf.email.hint'),'t•••@example.com')
+ assert.equal(session.get('tf.email.hint'),'test+flow@gmail.com')
  assert.deepEqual(destinations,['/app'])
 })
 

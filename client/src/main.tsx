@@ -19,7 +19,7 @@ import * as io from './io.ts'
 import './style.css'
 import {Today} from './Today.tsx'
 import {useAgenda} from './useAgenda.ts'
-import {useAndroidProfile,AccountAvatar} from './AndroidProfile.tsx'
+import {useAndroidProfile,AccountAvatar,AndroidProfileEditor} from './AndroidProfile.tsx'
 import {AndroidHome,AndroidWaves,projectColor} from './AndroidHome.tsx'
 import type {AndroidPage} from './androidLists.ts'
 const {native,pin,preview,system,mac,isDesktop,panel}=io
@@ -345,9 +345,10 @@ function App(){
   if(!kind)return null
   if(android&&(kind==='profile'||kind==='sync'))return dialog('我的账号',io.usingCloud()?<>
     {account&&<div className="ah-profile"><AccountAvatar account={account}/><div>
-      <strong dir="auto">{account.name||account.hint||'我的账号'}</strong>
-      <small>{account.provider==='邮箱'?'邮箱账号 · 已开启跨端同步':account.provider+' 登录'}{account.name&&account.hint?' · '+account.hint:''}</small>
+      <strong dir="auto">{account.displayName}</strong>
+      <small>{account.customName.trim()||account.name.trim()?account.hint||'邮箱账号':'邮箱账号 · 已开启跨端同步'}</small>
     </div></div>}
+    {account&&<AndroidProfileEditor account={account} warn={warn} tell={tell}/>}
     <p>{w.error||'清单会自动同步到同一账号的其他设备。退出后会显示这台手机原来的本机清单。'}</p>
     {w.draft&&<button className="soft" onClick={()=>open('draft')}>查看待同步的修改</button>}
     <button className="soft" disabled={connecting||w.busy||!!w.draft} onClick={()=>{locking(true);io.disconnectCloud().catch(e=>{warn(e);locking(false)})}}>退出登录</button>
@@ -359,12 +360,13 @@ function App(){
    </>,'authDialog')
   if(kind==='account'||kind==='customAccount')return dialog(hasAccount?'账号与设备':'账号同步',hasAccount?<><Profile disabled={w.busy}/>{seedButton}</>:<SignIn disabled={w.busy}/>)
   if(kind==='settings')return preferences()
-  if(kind==='versions')return dialog('版本与更新',<>
-    <strong>ToDoFlow　{version}</strong>
-    {android&&<><b>清单合并</b><p>修复首次同步后，手机和电脑修改不同任务却收到冲突提示的问题。</p></>}
-    {updates.controls}
-    <button className="soft" onClick={()=>open('changes')}>查看更新记录<ChevronRight/></button>
-  </>)
+  if(kind==='versions')return dialog('版本与更新',android
+    ?updates.simpleControls||<div className="ah-version-card"><div className="ah-version-row"><span>当前版本</span><strong>{version}</strong></div></div>
+    :<>
+      <strong>ToDoFlow　{version}</strong>
+      {updates.controls}
+      <button className="soft" onClick={()=>open('changes')}>查看更新记录<ChevronRight/></button>
+    </>)
   if(kind==='changes')return dialog('更新记录',<>
    {android&&<>
     <b>0.4.6　四端统一邮箱登录与界面优化（桌面保持 0.4.5）</b>

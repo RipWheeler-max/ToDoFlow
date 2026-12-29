@@ -174,7 +174,7 @@ test('四端统一邮箱注册（设密码+验证码），登录后密码/验证
   assert.equal(regRes.status,200)
   const web=await regRes.json()
   assert.match(web.token,/^tfw_/)
-  assert.equal(web.hint,'q•••@example.test')
+  assert.equal(web.hint,'qa@example.test')
   // 验证码单次消费，不能重放
   assert.equal((await post('auth/register',{...creds,code:regOtp.code,requestId:regOtp.requestId,client:'web'})).status,401)
   // 已注册邮箱拒绝重复发送注册验证码
@@ -192,7 +192,7 @@ test('四端统一邮箱注册（设密码+验证码），登录后密码/验证
     assert.equal(login.status,200)
     const device=await login.json()
     assert.match(device.token,/^tfd_/)
-    assert.deepEqual(device.profile,{provider:'邮箱',name:'',hint:'q•••@example.test',photo:''})
+    assert.deepEqual(device.profile,{provider:'邮箱',name:'',hint:'qa@example.test',photo:''})
     const headers={authorization:'Bearer '+device.token,'content-type':'application/json'}
     const snap=await (await sync(headers)).json()
     assert.deepEqual(snap.items,data.items)

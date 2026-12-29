@@ -1,5 +1,5 @@
 import {useState,useLayoutEffect,useMemo,useRef,type ReactNode,type CSSProperties,type MouseEvent} from 'react'
-import {ArrowDownWideNarrow,CalendarDays,ChevronDown,ChevronUp,ChevronLeft,ChevronRight,Clock3,Ellipsis,Folder,GripVertical,Info,Layers,Monitor,Plus,Redo2,Settings,Sparkles,Trash2,Undo2,UserRound} from 'lucide-react'
+import {ArrowDownWideNarrow,CalendarDays,ChevronDown,ChevronUp,ChevronLeft,ChevronRight,Clock3,Ellipsis,Folder,GripVertical,Info,Layers,Monitor,Plus,Settings,Sparkles,Trash2,UserRound} from 'lucide-react'
 import {groups,statusOf,deadline,type Action,type Item,type Parent} from './model.ts'
 import {useAgenda} from './useAgenda.ts'
 import {leafProgress,outlineRows,expandPath,type ListEntry,type TaskTree,type AndroidPage} from './androidLists.ts'
@@ -175,7 +175,7 @@ export function AndroidHome(props:HomeProps){
  const settingsRow=(kind:string,label:string,icon:ReactNode,extra='')=><button className="ah-setting" onClick={()=>open(kind)}>{icon}<span>{label}{extra&&<small>{extra}</small>}</span><ChevronRight/></button>
  const settings=<section className="ah-list ah-settings">
     {props.canLogin&&!props.connected&&settingsRow('account','登录或注册 · 云同步',<UserRound/>,'邮箱注册或登录后自动同步')}
-    {props.connected&&settingsRow('profile',props.account?.name||props.account?.hint||'我的账号',
+    {props.connected&&settingsRow('profile',props.account?.displayName||props.account?.hint||'我的账号',
       props.account?<AccountAvatar account={props.account}/>:<UserRound/>,w.error?'连接异常':w.draft?'有修改待同步':w.busy?'正在同步':'已开启自动同步')}
     {settingsRow('settings','外观与显示',<Monitor/>)}
     {settingsRow('ai','AI 清单导入',<Sparkles/>)}
@@ -185,10 +185,7 @@ export function AndroidHome(props:HomeProps){
  return <div className="ah-shell">
   <div ref={scene} className="ah-scene">
    {page==='projects'?projects:<div className="ah-head"><h1>{isToday?'今天':'设置'}</h1>
-    {isToday?<span className="ah-date">{now.getMonth()+1}月{now.getDate()}日　周{'日一二三四五六'[now.getDay()]}</span>:<>
-      <button className="ah-icon" aria-label="撤销" onClick={()=>w.history()}><Undo2/></button>
-      <button className="ah-icon" aria-label="重做" onClick={()=>w.history(true)}><Redo2/></button>
-    </>}
+    {isToday&&<span className="ah-date">{now.getMonth()+1}月{now.getDate()}日　周{'日一二三四五六'[now.getDay()]}</span>}
    </div>}
    {props.notice}
   <div className="ah-scroll" ref={scroll} data-android-list="" data-parent={selected||'root'}>

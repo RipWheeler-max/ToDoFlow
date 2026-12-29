@@ -102,12 +102,39 @@ main.mobile.android.dark:not(.pinned){
 .ah-empty strong{font-size:18px;color:var(--ink);font-weight:600}
 .ah-empty p{margin:8px 0;max-width:260px}
 .ah-settings{margin-top:10px}
-.ah-avatar{display:grid;place-items:center;width:42px;height:42px;flex:none;border-radius:50%;overflow:hidden;background:var(--select);color:var(--accent);font:650 19px/1 system-ui,sans-serif}
+.ah-avatar{display:grid;place-items:center;width:42px;height:42px;flex:none;border-radius:50%;overflow:hidden;background:var(--select);color:var(--accent);font:650 19px/1 system-ui,sans-serif;position:relative}
 .ah-avatar img{display:block;width:100%;height:100%;object-fit:cover}
+.ah-avatar-preset svg{width:76%;height:76%;display:block}
 .ah-profile{display:flex;align-items:center;gap:14px;overflow-wrap:anywhere}
 .ah-profile .ah-avatar{width:56px;height:56px;font-size:24px}
-.ah-profile small{display:block;color:var(--muted);font-size:14px;margin-top:4px}
+.ah-profile small{display:block;color:var(--muted);font-size:13.5px;margin-top:3px;word-break:break-all}
 .ah-profile>div,.ah-setting>span{min-width:0;overflow-wrap:anywhere}
+.ah-edit-profile-btn{width:100%;justify-content:center}
+.ah-profile-editor{display:flex;flex-direction:column;gap:12px;padding:12px;border-radius:16px;background:var(--wash);border:1px solid var(--line)}
+.ah-profile-editor label{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:580}
+.ah-nick-row{display:flex;gap:8px;align-items:center}
+.ah-nick-row input{flex:1;min-width:0;background:var(--surface)}
+.ah-nick-row button{flex:none;min-width:68px;min-height:46px;padding-inline:14px}
+.ah-avatar-section{display:flex;flex-direction:column;gap:9px}
+.ah-section-label{font-size:13px;font-weight:580;color:var(--ink)}
+.ah-preset-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.android.mobile .ah-preset-item{display:flex;flex-direction:column;align-items:center;gap:4px;padding:7px 2px;border-radius:13px;min-height:auto;background:transparent;border:1.5px solid transparent}
+.android.mobile .ah-preset-item.selected{background:var(--select);border-color:var(--accent)}
+.ah-preset-item .ah-avatar{width:46px;height:46px;overflow:visible}
+.ah-preset-item .ah-avatar svg{width:76%;height:76%}
+.ah-preset-check{position:absolute;right:-3px;bottom:-3px;width:18px;height:18px;border-radius:50%;background:var(--accent);color:#fff;display:grid;place-items:center;border:2px solid var(--surface)}
+.dark .ah-preset-check{color:#0f1d33}
+.ah-preset-check svg{width:11px!important;height:11px!important;stroke-width:3}
+.ah-preset-item small{font-size:11.5px;color:var(--muted);line-height:1.2}
+.ah-avatar-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.ah-editor-foot{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.ah-editor-foot small{color:var(--muted);font-size:12px}
+.ah-version-card{display:flex;flex-direction:column;gap:12px;padding:6px 0 2px}
+.ah-version-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;border-radius:14px;background:var(--wash);border:1px solid var(--line);font-size:14.5px}
+.ah-version-row span{color:var(--muted)}
+.ah-version-row strong{color:var(--ink);font-variant-numeric:tabular-nums}
+.ah-version-actions{display:flex;flex-direction:column;gap:8px;margin-top:4px}
+.ah-version-actions button{width:100%;min-height:46px}
 .android .ah-setting{display:flex;width:100%;gap:17px;position:relative;min-height:58px;padding:14px 17px 14px 21px;border-radius:0;text-align:left;font-size:16px;font-weight:550}
 .ah-setting>span{flex:1;overflow-wrap:anywhere}
 .ah-setting small{display:block;color:var(--muted);font-weight:400;font-size:13.5px;margin-top:3px}
@@ -134,7 +161,7 @@ main.mobile.android.dark:not(.pinned){
 .android.mobile .dialog p,.android.mobile .dialog .profilePanel small{font-size:14px;line-height:1.6}
 .android.mobile .dialog .primary{background:var(--accent);color:white}
 .android.mobile.dark .dialog .primary{color:#0f1d33}
-.android.mobile .dialog.authDialog{width:min(100%,510px)}
+.android.mobile .dialog.authDialog{width:min(100%,510px);padding-bottom:18px;scroll-padding:60px 0 28px}
 .android.mobile .dialog.authDialog>header{padding:6px 12px 6px 16px}
 .android.mobile .dialog.authDialog>header strong{font-size:15px}
 .android.mobile .authUnified .authHero img,.android.mobile .authUnified .authHero .authBrandMark{box-shadow:0 8px 20px var(--shadow)}
@@ -143,7 +170,7 @@ main.mobile.android.dark:not(.pinned){
 .android.mobile .authUnified .authTabs button[aria-pressed="true"]{background:#fff;color:var(--accent);box-shadow:0 2px 8px var(--shadow)}
 .android.mobile.dark .authUnified .authTabs button[aria-pressed="true"]{background:#2c3d57;color:var(--accent);box-shadow:0 2px 8px #00000048}
 .android.mobile .authUnified .otpBtn{border-radius:12px;border-color:var(--line)}
-.android.mobile .authUnified .authSubmitBar{background:rgba(var(--panel),.97);backdrop-filter:blur(12px);padding:8px 0 4px}
+.android.mobile .authUnified .authSubmitBar{position:static;background:transparent;backdrop-filter:none;padding:6px 0 0}
 .android.mobile .authUnified .authSubmit{border-radius:14px;box-shadow:0 6px 18px var(--shadow)}
 .android.mobile .authUnified .authStatus{font-size:13px}
 .android.mobile .authUnified .authError{font-size:13px}

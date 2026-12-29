@@ -142,7 +142,9 @@ export function DeviceLogin({disabled,footer}:{disabled:boolean;footer?:ReactNod
      if(!active.current)return
      if(result.status===200&&result.data?.token&&validKey(result.data.token)){
        setPassword('');setAgain('');setPin('')
-       const profileJson=result.data.profile?JSON.stringify(result.data.profile):undefined
+       const baseProfile=result.data.profile&&typeof result.data.profile==='object'
+         ?result.data.profile:{provider:'邮箱',name:'',photo:''}
+       const profileJson=JSON.stringify({...baseProfile,hint:address})
        await connectWithGrant(result.data.token,profileJson)
        return
      }
