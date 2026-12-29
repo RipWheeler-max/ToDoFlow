@@ -404,7 +404,8 @@ function App(){
    return <div className="bootPage"><div className="boot">
     <img src="/icon.png" width={52}/><h2>ToDoFlow Next</h2>
     {needsLogin?<><SignIn/>{credentials}</>:w.error?<><p role="alert">{w.error}</p>
-     {io.emailWeb&&<button className="soft" onClick={io.leaveWeb}>返回登录页</button>}
+     {paired&&<small>你的登录状态已保留，联网后点击「重新载入」即可继续同步。</small>}
+     {io.emailWeb&&<button className="soft" onClick={()=>io.leaveWeb()}>返回登录页</button>}
      {paired&&<button className="soft" onClick={()=>io.signOut(false)}>断开此设备</button>}
      <button className="soft" onClick={()=>location.reload()}>重新载入</button></>:<small>正在打开清单…</small>}
     {w.message&&<p>{w.message}</p>}</div></div>

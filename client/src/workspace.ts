@@ -97,7 +97,7 @@ export function useWorkspace(){
         setLocal(await io.load(space.current+'extras',{preferences:{},images:{},trash:{}}))
       }else if(!stored.current)problem('')
     }catch(e){
-      if(e instanceof SignedOut&&!writing.current){loaded.current=false;setReady(false);await io.signOut(false);return}
+      if(e instanceof SignedOut&&!writing.current){loaded.current=false;setReady(false);await io.signOut(false,e.message);return}
       problem(String(e).replace(/^Error: /,''))
     }
   }
@@ -126,6 +126,10 @@ export function useWorkspace(){
       setPrefs(prefRef.current);setLocal(extra);remember(d)
       pinRef.current=io.native?list:[];setPins(pinRef.current);accept(state)
       loaded.current=true;setReady(true)
+      try{
+        const notice=sessionStorage.getItem('tf.signedOutReason')
+        if(notice){sessionStorage.removeItem('tf.signedOutReason');tell(notice)}
+      }catch{}
       if(io.isDesktop){
         if(io.pin&&!list.includes(io.pin)){
           // The pin may still be opening in its source window.
@@ -138,7 +142,7 @@ export function useWorkspace(){
     }
     init().catch(async e=>{
       if(!alive)return
-      if(e instanceof SignedOut){await io.signOut(false);return}
+      if(e instanceof SignedOut){await io.signOut(false,e.message);return}
       problem(String(e).replace(/^Error: /,''))
     })
     // Native change notifications stay immediate. Poll only as a fallback
@@ -285,7 +289,7 @@ export function useWorkspace(){
         undo.current=[];redo.current=[]
         return !retry
       }
-      if(e instanceof SignedOut){loaded.current=false;setReady(false);await io.signOut(false);return false}
+      if(e instanceof SignedOut){loaded.current=false;setReady(false);await io.signOut(false,e.message);return false}
       problem(String(e).includes('stale')?'另一端刚刚修改过清单，已保留你的草稿。':String(e))
       return false
     }finally{writing.current=false;setBusy(false)}

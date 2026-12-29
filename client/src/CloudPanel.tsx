@@ -12,7 +12,7 @@ async function api<T>(path:string,config:RequestInit={}):Promise<T>{
  const res=await fetch('/v1/'+path,{...config,headers,cache:'no-store',redirect:'error',signal:AbortSignal.timeout(12000)})
  const value=await res.json().catch(()=>null)
  if(res.status===403||res.status===401)throw Error('登录状态有变化，请重新打开网页')
- if(value?.error==='device_limit')throw Error('最多可授权 8 台设备，请先移除旧设备')
+ if(value?.error==='device_limit')throw Error('最多可授权 16 台设备，请先移除旧设备')
  if(res.status===409)throw Error('清单刚刚发生了变化，请刷新后再试')
  if(!res.ok||!value)throw Error('操作未成功，请重试')
  return value as T
@@ -54,7 +54,7 @@ export function CloudPanel({locked,revision}:{locked:boolean,revision:number}){
      reveal(grant);name('');await reload()
     })}}>
      <input aria-label="设备名称" required maxLength={40} value={label} onChange={e=>name(e.target.value)} placeholder="设备名称，如家里的 Windows"/>
-     <button className="primary" disabled={working||!label.trim()}>生成 7 天有效的密钥</button>
+     <button className="primary" disabled={working||!label.trim()}>生成 90 天有效的密钥</button>
     </form>}
    <details><summary>使用 0.3.0 桌面版</summary>
     <p>在「同步与备份 → 使用设备密钥」粘贴服务地址和密钥。</p>

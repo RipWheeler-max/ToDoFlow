@@ -1,10 +1,14 @@
 package local.todoflow.next;
 
 import android.app.Activity;
+import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Bundle;
+import android.security.keystore.KeyGenParameterSpec;
+import android.security.keystore.KeyProperties;
 import android.view.View;
 import android.view.WindowInsets;
 import android.webkit.*;
@@ -14,9 +18,14 @@ import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import java.security.KeyStore;
 import java.util.Collections;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ExecutorService;
+import javax.crypto.Cipher;
+import javax.crypto.KeyGenerator;
+import javax.crypto.SecretKey;
+import javax.crypto.spec.GCMParameterSpec;
 import android.util.Base64;
 import org.json.JSONObject;
 
@@ -24,6 +33,10 @@ import org.json.JSONObject;
 public final class MainActivity extends Activity {
     private static final int OPEN=10, SAVE=11;
     private static final String PAGE="https://appassets.androidplatform.net/index.html?preview=android";
+    private static final String SESSION_PREFS="todoflow_session";
+    private static final String SESSION_KEY_ALIAS="todoflow_session_key_v1";
+    private static final String PREF_IV="iv", PREF_CT="ct";
+    private final Object sessionLock=new Object();
     private WebView view;
     private int safeLeft, safeTop, safeRight, safeBottom;
     private volatile String profile="",deviceKey="";
@@ -31,6 +44,83 @@ public final class MainActivity extends Activity {
     private byte[] pending;
     private final ExecutorService feeds=Executors.newFixedThreadPool(2);
     private final ExecutorService requests=Executors.newSingleThreadExecutor();
+
+    private SecretKey sessionSecretKey() throws Exception {
+        KeyStore ks=KeyStore.getInstance("AndroidKeyStore");
+        ks.load(null);
+        if(ks.containsAlias(SESSION_KEY_ALIAS)){
+            KeyStore.Entry entry=ks.getEntry(SESSION_KEY_ALIAS,null);
+            if(entry instanceof KeyStore.SecretKeyEntry){
+                return ((KeyStore.SecretKeyEntry)entry).getSecretKey();
+            }
+        }
+        KeyGenerator kg=KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES,"AndroidKeyStore");
+        kg.init(new KeyGenParameterSpec.Builder(SESSION_KEY_ALIAS,
+                KeyProperties.PURPOSE_ENCRYPT|KeyProperties.PURPOSE_DECRYPT)
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .setKeySize(256)
+                .build());
+        return kg.generateKey();
+    }
+
+    private void loadSession(){
+        synchronized(sessionLock){
+            SharedPreferences prefs=getSharedPreferences(SESSION_PREFS,Context.MODE_PRIVATE);
+            String ivB64=prefs.getString(PREF_IV,"");
+            String ctB64=prefs.getString(PREF_CT,"");
+            if(ivB64.isEmpty()||ctB64.isEmpty()){
+                deviceKey="";profile="";
+                return;
+            }
+            try{
+                byte[] iv=Base64.decode(ivB64,Base64.NO_WRAP);
+                byte[] ct=Base64.decode(ctB64,Base64.NO_WRAP);
+                Cipher cipher=Cipher.getInstance("AES/GCM/NoPadding");
+                cipher.init(Cipher.DECRYPT_MODE,sessionSecretKey(),new GCMParameterSpec(128,iv));
+                String json=new String(cipher.doFinal(ct),StandardCharsets.UTF_8);
+                JSONObject obj=new JSONObject(json);
+                String key=obj.optString("key","");
+                String savedProfile=obj.optString("profile","");
+                if(CloudTransport.validKey(key)){
+                    deviceKey=key;
+                    profile=savedProfile.length()<=3000?savedProfile:"";
+                }else{
+                    deviceKey="";profile="";
+                    prefs.edit().clear().commit();
+                }
+            }catch(Exception ignored){
+                deviceKey="";profile="";
+                prefs.edit().clear().commit();
+            }
+        }
+    }
+
+    private void persistSession(String key,String savedProfile){
+        synchronized(sessionLock){
+            SharedPreferences prefs=getSharedPreferences(SESSION_PREFS,Context.MODE_PRIVATE);
+            if(key.isEmpty()){
+                prefs.edit().clear().commit();
+                return;
+            }
+            try{
+                String payload=new JSONObject()
+                        .put("key",key)
+                        .put("profile",savedProfile==null?"":savedProfile)
+                        .toString();
+                Cipher cipher=Cipher.getInstance("AES/GCM/NoPadding");
+                cipher.init(Cipher.ENCRYPT_MODE,sessionSecretKey());
+                byte[] ct=cipher.doFinal(payload.getBytes(StandardCharsets.UTF_8));
+                byte[] iv=cipher.getIV();
+                prefs.edit()
+                        .putString(PREF_IV,Base64.encodeToString(iv,Base64.NO_WRAP))
+                        .putString(PREF_CT,Base64.encodeToString(ct,Base64.NO_WRAP))
+                        .commit();
+            }catch(Exception ignored){
+                runOnUiThread(()->notice("登录状态暂未能持久化保存，请重试"));
+            }
+        }
+    }
 
     private void publishInsets(){
         if(isFinishing()||isDestroyed()||!PAGE.equals(view.getUrl()))return;
@@ -67,6 +157,7 @@ public final class MainActivity extends Activity {
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        loadSession();
         view=new WebView(this);
         view.setBackgroundColor(Color.rgb(230,242,255));
         FrameLayout root=new FrameLayout(this);
@@ -158,9 +249,16 @@ public final class MainActivity extends Activity {
             runOnUiThread(()->applyAppearance(dark,theme));
         }
         @JavascriptInterface public void setProfile(String key,String json){
-            if(CloudTransport.validKey(key)&&deviceKey.equals(key)&&json!=null&&json.length()<=3000)profile=json;
+            synchronized(sessionLock){
+                if(CloudTransport.validKey(key)&&deviceKey.equals(key)&&json!=null&&json.length()<=3000){
+                    profile=json;
+                    persistSession(deviceKey,profile);
+                }
+            }
         }
-        @JavascriptInterface public String currentProfile(){return deviceKey.isEmpty()?"":profile;}
+        @JavascriptInterface public String currentProfile(){
+            synchronized(sessionLock){return deviceKey.isEmpty()?"":profile;}
+        }
         @JavascriptInterface public void avatar(String id){
             if(id==null||!id.matches("[a-f0-9-]{36}")||feeds.isShutdown())return;
             final String account=currentProfile();
@@ -182,12 +280,17 @@ public final class MainActivity extends Activity {
                 catch(Exception e){notice("无法打开系统浏览器");}
             });
         }
-        // Only retained in this Activity, including across document reloads.
-        @JavascriptInterface public String currentKey(){return deviceKey;}
+        // Persisted in encrypted app-private SharedPreferences across restarts and OS process kills.
+        @JavascriptInterface public String currentKey(){
+            synchronized(sessionLock){return deviceKey;}
+        }
         @JavascriptInterface public void useKey(String key){
-            if("".equals(key)||CloudTransport.validKey(key)){
-                if(!deviceKey.equals(key)||key.isEmpty())profile="";
-                deviceKey=key;
+            synchronized(sessionLock){
+                if("".equals(key)||CloudTransport.validKey(key)){
+                    if(!deviceKey.equals(key)||key.isEmpty())profile="";
+                    deviceKey=key;
+                    persistSession(deviceKey,profile);
+                }
             }
         }
         @JavascriptInterface public void sync(String id,String key,String body,long revision){

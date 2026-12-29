@@ -8,12 +8,22 @@ export async function digest(value){
   return Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,'0')).join('')
 }
 const day=86400000
-export async function deviceOwner(db,authorization){
+export const sessionTtl=90*day
+const renewAfter=15*day
+export function touchSession(db,hash,expiresMs,now,ctx){
+  if(expiresMs-now>=sessionTtl-renewAfter)return
+  const work=db.prepare('UPDATE desktop_devices SET expires_ms=? WHERE digest=? AND expires_ms>?')
+    .bind(now+sessionTtl,hash,now).run().catch(()=>{})
+  if(ctx?.waitUntil)ctx.waitUntil(work)
+}
+export async function deviceOwner(db,authorization,ctx){
   const key=/^Bearer (tfd_[A-Za-z0-9_-]{64})$/.exec(authorization)?.[1]
   if(!key)return null
-  const hash=await digest(key)
-  const row=await db.prepare('SELECT owner FROM desktop_devices WHERE digest=? AND expires_ms>?').bind(hash,Date.now()).first()
-  return row?.owner||null
+  const hash=await digest(key),now=Date.now()
+  const row=await db.prepare('SELECT owner,expires_ms FROM desktop_devices WHERE digest=? AND expires_ms>?').bind(hash,now).first()
+  if(!row?.owner)return null
+  touchSession(db,hash,row.expires_ms,now,ctx)
+  return row.owner
 }
 export async function devices(req,db,owner){
   const now=Date.now()
@@ -31,11 +41,11 @@ export async function devices(req,db,owner){
   }
   if(data?.action!=='add'||typeof data.label!=='string'||!data.label.trim()||data.label.length>40||/[\u0000-\u001F\u007F]/.test(data.label))return fail(400,'bad_request')
   const key='tfd_'+Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,'0')).join('')
-  const id=crypto.randomUUID(),expires=now+7*day
+  const id=crypto.randomUUID(),expires=now+sessionTtl
   await db.prepare('DELETE FROM desktop_devices WHERE owner=? AND expires_ms<=?').bind(owner,now).run()
   const result=await db.prepare(
     'INSERT INTO desktop_devices (digest,device_id,owner,label,expires_ms) SELECT ?,?,?,?,? '+
-    'WHERE (SELECT count(*) FROM desktop_devices WHERE owner=?)<8'
+    'WHERE (SELECT count(*) FROM desktop_devices WHERE owner=?)<16'
   ).bind(await digest(key),id,owner,data.label.trim(),expires,owner).run()
   return result.meta.changes===1?reply({id,label:data.label.trim(),key,expires}):fail(409,'device_limit')
 }

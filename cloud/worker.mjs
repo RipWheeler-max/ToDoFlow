@@ -58,7 +58,7 @@ async function handle(req,env,ctx){
   const path=url.pathname==='/'?'/index.html':url.pathname
   const auth=req.headers.get('authorization')
   const session=req.headers.get('x-todoflow-session')
-  const browser=session?await webOwner(env.DB,session):null
+  const browser=session?await webOwner(env.DB,session,ctx):null
   if(path==='/v1/auth/usage'&&!auth&&!session&&!req.headers.has('origin'))return ingest(req,env,false)
   if(path==='/v1/download'&&!auth&&!session)return ingest(req,env,true)
   if((path==='/v1/config'||path==='/v1/auth/config')&&req.method==='GET')
@@ -80,7 +80,7 @@ async function handle(req,env,ctx){
     if(session&&!browser)return fail(401,'session_expired')
     if(auth&&path==='/v1/sync'){
       if(browser||req.headers.has('x-todoflow-space'))return fail(403,'ambiguous_identity')
-      const owner=await deviceOwner(env.DB,auth)
+      const owner=await deviceOwner(env.DB,auth,ctx)
       if(!owner)return fail(401,'unauthorized')
       const result=await recorded(req,env,owner,ctx)
       if(result.ok&&req.method==='GET'&&!req.headers.has('x-todoflow-revision')){

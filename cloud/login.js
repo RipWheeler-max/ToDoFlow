@@ -150,12 +150,21 @@ async function post(route,data){
  if(!r.ok)throw Error(authErrorText(payload?.error,r.status))
  return payload
 }
+const webStore=()=>{try{return typeof localStorage!=='undefined'?localStorage:null}catch{return null}}
+const tabStore=()=>{try{return typeof sessionStorage!=='undefined'?sessionStorage:null}catch{return null}}
 function enter({token,space,hint}){
  if(!/^tfw_[0-9a-f]{64}$/.test(token)||!/^[0-9a-f]{64}$/.test(space))throw Error('登录响应异常，请重试。')
- sessionStorage.setItem('tf.email.session',token)
- sessionStorage.setItem('tf.email.space',space)
- if(hint)sessionStorage.setItem('tf.email.hint',hint)
- else sessionStorage.removeItem('tf.email.hint')
+ const store=webStore()||tabStore()
+ store?.setItem('tf.email.session',token)
+ store?.setItem('tf.email.space',space)
+ if(hint)store?.setItem('tf.email.hint',hint)
+ else store?.removeItem('tf.email.hint')
+ const tab=tabStore()
+ if(tab&&tab!==store){
+   tab.removeItem('tf.email.session')
+   tab.removeItem('tf.email.space')
+   tab.removeItem('tf.email.hint')
+ }
  finished=true
  clearInterval(countdown)
  location.replace('/app')
@@ -296,6 +305,16 @@ google.onclick=()=>run(async()=>{
 })
 
 async function init(){
+ if(!admin){
+   const store=webStore()||tabStore()
+   const savedToken=store?.getItem?.('tf.email.session')||tabStore()?.getItem?.('tf.email.session')||''
+   const savedSpace=store?.getItem?.('tf.email.space')||tabStore()?.getItem?.('tf.email.space')||''
+   if(/^tfw_[0-9a-f]{64}$/.test(savedToken)&&/^[0-9a-f]{64}$/.test(savedSpace)){
+     finished=true
+     location.replace('/app')
+     return
+   }
+ }
  const cfg=await (await fetch('/v1/config'+(admin?'?admin=1':''),{cache:'no-store'})).json()
  if(admin){
    if(!cfg.firebase)throw Error('admin_disabled')
@@ -319,5 +338,7 @@ async function init(){
  mailEnabled=!!cfg.mailCode
  ready=true
  showView('login','password')
+ const tab=tabStore(),reason=tab?.getItem?.('tf.signedOutReason')
+ if(reason){tab.removeItem?.('tf.signedOutReason');message(reason)}
 }
 init().catch(()=>{message('登录服务尚未就绪或连接失败，请稍后重试。')})

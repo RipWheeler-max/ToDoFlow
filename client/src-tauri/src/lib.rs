@@ -113,6 +113,9 @@ fn setting(
     key: String,
     value: Option<String>,
 ) -> Result<Option<String>> {
+    if key == SESSION_KEY {
+        return Err("保留设置项".into());
+    }
     let db = open(&state.0)?;
     if let Some(s) = value {
         // Never reassign a device's first automatic import to a different account.
@@ -468,6 +471,11 @@ pub fn run() {
             std::fs::create_dir_all(&dir)?;
             let path = dir.join("dev.sqlite");
             setup_db(&path)?;
+            if let Ok(saved) = read_pair(&path) {
+                if let Ok(mut p) = app.state::<Pair>().0.lock() {
+                    *p = saved;
+                }
+            }
             app.manage(Data(path));
             #[cfg(desktop)]
             if let Some(main) = app.get_webview_window("main") {
@@ -516,16 +524,51 @@ pub fn run() {
     })
 }
 
+const SESSION_KEY: &str = "session_pair";
+fn read_pair(path: &PathBuf) -> Result<(String, String)> {
+    let db = open(path)?;
+    let raw: Option<String> = db
+        .query_row("SELECT value FROM settings WHERE key=?1", [SESSION_KEY], |r| {
+            r.get(0)
+        })
+        .optional()
+        .map_err(err)?;
+    let Some(text) = raw else {
+        return Ok((String::new(), String::new()));
+    };
+    let parsed: (String, String) = serde_json::from_str(&text).unwrap_or_default();
+    if parsed.0.is_empty() && parsed.1.is_empty() {
+        return Ok((String::new(), String::new()));
+    }
+    Ok(parsed)
+}
+fn save_pair(path: &PathBuf, pair: &(String, String)) -> Result<()> {
+    let db = open(path)?;
+    if pair.0.is_empty() && pair.1.is_empty() {
+        db.execute("DELETE FROM settings WHERE key=?1", [SESSION_KEY])
+            .map_err(err)?;
+    } else {
+        let encoded = serde_json::to_string(pair).map_err(err)?;
+        db.execute(
+            "INSERT OR REPLACE INTO settings VALUES(?1,?2)",
+            params![SESSION_KEY, encoded],
+        )
+        .map_err(err)?;
+    }
+    Ok(())
+}
 #[derive(Default)]
 struct Pair(std::sync::Mutex<(String, String)>);
 #[tauri::command]
 fn session(
     app: tauri::AppHandle,
-    state: tauri::State<Pair>,
+    data: tauri::State<'_, Data>,
+    state: tauri::State<'_, Pair>,
     pair: Option<(String, String)>,
 ) -> Result<(String, String)> {
     let mut p = state.0.lock().map_err(err)?;
     if let Some(next) = pair {
+        save_pair(&data.0, &next)?;
         *p = next;
         let _ = app.emit("connection", ());
     }

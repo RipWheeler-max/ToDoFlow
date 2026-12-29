@@ -153,6 +153,30 @@ test('过期密钥失效，清空仅针对当前账号，其他标签页的过�
   assert.equal((await aFresh.put(x)).status,409)
   assert.equal((await b.get()).items.length,1)
 })
+test('会话默认有效期 90 天并在活跃使用时自动滑动续期',async t=>{
+  const {post,sendOtp,sync,db}=isolated(t)
+  const email='renew@example.test'
+  const otp=await sendOtp(email,'register','Android')
+  const creds=await emailCredential(email,'renew-pass-123')
+  const reg=await (await post('auth/register',{...creds,code:otp.code,requestId:otp.requestId,client:'Android'})).json()
+  const now=Date.now(),day=86400000
+  assert.ok(reg.expires-now>=89*day&&reg.expires-now<=91*day)
+  // 将到期时间调至只剩 60 天（已超过 15 天续期阈值），同步请求应自动延长至约 90 天
+  db.prepare('UPDATE desktop_devices SET expires_ms=? WHERE device_id=?').run(now+60*day,reg.id)
+  const pending=[]
+  const res=await sync({authorization:'Bearer '+reg.token},undefined,{waitUntil:p=>pending.push(p)})
+  assert.equal(res.status,200)
+  await Promise.all(pending)
+  const row=db.prepare('SELECT expires_ms FROM desktop_devices WHERE device_id=?').get(reg.id)
+  assert.ok(row.expires_ms-now>=89*day)
+  // 若未达到 15 天续期阈值，不触发写入
+  const fixed=now+85*day
+  db.prepare('UPDATE desktop_devices SET expires_ms=? WHERE device_id=?').run(fixed,reg.id)
+  pending.length=0
+  assert.equal((await sync({authorization:'Bearer '+reg.token},undefined,{waitUntil:p=>pending.push(p)})).status,200)
+  await Promise.all(pending)
+  assert.equal(db.prepare('SELECT expires_ms FROM desktop_devices WHERE device_id=?').get(reg.id).expires_ms,fixed)
+})
 test('四端统一邮箱注册（设密码+验证码），登录后密码/验证码自由切换并共享同一账号',async t=>{
   const {post,sendOtp,sync,db}=isolated(t)
   const email='QA@Example.test'

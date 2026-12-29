@@ -18,11 +18,17 @@ export const localOnly=()=>(offline||native)&&!connection[0]
 export const offline=!native&&(location.protocol==='file:'||document.documentElement.hasAttribute('data-offline'))
 // Bound to the current signed-in page. The server verifies the identity on each request.
 export const emailWeb=!native&&!offline&&document.documentElement.dataset.email==='true'
-export const webToken=emailWeb?sessionStorage.getItem('tf.email.session')||'':''
-export const cloud=emailWeb?sessionStorage.getItem('tf.email.space')||'':!native&&!offline?document.documentElement.dataset.cloud||'':''
-export function leaveWeb(){
+const readWeb=(k:string)=>{
+  try{return localStorage.getItem(k)||sessionStorage.getItem(k)||''}catch{return sessionStorage.getItem(k)||''}
+}
+export const webToken=emailWeb?readWeb('tf.email.session'):''
+export const cloud=emailWeb?readWeb('tf.email.space'):!native&&!offline?document.documentElement.dataset.cloud||'':''
+export function leaveWeb(reason=''){
+  try{localStorage.removeItem('tf.email.session');localStorage.removeItem('tf.email.space');localStorage.removeItem('tf.email.hint')}catch{}
   sessionStorage.removeItem('tf.email.session')
   sessionStorage.removeItem('tf.email.space')
+  sessionStorage.removeItem('tf.email.hint')
+  if(reason)try{sessionStorage.setItem('tf.signedOutReason',reason)}catch{}
   location.replace('/')
 }
 export const community=!!cloud&&document.documentElement.dataset.community==='true'
@@ -141,13 +147,14 @@ export async function signIn(url:string,create:boolean,username:string,password:
   if(!isAccount([url,reply.token]))throw Error('登录响应无效')
   await connect([url,reply.token])
 }
-export async function signOut(remote=true){
-  if(emailWeb){leaveWeb();return}
+export async function signOut(remote=true,reason=''){
+  if(emailWeb){leaveWeb(reason);return}
   if(cloud){location.reload();return}
   if(remote&&isAccount(connection)){
     try{await auth('logout',connection,{})}catch(e){if(!(e instanceof SignedOut))throw e}
   }
   await session(['',''])
+  if(reason)try{sessionStorage.setItem('tf.signedOutReason',reason)}catch{}
   location.reload()
 }
 async function request(body?:string,pair=connection,known=-1){

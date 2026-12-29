@@ -1,11 +1,11 @@
-import {digest,reply,fail} from './devices.mjs'
+import {digest,reply,fail,sessionTtl,touchSession} from './devices.mjs'
 import {normalizeEmail,validEmail,validPurpose,mailReady,permit,sendMailCode,consumeMailCode} from './mailCode.mjs'
 export {permit} from './mailCode.mjs'
 
 const hex=bytes=>Array.from(bytes,n=>n.toString(16).padStart(2,'0')).join('')
 const random=()=>hex(crypto.getRandomValues(new Uint8Array(32)))
 const encode=s=>new TextEncoder().encode(s)
-const ttl=7*86400000
+const ttl=sessionTtl
 const clients=new Set(['web','Android','Windows','Mac'])
 const proofPattern=/^[0-9a-f]{64}$/
 const codePattern=/^\d{6}$/
@@ -126,7 +126,7 @@ export async function issue(db,owner,client,now,email){
    db.prepare('DELETE FROM login_limits WHERE bucket IN (SELECT bucket FROM login_limits WHERE ends_ms<=? LIMIT 100)').bind(now),
    db.prepare('DELETE FROM desktop_devices WHERE owner=? AND expires_ms<=?').bind(owner,now),
    db.prepare('INSERT INTO desktop_devices(digest,device_id,owner,label,expires_ms) VALUES(?,?,?,?,?)').bind(await digest(token),id,owner,label,expires),
-   db.prepare('DELETE FROM desktop_devices WHERE owner=? AND device_id IN (SELECT device_id FROM desktop_devices WHERE owner=? ORDER BY expires_ms DESC,rowid DESC LIMIT -1 OFFSET 16)').bind(owner,owner)
+   db.prepare('DELETE FROM desktop_devices WHERE owner=? AND device_id IN (SELECT device_id FROM desktop_devices WHERE owner=? ORDER BY expires_ms DESC,rowid DESC LIMIT -1 OFFSET 32)').bind(owner,owner)
  ])
  const hint=email?normalizeEmail(email):''
  return reply({
@@ -134,8 +134,11 @@ export async function issue(db,owner,client,now,email){
    ...(web?{space:owner,...(hint?{hint}:{})}:hint?{profile:{provider:'邮箱',name:'',hint,photo:''}}:{})
  })
 }
-export async function webOwner(db,session){
+export async function webOwner(db,session,ctx){
  if(!/^tfw_[0-9a-f]{64}$/.test(session))return null
- const row=await db.prepare('SELECT owner FROM desktop_devices WHERE digest=? AND expires_ms>?').bind(await digest(session),Date.now()).first()
- return row?.owner||null
+ const hash=await digest(session),now=Date.now()
+ const row=await db.prepare('SELECT owner,expires_ms FROM desktop_devices WHERE digest=? AND expires_ms>?').bind(hash,now).first()
+ if(!row?.owner)return null
+ touchSession(db,hash,row.expires_ms,now,ctx)
+ return row.owner
 }

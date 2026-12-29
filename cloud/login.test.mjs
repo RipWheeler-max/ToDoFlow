@@ -13,7 +13,7 @@ async function waitFor(predicate,timeoutMs=4000){
 }
 async function page(t,{mail=true,admin=false,timers=true}={}){
  const nodes={},posts=[],requests=[]
- const session=new Map(),destinations=[]
+ const session=new Map(),local=new Map(),destinations=[]
  const html=readFileSync(new URL('login.html',import.meta.url),'utf8')
  for(const [tag,id] of html.matchAll(/<[^>]*\bid="([^"]+)"[^>]*>/g)){
   nodes[id]={value:'',disabled:false,hidden:tag.includes(' hidden'),textContent:'',
@@ -25,8 +25,14 @@ async function page(t,{mail=true,admin=false,timers=true}={}){
    t.after(()=>before?Object.defineProperty(globalThis,key,before):delete globalThis[key])
  }
  set('sessionStorage',{
+   getItem:k=>session.get(k)??null,
    setItem:(k,v)=>session.set(k,v),
    removeItem:k=>session.delete(k)
+ })
+ set('localStorage',{
+   getItem:k=>local.get(k)??null,
+   setItem:(k,v)=>local.set(k,v),
+   removeItem:k=>local.delete(k)
  })
  set('location',{search:admin?'?admin':'',hash:'',replace:value=>destinations.push(value)})
  set('document',{getElementById:id=>nodes[id]})
@@ -59,11 +65,11 @@ async function page(t,{mail=true,admin=false,timers=true}={}){
  if(timers)t.mock.timers.enable({apis:['Date','setInterval','setTimeout'],now:Date.now()})
  await import('./login.js?case='+crypto.randomUUID())
  await settle()
- return {nodes,posts,requests,session,destinations}
+ return {nodes,posts,requests,session,local,destinations}
 }
 
 test('网页注册需设置密码并校验 6 位验证码，成功后直接进入清单',async t=>{
- const {nodes,posts,requests,session,destinations}=await page(t,{timers:false})
+ const {nodes,posts,requests,local,destinations}=await page(t,{timers:false})
  assert.equal(nodes.emailTabs.hidden,false)
  assert.equal(nodes.google.hidden,true)
  nodes.registerTab.onclick()
@@ -90,8 +96,9 @@ test('网页注册需设置密码并校验 6 位验证码，成功后直接进�
  assert.equal(posts[1].data.code,'123456')
  assert.equal(posts[1].data.requestId,requests[0].requestId)
  assert.equal(posts[1].data.client,'web')
- assert.equal(session.get('tf.email.space'),'b'.repeat(64))
- assert.equal(session.get('tf.email.hint'),'test+flow@gmail.com')
+ assert.equal(local.get('tf.email.space'),'b'.repeat(64))
+ assert.equal(local.get('tf.email.hint'),'test+flow@gmail.com')
+ assert.match(local.get('tf.email.session'),/^tfw_/)
  assert.deepEqual(destinations,['/app'])
 })
 
@@ -163,4 +170,29 @@ test('管理员入口保持独立并仅在 ?admin 下显示',async t=>{
  assert.equal(adm.nodes.ownerLogin.hidden,false)
  assert.equal(adm.nodes.google.hidden,false)
  assert.equal(adm.nodes.emailLogin.hidden,true)
+})
+
+test('网页已保存有效会话时打开登录页自动进入清单',async t=>{
+ const nodes={},destinations=[]
+ const local=new Map([['tf.email.session','tfw_'+'d'.repeat(64)],['tf.email.space','e'.repeat(64)]])
+ const session=new Map()
+ const set=(key,value)=>{
+   const before=Object.getOwnPropertyDescriptor(globalThis,key)
+   Object.defineProperty(globalThis,key,{value,configurable:true})
+   t.after(()=>before?Object.defineProperty(globalThis,key,before):delete globalThis[key])
+ }
+ set('sessionStorage',{getItem:k=>session.get(k)??null,setItem:(k,v)=>session.set(k,v),removeItem:k=>session.delete(k)})
+ set('localStorage',{getItem:k=>local.get(k)??null,setItem:(k,v)=>local.set(k,v),removeItem:k=>local.delete(k)})
+ set('location',{search:'',hash:'',replace:value=>destinations.push(value)})
+ set('document',{getElementById:id=>(nodes[id]||={value:'',disabled:false,hidden:true,textContent:'',setAttribute(){},focus(){}})})
+ set('history',{replaceState(){}})
+ set('fetch',async()=>assert.fail('should not fetch config when redirecting'))
+ const hooks=registerHooks({resolve(spec,context,next){
+  if(spec==='./email.mjs')return {url:new URL('../client/src/email.mjs',import.meta.url).href,shortCircuit:true}
+  return next(spec,context)
+ }})
+ t.after(()=>hooks.deregister())
+ await import('./login.js?case='+crypto.randomUUID())
+ await settle()
+ assert.deepEqual(destinations,['/app'])
 })
