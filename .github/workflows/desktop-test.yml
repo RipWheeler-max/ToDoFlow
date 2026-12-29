@@ -1,4 +1,4 @@
-name: Desktop test packages
+name: Build and publish all platforms
 on:
   workflow_dispatch:
     inputs:
@@ -38,7 +38,7 @@ jobs:
             bundle: nsis
             target: x86_64-pc-windows-msvc
             label: Windows-x64
-          - os: macos-15
+          - os: macos-latest
             bundle: app
             target: aarch64-apple-darwin
             label: macOS-arm64
@@ -109,9 +109,71 @@ jobs:
           path: packages/*
           if-no-files-found: error
           retention-days: 7
+  android:
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install Android SDK 35 components
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+          SDKMGR="$SDK/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKMGR" --licenses >/dev/null || true
+          "$SDKMGR" "platforms;android-35" "build-tools;35.0.0" >/dev/null
+          echo "ANDROID_JAR=$SDK/platforms/android-35/android.jar" >> "$GITHUB_ENV"
+          echo "BUILD_TOOLS=$SDK/build-tools/35.0.0" >> "$GITHUB_ENV"
+      - run: npm install --no-audit --no-fund
+        working-directory: client
+      - run: npm run portable
+        working-directory: client
+      - name: Test Android transport
+        shell: bash
+        run: |
+          set -euo pipefail
+          tmp="$(mktemp -d)"
+          javac -encoding UTF-8 --release 8 -d "$tmp" android/src/CloudTransport.java android/test/CloudTransportTest.java
+          java -ea -cp "$tmp" local.todoflow.next.CloudTransportTest
+          rm -rf "$tmp"
+      - name: Build signed Android APK
+        shell: bash
+        env:
+          ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          ANDROID_KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
+        run: |
+          set -euo pipefail
+          test -n "$ANDROID_KEYSTORE_B64" && test -n "$ANDROID_KEYSTORE_PASS" || { echo 'Missing ANDROID_KEYSTORE_B64 / ANDROID_KEYSTORE_PASS secrets'; exit 1; }
+          SIGN_DIR="$RUNNER_TEMP/tf-signing"
+          mkdir -p "$SIGN_DIR"
+          chmod 700 "$SIGN_DIR"
+          printf '%s' "$ANDROID_KEYSTORE_B64" | tr -d '\r\n ' | base64 -d > "$SIGN_DIR/android.p12"
+          printf '%s' "$ANDROID_KEYSTORE_PASS" | tr -d '\r\n' > "$SIGN_DIR/android.pass"
+          chmod 600 "$SIGN_DIR/android.p12" "$SIGN_DIR/android.pass"
+          TODOFLOW_SIGN_DIR="$SIGN_DIR" bash android/build.sh
+      - name: Clean signing temp dir
+        if: always()
+        shell: bash
+        run: rm -rf "$RUNNER_TEMP/tf-signing"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ToDoFlow-test-Android-${{ github.run_number }}
+          path: android/build/ToDoFlow-Android-*.apk
+          if-no-files-found: error
+          retention-days: 7
   publish:
     if: inputs.publish_release
-    needs: package
+    needs: [package, android]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -136,16 +198,19 @@ jobs:
         run: |
           set -euo pipefail
           version="$(node -p "require('./client/package.json').version")"
+          android_version="$(node -p "require('./android/version.json').version")"
           echo "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'
+          echo "$android_version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'
           tag="v${version}-preview.${RUN_NO}"
           win="artifacts/ToDoFlow-Windows-x64-${version}.zip"
           setup="artifacts/ToDoFlow-Windows-x64-setup.exe"
           mac="artifacts/ToDoFlow-macOS-arm64-${version}.zip"
-          test -s "$win" && test -s "$setup" && test -s "$mac"
+          apk="artifacts/ToDoFlow-Android-${android_version}.apk"
+          test -s "$win" && test -s "$setup" && test -s "$mac" && test -s "$apk"
           if gh release view "$tag" --repo "$REPO" >/dev/null 2>&1; then
             gh release delete "$tag" --repo "$REPO" --yes
           fi
-          gh release create "$tag" "$win" "$setup" "$mac" --repo "$REPO" --target "$SHA" --title "ToDoFlow ${version} · 最新测试版" --prerelease --notes "快速迭代阶段仅保留当前最新安装包，旧版本 Release 与 Actions 产物已全部删除（提交 \`${SHA}\`）。Android APK 需在含原签名私钥的环境拉取 \`main\` 后构建。"
+          gh release create "$tag" "$win" "$setup" "$mac" "$apk" --repo "$REPO" --target "$SHA" --title "ToDoFlow · 桌面 ${version} / 安卓 ${android_version}（最新测试版）" --prerelease --notes "快速迭代阶段仅保留当前最新三端安装包，旧版本 Release 与 Actions 产物已全部删除（提交 \`${SHA}\`）。Android 已切换为 GitHub Actions 固定签名，首次从旧签名版切换需先卸载手机上的旧应用，后续更新可正常覆盖安装。"
           old_tags="$(gh release list --repo "$REPO" --limit 100 --json tagName --jq '.[].tagName')"
           for old in $old_tags; do
             if [ "$old" != "$tag" ]; then
