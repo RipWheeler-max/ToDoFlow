@@ -21,6 +21,9 @@ svg{flex-shrink:0;stroke-width:1.8}button svg,.line>svg,.crumb svg,.choices svg{
 .board::-webkit-scrollbar,.crumb::-webkit-scrollbar{display:none}
 .column{flex:0 0 auto;min-width:0;position:relative;scroll-snap-align:start;display:flex;flex-direction:column;padding:11px 10px 0;border-radius:21px;border:1px solid rgb(255 255 255 / calc(var(--opacity)*.9));background:linear-gradient(180deg,rgb(255 255 255 / calc(.91*var(--opacity))),rgb(248 251 254 / calc(.84*var(--opacity))));container-type:inline-size;animation:appear .22s ease}
 .projects{background:linear-gradient(rgb(253 254 255 / calc(.8*var(--opacity))),rgb(233 243 253 / calc(.75*var(--opacity))))}
+.todoColumn{background:linear-gradient(rgb(255 255 255 / calc(.88*var(--opacity))),rgb(236 249 245 / calc(.78*var(--opacity))))}
+.dark .todoColumn{background:rgb(22 39 46 / calc(var(--opacity)*.84))}
+.todoRow .headline{min-height:28px}
 .columnHeader{gap:2px;min-height:35px;margin:0 -3px 9px 7px}
 .columnHeader strong{font-size:17px;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;margin:0 3px 0 6px;letter-spacing:-.2px}
 .columnHeader .icon{color:var(--muted);width:28px}.columnHeader .dots,.columnHeader .marked{color:var(--accent)}

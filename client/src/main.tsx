@@ -7,9 +7,9 @@ import {SignIn,Profile} from './AccountPanel.tsx'
 import {CircleUserRound,GripVertical} from 'lucide-react'
 import React,{useState,useEffect,useMemo,useRef,useLayoutEffect,type CSSProperties} from 'react'
 import {createRoot} from 'react-dom/client'
-import {ChevronLeft,ChevronRight,ChevronDown,MoreHorizontal,X,LayoutGrid,Trash2,Pin,Plus,Search,Sparkles,PanelsTopLeft,Settings2,Check,CalendarDays,SquarePen,Pause,Play,ArrowUp,ArrowDown,FolderInput,Database,Cloud,MonitorSmartphone,Undo2,Redo2,FileUp,Download,ImagePlus,RefreshCw,Copy,Smartphone,Monitor,ChevronsRight,Clock,PanelTopClose} from 'lucide-react'
+import {ChevronLeft,ChevronRight,ChevronDown,MoreHorizontal,X,LayoutGrid,ListTodo,Trash2,Pin,Plus,Search,Sparkles,PanelsTopLeft,Settings2,Check,CalendarDays,SquarePen,Pause,Play,ArrowUp,ArrowDown,FolderInput,Database,Cloud,MonitorSmartphone,Undo2,Redo2,FileUp,Download,ImagePlus,RefreshCw,Copy,Smartphone,Monitor,ChevronsRight,Clock,PanelTopClose} from 'lucide-react'
 import {invoke} from '@tauri-apps/api/core'
-import {tree,make,groups,statusOf,deadline,type Parent,type Item,type Action} from './model.ts'
+import {tree,make,TODO_ID,isTodoBox,groups,statusOf,deadline,type Parent,type Item,type Action} from './model.ts'
 import {fromMac,type Migration} from './compat/workspace.ts'
 import {decodeAppearance} from './appearance.ts'
 import {useWorkspace} from './workspace.ts'
@@ -21,7 +21,7 @@ import {Today} from './Today.tsx'
 import {useAgenda} from './useAgenda.ts'
 import {useAndroidProfile,AccountAvatar,AndroidProfileEditor} from './AndroidProfile.tsx'
 import {AndroidHome,AndroidWaves,projectColor} from './AndroidHome.tsx'
-import type {AndroidPage} from './androidLists.ts'
+import {todoItems,type AndroidPage} from './androidLists.ts'
 const {native,pin,preview,system,mac,isDesktop,panel}=io
 type Modal={kind:string,id?:Parent,x?:number,y?:number,original?:Item}
 const names=['晴空','青岚','晚霞','鸢尾','素净']
@@ -41,14 +41,17 @@ function App(){
  const [expanded,expand]=useState<string[]>([]),[flash,light]=useState(''),[config,code]=useState('')
  const container=useRef<HTMLDivElement>(null),bar=useRef<HTMLDivElement>(null),quick=useRef<HTMLDivElement>(null)
  const t=useMemo(()=>tree(snap.items),[snap])
- const selected=pin?(pin==='root'?null:pin):t.active(p.selected)?p.selected:null
+ const selected=pin?(pin==='root'?null:pin):(t.active(p.selected)&&p.selected!==TODO_ID?p.selected:null)
  const selectedPath=t.active(selected)?t.path(selected):[]
  const path=[null,...selectedPath.map(n=>n.id)]
  const group=selectedPath[0]?groups.indexOf(statusOf(selectedPath[0])):p.tab
  const mobile=io.isPhone||width<580
  const android=!pin&&mobile&&(!!io.androidApp||system==='android')
- const [page,switchPage]=useState<AndroidPage>('projects')
+ const [page,switchPage]=useState<AndroidPage>('todo')
+ const [todoTab,setTodoTab]=useState(0)
+ const [todoOpenMobile,showTodoView]=useState(false)
  const [agendaOpen,showToday]=useState(false)
+ const todoView=todoOpenMobile&&mobile&&!android&&!pin&&!agendaOpen
  const todayView=agendaOpen&&!pin&&!android
  const agenda=useAgenda(t,!pin&&!android)
  const [sorting,sort]=useState(false)
@@ -66,8 +69,16 @@ function App(){
  const jump=(id:Parent,history=true)=>{
    sort(false)
    if(pin){panel('show',idOf(id));return}
+   if(id===TODO_ID){
+     showToday(false)
+     if(android)switchPage('todo')
+     else if(mobile)showTodoView(true)
+     close()
+     requestAnimationFrame(()=>container.current?.scrollTo({left:0,behavior:'smooth'}))
+     return
+   }
    if(!t.active(id))return
-   showToday(false)
+   showToday(false);showTodoView(false)
    if(android)switchPage('projects')
    if(history)ahead([])
    update({selected:id,tab:id?groups.indexOf(statusOf(t.path(id)[0])):group});close()
@@ -76,6 +87,19 @@ function App(){
  const locateToday=(n:Item)=>{
    if(!t.active(n.id))return
    stopQuick();sort(false);ahead([]);showToday(false)
+   if(n.parent===TODO_ID){
+     setTodoTab(n.done?1:0)
+     if(android)switchPage('todo')
+     else if(mobile)showTodoView(true)
+     light(n.id)
+     requestAnimationFrame(()=>{
+       const row=container.current?.querySelector<HTMLElement>('[data-item="'+n.id+'"]')
+       row?.scrollIntoView({block:'center',inline:'nearest'})
+       row?.querySelector<HTMLButtonElement>('.headline')?.focus({preventScroll:true})
+     })
+     return
+   }
+   showTodoView(false)
    update({selected:n.parent,tab:groups.indexOf(statusOf(t.path(n.id)[0]))})
    light(n.id)
    requestAnimationFrame(()=>{
@@ -85,6 +109,13 @@ function App(){
    })
  }
  const locate=(n:Item)=>{
+   if(n.parent===TODO_ID){
+     setTodoTab(n.done?1:0)
+     if(android)switchPage('todo')
+     else if(mobile)showTodoView(true)
+     light(n.id)
+     return
+   }
    const path=t.path(n.id)
    // Results that would be hidden by the display filter can still be inspected.
    if(wantsHidden(path)){open('edit',n.id);return}
@@ -92,13 +123,21 @@ function App(){
    if(n.parent)light(n.id)
  }
  function wantsHidden(path:Item[]){return p.hideDone&&path.slice(1).some(n=>n.done)}
- const back=()=>{if(todayView){showToday(false);return}if(selected){ahead([selected,...future]);jump(t.index.get(selected)?.parent??null,false)}}
+ const back=()=>{if(todayView){showToday(false);return}if(todoView){showTodoView(false);return}if(selected){ahead([selected,...future]);jump(t.index.get(selected)?.parent??null,false)}}
  const forward=()=>{if(future.length){jump(future[0],false);ahead(future.slice(1))}}
  const pinIt=(id:Parent)=>w.togglePin(idOf(id),id?t.index.get(id)!.title:'我的项目')
  const top=()=>{panel('top',String(!p.top)).catch(warn);update({top:!p.top})}
  const quickAdd=(id:Parent)=>{
    showToday(false)
+   if(id===TODO_ID){
+     setTodoTab(0)
+     if(android)switchPage('todo')
+     else if(mobile)showTodoView(true)
+     sort(false);add(TODO_ID);rename('')
+     return
+   }
    if(t.path(id).length>=10)return tell('最多支持十层')
+   showTodoView(false)
    if(android)switchPage('projects')
    if(!id&&(group!==0||selected))update({selected:null,tab:0})
    sort(false);add(id);rename('')
@@ -107,20 +146,24 @@ function App(){
  const submitQuick=async()=>{
    if(adding===undefined)return
    const label=name.trim(),parent=adding
+   const projectCount=t.children(null).filter(n=>!isTodoBox(n)).length
    if(mobile){
      if(w.busy)return
      if(!label)return stopQuick()
-     const created=make(label,parent,{color:parent?0:android?projectColor(t.children(null).length):t.children(null).length%10})
+     const created=make(label,parent,{color:parent?0:android?projectColor(projectCount):projectCount%10})
      if(await w.apply({kind:'create',rows:[created]})){
        stopQuick()
-       if(android&&parent&&(!selected||!t.path(parent).some(n=>n.id===selected)))jump(t.path(parent)[0].id)
+       if(parent===TODO_ID){
+         setTodoTab(0)
+         if(android)switchPage('todo')
+       }else if(android&&parent&&(!selected||!t.path(parent).some(n=>n.id===selected)))jump(t.path(parent)[0].id)
        light(created.id)
        requestAnimationFrame(()=>container.current?.querySelector('[data-item="'+created.id+'"]')?.scrollIntoView({block:'nearest'}))
      }
      return
    }
    stopQuick()
-   if(label)await w.apply({kind:'create',rows:[make(label,parent,{color:parent?0:t.children(null).length%10})]})
+   if(label)await w.apply({kind:'create',rows:[make(label,parent,{color:parent?0:projectCount%10})]})
  }
  useEffect(()=>{
    if(adding===undefined||mobile)return
@@ -157,8 +200,8 @@ function App(){
     if(modal)close()
     else if(adding!==undefined)stopQuick()
     else if(sorting)sort(false)
-    else if(android&&page!=='projects')switchPage('projects')
-    else if(android&&selected)jump(t.index.get(selected)?.parent??null)
+    else if(android&&page==='projects'&&selected)jump(t.index.get(selected)?.parent??null)
+    else if(android&&page!=='todo')switchPage('todo')
     else if(selected)back()
     else return
     e.preventDefault()
@@ -201,9 +244,16 @@ function App(){
      }
      if(android&&a.kind==='create'&&a.rows.length){
        const first=a.rows[0]
-       switchPage('projects')
-       update({selected:first.parent?t.path(first.parent)[0].id:null,tab:0})
+       if(first.parent===TODO_ID){setTodoTab(0);switchPage('todo')}
+       else{
+         switchPage('projects')
+         update({selected:first.parent?t.path(first.parent)[0].id:null,tab:0})
+       }
        light(first.id)
+     }
+     if(a.kind==='move'){
+       if(a.into===TODO_ID)tell('已移入 Todo')
+       else if(a.into===null&&t.index.get(a.id)?.parent===TODO_ID)tell('已转为项目')
      }
      if(a.kind==='create'&&a.rows.length>1)tell('已导入 '+a.rows.length+' 项')
      close()
@@ -234,8 +284,50 @@ function App(){
     }}/>}
   </div>
  }
+ function todoRowDesktop(n:Item){
+  const date=n.deadline&&!n.done?deadline(n.deadline):null
+  return <div key={n.id} data-item={n.id} data-group={statusOf(n)} className={'row todoRow '+(n.done?'done ':'')+(flash===n.id?'flash':'')} onContextMenu={mobile?undefined:e=>menu(e,n)}>
+    {circle(n)}
+    <div className="grow bodytext">
+      <button className="headline" onPointerDown={mobile?undefined:e=>dragCard(e,n.id,action)} onClick={()=>edit(n.id)}>
+       <span className="grow"><span className="title">{n.title}</span></span>
+      </button>
+      {date&&<button className={'due '+(date.late?'late':'')} onClick={()=>edit(n.id)}><Clock/>{date.label}</button>}
+      {n.note&&<div className="memo"><button className={expanded.includes(n.id)?'full':''} onClick={()=>edit(n.id,true)}>{n.note}</button>{(n.note.length>26||n.note.includes('\n'))&&<button className="smalllink" onClick={()=>expand(expanded.includes(n.id)?expanded.filter(id=>id!==n.id):[...expanded,n.id])}>{expanded.includes(n.id)?'收起':'展开'}</button>}</div>}
+    </div>
+    {mobile&&sorting?<button className="icon sortHandle" aria-label={'拖动排序 '+n.title} onPointerDown={e=>dragCard(e,n.id,action)} onClick={e=>menu(e,n)}><GripVertical/></button>:more(n)}
+  </div>
+ }
+ function todoColumn(){
+  const openList=todoItems(t,false),doneList=todoItems(t,true)
+  const shown=todoTab===0?openList:doneList
+  const basis=p.widths[TODO_ID]||Math.max(196,Math.min(276,(width-22)/(visible+1)))
+  return <section key={TODO_ID} data-parent={TODO_ID} className="column todoColumn" style={{flexBasis:mobile?'100%':basis}}>
+    <header className="columnHeader">
+      <ListTodo className="gridicon"/>
+      <strong className="grow">Todo</strong>
+      {mobile&&(sorting||shown.length>1)&&<button className="sortToggle" aria-pressed={sorting} onClick={()=>sort(!sorting)}>{sorting?'完成':'排序'}</button>}
+    </header>
+    <div className="segments">
+      <button className={todoTab===0?'selected':''} onClick={()=>{stopQuick();sort(false);setTodoTab(0)}}>进行中 {openList.length}</button>
+      <button className={todoTab===1?'selected':''} onClick={()=>{stopQuick();sort(false);setTodoTab(1)}}>已完成 {doneList.length}</button>
+    </div>
+    <div className="tasks">
+      {shown.map(todoRowDesktop)}
+      {!shown.length&&<p className="empty">{todoTab===0?'随手记下零碎待办，设截止日后会自动出现在「今天」。':'还没有已完成的 Todo'}</p>}
+      {!mobile&&adding===TODO_ID?<div className="quick" ref={quick}>
+        <input autoFocus value={name} maxLength={2048} onChange={e=>rename(e.target.value)} placeholder="记一件 Todo…" onKeyDown={e=>{if(e.key==='Enter'&&!e.nativeEvent.isComposing)submitQuick()}}/>
+        <button className="icon" title="添加备注与日期" onClick={()=>{open('new',TODO_ID);add(undefined)}}><CalendarDays/></button><button className="icon" title="保存" onClick={submitQuick}><Check/></button><button title="取消" className="icon" onClick={stopQuick}><X/></button>
+      </div>:todoTab===0?<button className="add" onClick={()=>quickAdd(TODO_ID)}><span><Plus/></span>添加 Todo</button>:null}
+    </div>
+    {!mobile&&<div className="splitter" title="拖动调整栏宽，双击复原" onDoubleClick={()=>update({widths:{...p.widths,[TODO_ID]:0}})} onPointerDown={e=>{
+      const box=e.currentTarget.parentElement!,w0=box.offsetWidth;let final=w0
+      track(e,x=>{final=Math.min(520,Math.max(176,w0+x));box.style.flexBasis=final+'px'},()=>update({widths:{...p.widths,[TODO_ID]:final}}))
+    }}/>}
+  </section>
+ }
  function column(id:Parent,i:number){
-  const n=id?t.index.get(id):undefined,key=idOf(id),tasks=t.children(id),done=tasks.filter(c=>c.done)
+  const n=id?t.index.get(id):undefined,key=idOf(id),tasks=t.children(id).filter(c=>id!==null||!isTodoBox(c)),done=tasks.filter(c=>c.done)
   const canAdd=(!n?group===0:t.path(id).length<10)
   const total=tasks.length
   const basis=p.widths[key]||Math.max(176,(width-22-10*(visible-1))/visible)
@@ -422,7 +514,7 @@ function App(){
     try{if(await w.restore(stage,[...stage.items,...rest],layout)){close();tell('已从备份恢复')}}catch{tell('清单已写入，部分本机外观未能恢复')}
    }}>确认恢复</button></div></>)
   if(kind==='ai')return <AI selected={selected} items={t.rows} close={close} importRows={rows=>action({kind:'create',rows})} agent={android?null:agentUI}/>
-  if(kind==='search')return dialog('搜索',<><input autoFocus type="search" placeholder="搜索项目、子项和备注" value={search} onChange={e=>query(e.target.value)}/><div className="choices">{t.rows.filter(n=>t.active(n.id)&&(n.title+' '+n.note).toLowerCase().includes(search.trim().toLowerCase())).map(n=><button key={n.id} onClick={()=>jump(n.id)}><Badge item={n} img={local.images[n.id]}/><span className="grow">{n.title}<small>{t.path(n.id).slice(0,-1).map(r=>r.title).join(' › ')||statusOf(n)}</small></span><ChevronRight/></button>)}</div></>)
+  if(kind==='search')return dialog('搜索',<><input autoFocus type="search" placeholder="搜索 Todo、项目、子项和备注" value={search} onChange={e=>query(e.target.value)}/><div className="choices">{t.rows.filter(n=>!isTodoBox(n)&&t.active(n.id)&&(n.title+' '+n.note).toLowerCase().includes(search.trim().toLowerCase())).map(n=><button key={n.id} onClick={()=>locate(n)}>{n.parent===TODO_ID?<ListTodo/>:<Badge item={n} img={local.images[n.id]}/>}<span className="grow">{n.title}<small>{n.parent===TODO_ID?'Todo':t.path(n.id).slice(0,-1).map(r=>r.title).join(' › ')||statusOf(n)}</small></span><ChevronRight/></button>)}</div></>)
   if(kind==='trash')return dialog('已删除',<div className="choices">{!t.trash.length&&<p>暂无已删除的事项</p>}{t.trash.map(n=><button key={n.id} onClick={()=>action({kind:'restore',id:n.id})}><Undo2/><span className="grow">{n.title}<small>{t.below(n.id).length} 个子项 · {new Date(n.deleted!).toLocaleDateString()}</small></span>恢复</button>)}</div>)
   if(kind==='more')return dialog('更多操作',<div className="choices">
     {(authAvailable||canPair)&&(!paired||hasAccount)&&<button onClick={()=>open('account')}><CircleUserRound/>{hasAccount?'账号与设备':'登录或注册'}</button>}
@@ -446,13 +538,14 @@ function App(){
   if(kind==='edit'||kind==='note'||kind==='new'){
    const creating=kind==='new'
    if(!creating&&!item)return null
-   return <Editor creating={creating} parent={creating?target:item!.parent} focusNote={kind==='note'} image={creating?undefined:local.images[item!.id]} item={creating?make(name,target,{color:android&&!target?projectColor(t.children(null).length):0}):item} close={close} submit={async(it,img)=>{
+   return <Editor creating={creating} parent={creating?target:item!.parent} focusNote={kind==='note'} image={creating?undefined:local.images[item!.id]} item={creating?make(name,target,{color:android&&!target?projectColor(t.children(null).filter(c=>!isTodoBox(c)).length):0}):item} close={close} submit={async(it,img)=>{
     const {id,title,note,color,character,symbol,deadline}=it
     if(!creating&&JSON.stringify(item)!==JSON.stringify(modal?.original))return tell('事项已在另一端修改，请重新打开后编辑')
     if(await w.apply(creating?{kind:'create',rows:[it]}:{kind:'edit',id,patch:{title,note,color,character,symbol,deadline}})){
       const images={...local.images};if(img)images[id]=img;else delete images[id];w.extras({...local,images})
       if(android&&creating){
-        if(!it.parent)update({selected:null,tab:0})
+        if(it.parent===TODO_ID){setTodoTab(0);switchPage('todo')}
+        else if(!it.parent){switchPage('projects');update({selected:null,tab:0})}
         else if(page!=='projects'||!selected||!t.path(it.parent).some(n=>n.id===selected))jump(t.path(it.parent)[0].id)
         light(id)
       }
@@ -465,16 +558,19 @@ function App(){
   if(kind==='move')return <Move items={t.rows} item={item} close={close} move={into=>action({kind:'move',id,into})}/>
   if(kind==='complete')return dialog('还有未完成的子项',<><p>「{n.title}」下还有 {t.below(id).filter(c=>!c.done).length} 个未完成的子项。</p><div className="actions wrap"><button onClick={close}>取消</button><button className="soft" onClick={()=>action({kind:'toggle',id})}>仅关闭本项</button><button className="primary" onClick={()=>action({kind:'toggle',id,all:true})}>连同子项完成</button></div></>)
   if(kind==='remove')return dialog('移入已删除？',<><p>「{n.title}」和 {t.below(id).length} 个子项将一起移入已删除，之后可以恢复。</p><div className="actions"><button onClick={close}>取消</button><button className="danger" onClick={()=>action({kind:'remove',id})}>移入已删除</button></div></>)
-  const peers=t.children(n.parent).filter(c=>statusOf(c)===statusOf(n)),at=peers.indexOf(n)
+  const inTodo=n.parent===TODO_ID
+  const peers=t.children(n.parent).filter(c=>(n.parent!==null||!isTodoBox(c))&&statusOf(c)===statusOf(n)),at=peers.indexOf(n)
   return <div className="shade clear" onClick={e=>{if(e.target===e.currentTarget)close()}}><div className="popover choices" style={{left:Math.max(6,Math.min(width-198,modal!.x!-20)),top:Math.max(6,Math.min(innerHeight-344,modal!.y!+6))}}>
-   {android&&selected!==id&&<button onClick={()=>jump(id)}><LayoutGrid/>{n.parent?'单独查看此分支':'打开项目'}</button>}
-   <button onClick={()=>edit(id)}><SquarePen/>编辑详情</button><button onClick={()=>{if(android){close();quickAdd(id)}else open('new',id)}} disabled={t.path(id).length>=10}><Plus/>添加子项</button>
+   {android&&!inTodo&&selected!==id&&<button onClick={()=>jump(id)}><LayoutGrid/>{n.parent?'单独查看此分支':'打开项目'}</button>}
+   <button onClick={()=>edit(id)}><SquarePen/>编辑详情</button>
+   {!inTodo&&<button onClick={()=>{if(android){close();quickAdd(id)}else open('new',id)}} disabled={t.path(id).length>=10}><Plus/>添加子项</button>}
    <button onClick={()=>edit(id)}><CalendarDays/>截止日期</button>
    {!n.parent&&!n.done&&<button onClick={()=>action({kind:'pause',id})}>{n.paused?<Play/>:<Pause/>}{n.paused?'继续项目':'暂停项目'}</button>}
    <button disabled={at<=0} onClick={()=>action({kind:'reorder',id,anchor:peers[at-1].id,after:false})}><ArrowUp/>上移</button>
    <button disabled={at>=peers.length-1} onClick={()=>action({kind:'reorder',id,anchor:peers[at+1].id,after:true})}><ArrowDown/>下移</button>
-   <button onClick={()=>open('move',id)}><FolderInput/>移动到…</button>
-   {!io.isPhone&&<button onClick={()=>{pinIt(id);close()}}><Pin/>{w.pins.includes(id)?'取消固定':'固定到桌面'}</button>}
+   {inTodo?<button onClick={()=>action({kind:'move',id,into:null})}><LayoutGrid/>转为项目</button>:<button onClick={()=>action({kind:'move',id,into:TODO_ID})}><ListTodo/>移入 Todo</button>}
+   <button onClick={()=>open('move',id)}><FolderInput/>{inTodo?'移入项目…':'移动到…'}</button>
+   {!io.isPhone&&!inTodo&&<button onClick={()=>{pinIt(id);close()}}><Pin/>{w.pins.includes(id)?'取消固定':'固定到桌面'}</button>}
    <button className="danger" onClick={()=>open('remove',id)}><Trash2/>移入已删除</button>
   </div></div>
  }
@@ -482,15 +578,16 @@ function App(){
    <div className={'backdrop t'+p.theme} style={{opacity:p.opacity,...(p.image?{backgroundImage:'url('+io.imageURI(p.image)+')',filter:'blur('+p.blur+'px)',transform:'scale(1.06)'}:{})}}>
    {!p.image&&p.theme!==4&&(android?<AndroidWaves/>:<svg preserveAspectRatio="none" viewBox="0 0 1100 660"><path d="M-100 252 Q150 515 510 350 T1200 142 L1200 790 H-100Z"/><path d="M-80 338 Q220 658 555 422 T1210 270 L1210 750 H-80Z"/><path d="M-60 498 Q220 724 575 501 T1200 381 L1200 768 H-60Z"/></svg>)}
    </div>
-   {android?<AndroidHome account={account} w={w} t={t} selected={selected} group={group} page={page} switchPage={switchPage}
+   {android?<AndroidHome account={account} w={w} t={t} selected={selected} group={group} page={page} todoTab={todoTab} setTodoTab={setTodoTab} switchPage={switchPage}
     open={open} jump={jump} add={quickAdd} menu={menu} circle={circle} action={action} sorting={sorting} sort={sort}
     flash={flash} locate={locate} connected={!!io.cloud||paired} canLogin={canPair||authAvailable}
     notice={<>{updates.notice}{(w.error||w.draft)&&<button className="banner" onClick={()=>open(w.draft?'draft':'sync')}>{w.draft?.queued?'已存本机，联网后自动同步':w.draft?'有未同步的修改，点击处理':w.error}<ChevronRight/></button>}</>}/>:<>
    {!pin&&<nav data-tauri-drag-region className="topbar">
      <b data-tauri-drag-region>ToDoFlow</b>
-     <button className="icon" title={todayView?'返回项目':'上一级'} disabled={!selected&&!todayView} onClick={back}><ChevronLeft/></button><button className="icon forward" title="前进" disabled={todayView||!future.length} onClick={forward}><ChevronRight/></button>
+     <button className="icon" title={todayView?'返回项目':'上一级'} disabled={!selected&&!todayView&&!todoView} onClick={back}><ChevronLeft/></button><button className="icon forward" title="前进" disabled={todayView||todoView||!future.length} onClick={forward}><ChevronRight/></button>
      <span data-tauri-drag-region className="grow"/>
-     <button className="todayTab" aria-pressed={todayView} title="今天" aria-label={'今天，'+agenda.due.length+' 项'} onClick={()=>{sort(false);showToday(!todayView)}}><CalendarDays/><span>今天</span>{agenda.due.length>0&&<small>{agenda.due.length}</small>}</button>
+     {mobile&&<button className="todayTab" aria-pressed={todoView} title="Todo" aria-label="Todo" onClick={()=>{sort(false);showToday(false);showTodoView(!todoView)}}><ListTodo/><span>Todo</span></button>}
+     <button className="todayTab" aria-pressed={todayView} title="今天" aria-label={'今天，'+agenda.due.length+' 项'} onClick={()=>{sort(false);showTodoView(false);showToday(!todayView)}}><CalendarDays/><span>今天</span>{agenda.due.length>0&&<small>{agenda.due.length}</small>}</button>
      {io.cloud&&<button className="accountBtn" aria-label="我的云清单" title="同步与设备" onClick={()=>open('sync')}><Cloud/><span>{mobile?'云端':'我的云清单'}</span></button>}
      {canPair&&(io.usingCloud()||mobile&&!paired)&&<button className="accountBtn" aria-label={paired?'我的云清单':'登录或注册'} onClick={()=>open(paired?'sync':'account')}><Cloud/><span>{paired?(mobile?'云端':'我的云清单'):'登录'}</span></button>}
      {!mobile&&authAvailable&&(!paired||hasAccount)&&<button className="accountBtn" onClick={()=>open('account')} title={hasAccount?'账号与设备':'登录或注册'}><CircleUserRound/><span>{io.account?.username||'登录'}</span></button>}
@@ -505,26 +602,28 @@ function App(){
    {(w.error||w.draft)&&<button className="banner" onClick={()=>open(w.draft?'draft':'sync')}>{w.draft?.queued?'已存本机，联网后自动同步':w.draft?'有未同步的修改，点击处理':w.error}<ChevronRight/></button>}
    {todayView?<Today tree={t} agenda={agenda} busy={w.busy} onToggle={toggle} onLocate={locateToday} onEdit={n=>edit(n.id)} onClose={()=>showToday(false)}/>:
    <div ref={container} className="board" onWheel={e=>{if(e.shiftKey&&Math.abs(e.deltaY)>Math.abs(e.deltaX)){e.currentTarget.scrollLeft+=e.deltaY}}}>
-    {pin&&!t.active(selected)?<button className="soft" onClick={()=>panel('close')}>此项已被删除，关闭小窗</button>:(mobile&&!pin?[selected]:columns).map(column)}
-    {!mobile&&!pin&&columns.length<visible&&<div className="welcome"><div className="emptyGlyph"><ChevronsRight/></div>{io.cloud&&snap.items.length===0?<><b>开始你的第一份清单</b><span>在左侧新建项目，或从其他设备导入备份。</span><button className="soft" onClick={()=>open('sync')}><FileUp/>导入备份</button></>:<><b>选择{selected?'子项':'项目'}，展开下一栏</b><span>点击名称逐层查看，点击圆圈标记完成</span></>}</div>}
+    {!pin&&!mobile&&todoColumn()}
+    {pin&&!t.active(selected)?<button className="soft" onClick={()=>panel('close')}>此项已被删除，关闭小窗</button>:todoView?todoColumn():(mobile&&!pin?[selected]:columns).map(column)}
+    {!mobile&&!pin&&columns.length<visible&&<div className="welcome"><div className="emptyGlyph"><ChevronsRight/></div>{io.cloud&&snap.items.length===0?<><b>开始你的第一份清单</b><span>在左侧添加 Todo 或新建项目，或从其他设备导入备份。</span><button className="soft" onClick={()=>open('sync')}><FileUp/>导入备份</button></>:<><b>选择{selected?'子项':'项目'}，展开下一栏</b><span>点击名称逐层查看，点击圆圈标记完成</span></>}</div>}
    </div>}
-   {!pin&&<footer><div ref={bar} className="crumb grow">{todayView?<><button onClick={()=>showToday(false)}><LayoutGrid/>我的项目</button><span className="current">›　今天</span></>:path.map((id,i)=><button className={i===path.length-1?'current':''} key={idOf(id)} onClick={()=>jump(id)}>{i?<ChevronRight/>:<LayoutGrid/>}<span>{id?t.index.get(id)?.title:'我的项目'}</span></button>)}</div>
-    {mobile&&!todayView&&t.path(selected).length<10&&<button className="fab" title="添加" onClick={()=>quickAdd(selected)}><Plus/></button>}
+   {!pin&&<footer><div ref={bar} className="crumb grow">{todayView?<><button onClick={()=>showToday(false)}><LayoutGrid/>我的项目</button><span className="current">›　今天</span></>:todoView?<><button onClick={()=>showTodoView(false)}><LayoutGrid/>我的项目</button><span className="current">›　Todo</span></>:path.map((id,i)=><button className={i===path.length-1?'current':''} key={idOf(id)} onClick={()=>jump(id)}>{i?<ChevronRight/>:<LayoutGrid/>}<span>{id?t.index.get(id)?.title:'我的项目'}</span></button>)}</div>
+    {mobile&&!todayView&&!todoView&&t.path(selected).length<10&&<button className="fab" title="添加" onClick={()=>quickAdd(selected)}><Plus/></button>}
+    {mobile&&todoView&&<button className="fab" title="添加 Todo" onClick={()=>quickAdd(TODO_ID)}><Plus/></button>}
     {!mobile&&<button className="syncbtn" title="同步与备份" onClick={()=>open('sync')}><span/>{w.draft?.queued?'待同步':w.draft?'有草稿':w.error?'连接异常':w.busy?'保存中':io.cloud||io.usingCloud()?'云端已同步':io.offline?'离线已保存':demo?'演示已同步':paired?'已同步':native?'本机已保存':'演示已同步'}</button>}
     <button className="icon" title="更多操作" onClick={()=>open('more')}><MoreHorizontal/></button></footer>}
    </>}
    {android&&adding!==undefined&&<div className="shade ah-compose-shade" onClick={e=>{if(e.target===e.currentTarget)void submitQuick()}}>
-     <div role="dialog" aria-modal="true" aria-label={adding?'添加子项':'新建项目'} className="ah-compose">
+     <div role="dialog" aria-modal="true" aria-label={adding===TODO_ID?'添加 Todo':adding?'添加子项':'新建项目'} className="ah-compose">
        <button aria-label="取消" onClick={stopQuick}><X/></button>
-       <input autoFocus value={name} maxLength={2048} enterKeyHint="done" aria-label={adding?'子项名称':'项目名称'} placeholder={adding?'子项名称':'项目名称'} onChange={e=>rename(e.target.value)} onKeyDown={e=>{
+       <input autoFocus value={name} maxLength={2048} enterKeyHint="done" aria-label={adding===TODO_ID?'Todo 内容':adding?'子项名称':'项目名称'} placeholder={adding===TODO_ID?'记一件 Todo…':adding?'子项名称':'项目名称'} onChange={e=>rename(e.target.value)} onKeyDown={e=>{
          if(e.key==='Enter'&&!e.nativeEvent.isComposing&&e.nativeEvent.keyCode!==229){e.preventDefault();if(name.trim())void submitQuick()}
        }}/>
        <button aria-label="详情" disabled={w.busy} onClick={()=>{open('new',adding);add(undefined)}}><CalendarDays/></button>
        <button aria-label="保存" className="ah-save" disabled={!name.trim()||w.busy} onClick={submitQuick}><ArrowUp/></button>
      </div>
    </div>}
-   {mobile&&!android&&adding!==undefined&&<Dialog title={adding?'添加子项':'新建项目'} close={stopQuick} outside={submitQuick}>
-     <input autoFocus value={name} maxLength={2048} enterKeyHint="done" placeholder={adding?'子项名称':'项目名称'} onChange={e=>rename(e.target.value)} onKeyDown={e=>{
+   {mobile&&!android&&adding!==undefined&&<Dialog title={adding===TODO_ID?'添加 Todo':adding?'添加子项':'新建项目'} close={stopQuick} outside={submitQuick}>
+     <input autoFocus value={name} maxLength={2048} enterKeyHint="done" placeholder={adding===TODO_ID?'记一件 Todo…':adding?'子项名称':'项目名称'} onChange={e=>rename(e.target.value)} onKeyDown={e=>{
        if(e.key==='Enter'&&!e.nativeEvent.isComposing&&e.nativeEvent.keyCode!==229){e.preventDefault();if(name.trim())void submitQuick()}
      }}/>
      <div className="actions quickActions">

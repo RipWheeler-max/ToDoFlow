@@ -2,6 +2,12 @@ import {checkItems, type SyncItem} from './compat/workspace.ts'
 export type Item = SyncItem
 export type Parent = string | null
 export type Group = '进行中' | '已完成' | '已暂停'
+export const TODO_ID='00000000-0000-4000-8000-000000000001'
+export const isTodoBox=(t:Pick<Item,'id'|'parent'>)=>t.id===TODO_ID&&t.parent===null
+export const makeTodoBox=():Item=>({
+  id:TODO_ID,parent:null,title:'Todo',note:'',done:false,paused:false,deadline:null,
+  color:0,symbol:null,character:null,rank:0,deleted:null
+})
 export const groups: Group[]=['进行中','已完成','已暂停']
 export const statusOf=(t:Item):Group=>t.done?'已完成':t.paused?'已暂停':'进行中'
 export const make=(title:string,parent:Parent=null,attributes:Partial<Item>={}):Item=>({
@@ -45,6 +51,10 @@ export function change(source:Item[],action:Action){
   const {index,path,active,rows,below}=tree(copy)
   const reopen=(id:Parent)=>path(id).forEach(t=>t.done=false)
   if(action.kind==='create'){
+    if(action.rows.some(item=>item.parent===TODO_ID)&&!index.has(TODO_ID)){
+      const box={...makeTodoBox(),rank:rows.length}
+      rows.push(box);index.set(box.id,box)
+    }
     for(const item of action.rows){
       if(!active(item.parent)||index.has(item.id))throw Error('上级已更改，请重试')
       const t={...item,title:item.title.trim(),rank:rows.length}
@@ -52,6 +62,7 @@ export function change(source:Item[],action:Action){
       if(!t.done)reopen(t.parent)
     }
   }else{
+    if(action.id===TODO_ID)throw Error('Todo 列表不能修改或删除')
     const t=index.get(action.id)
     if(!t||(!active(t.id)&&action.kind!=='restore'))throw Error('该事项已不存在')
     switch(action.kind){
@@ -70,6 +81,10 @@ export function change(source:Item[],action:Action){
         if(!active(t.parent))t.parent=null
         t.deleted=null;break
       case 'move':{
+        if(action.into===TODO_ID&&!index.has(TODO_ID)){
+          const box={...makeTodoBox(),rank:rows.length}
+          rows.push(box);index.set(box.id,box)
+        }
         if(!active(action.into)||path(action.into).some(n=>n.id===t.id))throw Error('无法移入自身或下级')
         if(action.into===t.parent)return source
         t.parent=action.into

@@ -1,6 +1,6 @@
 import {useRef,useState,type ReactNode} from 'react'
 import {Camera,Brush,Mountain,Music,Folder,House,Briefcase,Code,BookOpen,Plane,Heart,ShoppingBag,Star,Flag,Coffee,Headphones,Lightbulb,Globe,TreePine,Gift,Bike,Calendar,GraduationCap,Laptop,Compass,Leaf,Film,Dumbbell,Palette,Sun,Car,Clock,Check,X,ImagePlus,FileUp,ChevronRight,ChevronLeft,Copy,FolderOpen,Sparkles} from 'lucide-react'
-import {type Item,type Parent,tree,outline,make,today} from './model.ts'
+import {type Item,type Parent,TODO_ID,isTodoBox,tree,outline,make,today} from './model.ts'
 import {imageURI,picture} from './io.ts'
 export const colors=['#3399ef','#f79335','#16ae95','#fa6f83','#a978eb','#4471dd','#eeb13b','#83b84a','#bf8769','#81909f']
 const symbols={camera:Camera,brush:Brush,mountain:Mountain,music:Music,folder:Folder,house:House,briefcase:Briefcase,code:Code,book:BookOpen,plane:Plane,heart:Heart,bag:ShoppingBag,star:Star,flag:Flag,coffee:Coffee,headphones:Headphones,bulb:Lightbulb,globe:Globe,tree:TreePine,gift:Gift,bike:Bike,calendar:Calendar,school:GraduationCap,laptop:Laptop,compass:Compass,leaf:Leaf,film:Film,fitness:Dumbbell,palette:Palette,sun:Sun,car:Car,clock:Clock}
@@ -41,8 +41,8 @@ export function Move({items,item,close,move}:{items:Item[];item:Item;close:()=>v
  const depth=t.path(where).length
  const height=Math.max(0,...t.below(item.id,true).map(n=>t.path(n.id).length-t.path(item.id).length))+1
  return <Dialog title="移动到" close={close}><div className="line crumb"><button onClick={()=>go(null)}>我的项目</button>{t.path(where).map(n=><button key={n.id} onClick={()=>go(n.id)}><ChevronRight/>{n.title}</button>)}</div>
- <div className="choices">{where&&<button onClick={()=>go(t.index.get(where)!.parent)}><ChevronLeft/>返回上一级</button>}{t.children(where).filter(n=>n.id!==item.id).map(n=><button key={n.id} onClick={()=>go(n.id)} disabled={depth+height>=10}><FolderOpen/>{n.title}<ChevronRight/></button>)}</div>
- <div className="actions"><button onClick={close}>取消</button><button className="primary" disabled={depth+height>10||where===item.parent} onClick={()=>move(where)}>移到这里</button></div></Dialog>
+ <div className="choices">{where&&<button onClick={()=>go(t.index.get(where)!.parent)}><ChevronLeft/>返回上一级</button>}{t.children(where).filter(n=>n.id!==item.id&&(where!==null||!isTodoBox(n))).map(n=><button key={n.id} onClick={()=>go(n.id)} disabled={depth+height>=10}><FolderOpen/>{n.title}<ChevronRight/></button>)}</div>
+ <div className="actions"><button onClick={close}>取消</button>{item.parent!==TODO_ID&&<button className="soft" onClick={()=>move(TODO_ID)}>移入 Todo</button>}<button className="primary" disabled={depth+height>10||where===item.parent} onClick={()=>move(where)}>{where===null&&item.parent===TODO_ID?'转为项目':'移到这里'}</button></div></Dialog>
 }
 export function AI({items,selected,close,importRows,agent}:{items:Item[];selected:Parent;close:()=>void;importRows:(list:Item[])=>void;agent:ReactNode}){
  const [text,set]=useState(''),[where,go]=useState<Parent>(null),[tab,switchTo]=useState(0),[copied,copy]=useState(false)
@@ -64,7 +64,7 @@ export function AI({items,selected,close,importRows,agent}:{items:Item[];selecte
  <Files accept=".zhixu,.md,.txt" onPick={async f=>set(await f.text())}><FileUp/>打开清单</Files><button className="smalllink" onClick={()=>set(example)}>使用示例</button></div>
  {copyFailed&&<><small>请长按复制下面的提示词</small><textarea readOnly value={prompt} aria-label="提示词"/></>}
  <textarea rows={agent?6:4} aria-label="粘贴清单" placeholder={agent?example:'- 日本旅行\n  - 预订机票\n    - 比较价格｜留意行李额度'} value={text} onChange={e=>set(e.target.value)}/>
- <select aria-label="导入位置" value={where||''} onChange={e=>go(e.target.value||null)}><option value="">新建顶层项目</option>{(agent?p:t.children(null).filter(n=>!n.done&&!n.paused).concat(p.filter(n=>!!n.parent||n.done||n.paused))).map(n=><option key={n.id} value={n.id}>添加到 {n.title}</option>)}</select>
+ <select aria-label="导入位置" value={where||''} onChange={e=>go(e.target.value||null)}><option value="">新建顶层项目</option><option value={TODO_ID}>添加到 Todo</option>{(agent?p.filter(n=>!isTodoBox(n)):t.children(null).filter(n=>!isTodoBox(n)&&!n.done&&!n.paused).concat(p.filter(n=>!isTodoBox(n)&&(!!n.parent||n.done||n.paused)))).map(n=><option key={n.id} value={n.id}>添加到 {n.title}</option>)}</select>
  {error&&<p className="error">{error}</p>}
  {!!list.length&&<div className="outline">{list.map(n=><div key={n.id} style={{paddingLeft:14*(fragment.path(n.id).length-t.path(where).length-1)}}><span>{n.done?'✓':'○'} {n.title}</span>{n.note&&<small>{n.note}</small>}</div>)}</div>}
  <div className="actions"><button className="primary" disabled={!list.length||!!error} onClick={()=>importRows(list)}><Sparkles/>导入 {list.length} 项</button></div></>}

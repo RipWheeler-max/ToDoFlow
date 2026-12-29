@@ -1,6 +1,6 @@
-import {groups,statusOf,today,deadline,type Item,type Parent,tree} from './model.ts'
+import {groups,isTodoBox,TODO_ID,statusOf,today,deadline,type Item,type Parent,tree} from './model.ts'
 
-export type AndroidPage='projects'|'today'|'settings'
+export type AndroidPage='todo'|'projects'|'today'|'mine'
 export type TaskTree=ReturnType<typeof tree>
 export type ListEntry={item:Item,depth:number,open:boolean,count:number,completed:number}
 
@@ -24,7 +24,7 @@ export function outlineRows(t:TaskTree,parent:Parent,group:number,hideDone:boole
  function visit(id:Parent,depth:number){
   const children=t.children(id)
   const shown=id?children.filter(n=>!n.done).concat(hideDone?[]:children.filter(n=>n.done))
-    :children.filter(n=>statusOf(n)===groups[group])
+    :children.filter(n=>!isTodoBox(n)&&statusOf(n)===groups[group])
   for(const item of shown){
    const direct=t.children(item.id),completed=direct.filter(n=>n.done).length
    const open=!!id&&!folded.has(item.id)
@@ -34,6 +34,9 @@ export function outlineRows(t:TaskTree,parent:Parent,group:number,hideDone:boole
  }
  visit(parent,0)
  return result
+}
+export function todoItems(t:TaskTree,completed=false){
+ return t.children(TODO_ID).filter(n=>!!n.done===completed)
 }
 export function dueItems(t:TaskTree,now:Date){
  const date=today(now)
