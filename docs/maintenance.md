@@ -1,8 +1,14 @@
-# ToDoFlow 维护交接 · 桌面 0.4.6 / Android 0.4.8
+# ToDoFlow 维护交接 · 桌面 0.4.6 / Android 0.4.9
 
 > **版本递增与安装包清理规则（自 2026-12-29 起生效）**：
 > 1. **按改动端独立升版本号**：动了哪一端就递增哪一端的版本号（Android 同步改 `android/version.json` 与 `android/AndroidManifest.xml`；桌面改 `client/package.json`、`tauri.conf.json`、`Cargo.toml`、`Cargo.lock`）。`updates.ts` 已支持直接从 GitHub Release 附件文件名识别各端独立版本号。
 > 2. **每次有新版本直接删除旧版本安装包**：删除所有旧 GitHub Releases、旧 Release 附件与旧 Actions Artifacts，只保留当前最新构建，不再保留或混挂旧包（Git 提交与标签仍保留用于追溯代码）。
+
+## 2026 年 12 月 29 日 · Android 0.4.9 自由悬浮拖动与丝滑弹簧动效
+
+- `client/src/drag.ts`：重做为自由 2D 浮起拖动 + 水平速度 EMA 倾角自动回正 + 零虚线空洞无缝让位 + 220ms 弹簧落位；保留原卡清晰字体/间距零失真。
+- `client/src/AndroidHome.tsx`：接入 1:1 跟手左右切 Tab 与边缘橡皮筋回弹，以及 `ah-seg` 滑动分段胶囊。
+- `client/src/android.css`：启用单层高质感毛玻璃（卡片/底栏/抽屉），配合全套 `--spring` / `--smooth` GPU 动效、列表级联入场及柔和波浪浮动。仅递增 Android 至 `0.4.9`（`409`）。
 
 ## 2026 年 12 月 29 日 · Android 0.4.8 拖动排序、新建面板与整体 UI 精修
 

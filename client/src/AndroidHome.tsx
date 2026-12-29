@@ -42,7 +42,7 @@ export function AndroidHome(props:HomeProps){
  const [folded,fold]=useState<Set<string>>(()=>new Set())
  const {now,due,sections}=useAgenda(t)
  const scroll=useRef<HTMLDivElement>(null),lastScroll=useRef(new Map<string,number>())
- const swipeStart=useRef<{x:number;y:number;blocked:boolean}|null>(null)
+ const swipeStart=useRef<{x:number;y:number;blocked:boolean;locked:'none'|'h'|'v';t:number}|null>(null)
  const focus=selected&&selected!==TODO_ID?t.index.get(selected):undefined
  const scope=page==='projects'?(selected||'group'+group):page==='todo'?'todo'+todoTab:page
  const showingProfile=profileOpen&&page==='mine'&&props.connected&&!!props.account
@@ -61,18 +61,18 @@ export function AndroidHome(props:HomeProps){
    const push=sceneKey==='profile'||from.sceneKey==='profile'||(index===from.index&&depth!==from.depth)
    const dir=sceneKey==='profile'?1:from.sceneKey==='profile'?-1:Math.sign(index-from.index||depth-from.depth)
    const animation=scene.current.animate([
-    {opacity:.35,transform:'translate3d('+dir*(push?36:18)+'px,0,0)'},
-    {opacity:1,transform:'translate3d(0,0,0)'}
-   ],{duration:push?220:175,easing:'cubic-bezier(.2,.78,.19,1)'})
+    {opacity:.42,transform:'translate3d('+dir*(push?56:28)+'px,0,0) scale('+(push?'.985':'1')+')'},
+    {opacity:1,transform:'translate3d(0,0,0) scale(1)'}
+   ],{duration:push?320:260,easing:'cubic-bezier(.16,1,.3,1)'})
    return()=>animation.cancel()
   }
   const tabChanged=page==='projects'&&!selected&&group!==from.group?Math.sign(group-from.group)
     :page==='todo'&&todoTab!==from.todoTab?Math.sign(todoTab-from.todoTab):0
   if(tabChanged&&listPane.current?.animate){
    const animation=listPane.current.animate([
-    {opacity:.48,transform:'translate3d('+tabChanged*14+'px,0,0)'},
+    {opacity:.38,transform:'translate3d('+tabChanged*22+'px,0,0)'},
     {opacity:1,transform:'translate3d(0,0,0)'}
-   ],{duration:165,easing:'cubic-bezier(.2,.78,.19,1)'})
+   ],{duration:260,easing:'cubic-bezier(.16,1,.3,1)'})
    return()=>animation.cancel()
   }
  },[sceneKey,scope,index,path.length,group,todoTab,page,selected])
@@ -130,26 +130,64 @@ export function AndroidHome(props:HomeProps){
   const target=e.target as HTMLElement|null
   const blocked=!!target?.closest('input,textarea,select,.sortHandle,.ah-trail,.ah-cropper,.ah-preset-grid')
   const touch=e.touches[0]
-  swipeStart.current={x:touch.clientX,y:touch.clientY,blocked}
+  swipeStart.current={x:touch.clientX,y:touch.clientY,blocked,locked:'none',t:Date.now()}
+ }
+ function onTouchMove(e:TouchEvent<HTMLDivElement>){
+  const start=swipeStart.current
+  if(!start||start.blocked||sorting||document.body.classList.contains('dragging')){
+   if(scene.current?.style.transform){scene.current.style.transition='';scene.current.style.transform='';scene.current.style.opacity=''}
+   return
+  }
+  const touch=e.touches[0]
+  if(!touch||!scene.current)return
+  const dx=touch.clientX-start.x,dy=touch.clientY-start.y
+  if(start.locked==='none'){
+   if(Math.abs(dx)<10&&Math.abs(dy)<10)return
+   start.locked=Math.abs(dx)>Math.abs(dy)*1.25?'h':'v'
+  }
+  if(start.locked!=='h')return
+  const atLeft=showingProfile||(page==='projects'&&!!focus)?false:index<=0
+  const atRight=showingProfile||(page==='projects'&&!!focus)?true:index>=destinations.length-1
+  const resist=(dx>0&&atLeft)||(dx<0&&atRight)?0.18:0.46
+  const shift=Math.max(-135,Math.min(135,dx*resist))
+  scene.current.style.transition='none'
+  scene.current.style.transform='translate3d('+shift.toFixed(1)+'px,0,0)'
+  scene.current.style.opacity=String(Math.max(0.72,1-Math.abs(shift)/420))
  }
  function onTouchEnd(e:TouchEvent<HTMLDivElement>){
   const start=swipeStart.current
   swipeStart.current=null
-  if(!start||start.blocked||sorting||document.body.classList.contains('dragging'))return
+  const el=scene.current
+  const reset=()=>{
+   if(!el)return
+   el.style.transition='transform .28s cubic-bezier(.22,1.12,.36,1), opacity .22s ease'
+   el.style.transform='translate3d(0,0,0)'
+   el.style.opacity='1'
+   window.setTimeout(()=>{if(el.style.transform==='translate3d(0px, 0px, 0px)'||el.style.transform==='translate3d(0,0,0)'){el.style.transition='';el.style.transform='';el.style.opacity=''}},290)
+  }
+  if(!start||start.blocked||sorting||start.locked==='v'||document.body.classList.contains('dragging')){reset();return}
   const touch=e.changedTouches[0]
-  if(!touch)return
+  if(!touch){reset();return}
   const dx=touch.clientX-start.x,dy=touch.clientY-start.y
-  if(Math.abs(dx)<58||Math.abs(dx)<Math.abs(dy)*1.45)return
+  const elapsed=Math.max(1,Date.now()-start.t)
+  const fast=Math.abs(dx)>34&&Math.abs(dx)/elapsed>0.42&&Math.abs(dx)>Math.abs(dy)*1.3
+  const far=Math.abs(dx)>=58&&Math.abs(dx)>=Math.abs(dy)*1.35
+  if(!fast&&!far){reset();return}
   if(showingProfile){
-   if(dx>0)setProfileOpen(false)
-   return
+   if(dx>0){if(el){el.style.transition='';el.style.transform='';el.style.opacity=''}setProfileOpen(false);return}
+   reset();return
   }
   if(page==='projects'&&focus){
-   if(dx>0)jump(focus.parent)
-   return
+   if(dx>0){if(el){el.style.transition='';el.style.transform='';el.style.opacity=''}jump(focus.parent);return}
+   reset();return
   }
   const nextIndex=index+(dx<0?1:-1)
-  if(nextIndex>=0&&nextIndex<destinations.length)switchPage(destinations[nextIndex][0])
+  if(nextIndex>=0&&nextIndex<destinations.length){
+   if(el){el.style.transition='';el.style.transform='';el.style.opacity=''}
+   switchPage(destinations[nextIndex][0])
+   return
+  }
+  reset()
  }
  const more=(n:Item)=><button className="ah-icon" aria-label={'更多 · '+n.title} onClick={e=>menu(e,n)}><Ellipsis/></button>
  const badge=(n:Item)=><Badge item={n} img={w.local.images[n.id]}/>
@@ -203,7 +241,7 @@ export function AndroidHome(props:HomeProps){
    :path.length<10&&<button className="ah-new" aria-label={focus?'添加子项':'新建项目'} onClick={()=>add(focus?focus.id:null)}><Plus/></button>
  const todoHeader=<>
   <div className="ah-head"><h1>Todo</h1>{sortButton}{newButton}</div>
-  <div className="ah-tabs">
+  <div className="ah-tabs ah-seg" style={{'--seg':todoTab,'--seg-n':2} as CSSProperties}>
    <button aria-pressed={todoTab===0} onClick={()=>{sort(false);setTodoTab(0)}}>进行中{todoOpen.length>0?' '+todoOpen.length:''}</button>
    <button aria-pressed={todoTab===1} onClick={()=>{sort(false);setTodoTab(1)}}>已完成{todoDone.length>0?' '+todoDone.length:''}</button>
   </div>
@@ -218,7 +256,7 @@ export function AndroidHome(props:HomeProps){
    {circle(focus)}<Progress {...progress.get(focus.id)!}/>
    {!!branches.length&&<button className="ah-fold" onClick={allBranches}>{anyOpen?'折叠全部':'展开全部'}{anyOpen?<ChevronUp/>:<ChevronDown/>}</button>}
    {sortButton}
-  </div>:<div className="ah-tabs">
+  </div>:<div className="ah-tabs ah-seg" style={{'--seg':group,'--seg-n':groups.length} as CSSProperties}>
    {groups.map((g,i)=><button key={g} aria-pressed={i===group} onClick={()=>{sort(false);w.update({tab:i,selected:null})}}>{g}</button>)}
   </div>}
  </>
@@ -265,7 +303,7 @@ export function AndroidHome(props:HomeProps){
   </section>
  </>
  return <div className="ah-shell">
-  <div ref={scene} className="ah-scene" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
+  <div ref={scene} className="ah-scene" onTouchStart={onTouchStart} onTouchMove={onTouchMove} onTouchEnd={onTouchEnd} onTouchCancel={onTouchEnd}>
    {showingProfile&&props.account
      ?<AndroidProfilePage account={props.account} syncLabel={syncLabel} busy={w.busy||!!w.draft}
        onBack={()=>setProfileOpen(false)} onLogout={onLogout} warn={w.warn} tell={w.tell}/>
