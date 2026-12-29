@@ -9,7 +9,7 @@ import React,{useState,useEffect,useMemo,useRef,useLayoutEffect,type CSSProperti
 import {createRoot} from 'react-dom/client'
 import {ChevronLeft,ChevronRight,ChevronDown,MoreHorizontal,X,LayoutGrid,ListTodo,Trash2,Pin,Plus,Search,Sparkles,PanelsTopLeft,Settings2,Check,CalendarDays,SquarePen,Pause,Play,ArrowUp,ArrowDown,FolderInput,Database,Cloud,MonitorSmartphone,Undo2,Redo2,FileUp,Download,ImagePlus,RefreshCw,Copy,Smartphone,Monitor,ChevronsRight,Clock,PanelTopClose} from 'lucide-react'
 import {invoke} from '@tauri-apps/api/core'
-import {tree,make,TODO_ID,isTodoBox,groups,statusOf,deadline,type Parent,type Item,type Action} from './model.ts'
+import {tree,make,today,TODO_ID,isTodoBox,groups,statusOf,deadline,type Parent,type Item,type Action} from './model.ts'
 import {fromMac,type Migration} from './compat/workspace.ts'
 import {decodeAppearance} from './appearance.ts'
 import {useWorkspace} from './workspace.ts'
@@ -32,7 +32,7 @@ function App(){
  const w=useWorkspace(),{snap,prefs:p,local,update,tell,warn}=w
  const [modal,m]=useState<Modal|null>(null),[width,size]=useState(innerWidth)
  useEffect(()=>{if(!w.draft&&(modal?.kind==='draft'||modal?.kind==='discard'))m(null)},[w.draft,modal?.kind])
- const [future,ahead]=useState<Parent[]>([]),[adding,add]=useState<Parent|undefined>(),[name,rename]=useState('')
+ const [future,ahead]=useState<Parent[]>([]),[adding,add]=useState<Parent|undefined>(),[name,rename]=useState(''),[quickDue,setQuickDue]=useState<string|null>(null)
  const [search,query]=useState(''),[closed,fold]=useState<string[]>([]),[stage,prepare]=useState<Migration|null>(null)
  const [layout,restoreLayout]=useState(false)
  const [seed,seedSource]=useState<io.Snap|null>(null)
@@ -134,6 +134,7 @@ function App(){
  const top=()=>{panel('top',String(!p.top)).catch(warn);update({top:!p.top})}
  const quickAdd=(id:Parent)=>{
    showToday(false)
+   setQuickDue(null)
    if(id===TODO_ID){
      setTodoTab(0)
      if(android)switchPage('todo')
@@ -147,7 +148,7 @@ function App(){
    if(!id&&(group!==0||selected))update({selected:null,tab:0})
    sort(false);add(id);rename('')
  }
- const stopQuick=()=>{add(undefined);rename('')}
+ const stopQuick=()=>{add(undefined);rename('');setQuickDue(null)}
  const submitQuick=async()=>{
    if(adding===undefined)return
    const label=name.trim(),parent=adding
@@ -155,7 +156,7 @@ function App(){
    if(mobile){
      if(w.busy)return
      if(!label)return stopQuick()
-     const created=make(label,parent,{color:parent?0:android?projectColor(projectCount):projectCount%10})
+     const created=make(label,parent,{color:parent?0:android?projectColor(projectCount):projectCount%10,deadline:android?quickDue:null})
      if(await w.apply({kind:'create',rows:[created]})){
        stopQuick()
        if(parent===TODO_ID){
@@ -461,6 +462,8 @@ function App(){
     </>)
   if(kind==='changes')return dialog('更新记录',<>
    {android?<>
+    <b>0.4.8　拖动排序、新建面板与整体 UI 精修</b>
+    <p>重做安卓长按拖动排序交互（按住微压反馈、虚线占位槽、指示线、边缘自动滚动与落位回弹动画）；新建 Todo / 项目改为贴合键盘的底部面板并新增「今天 / 明天」快捷标签；整体提升卡片亮度、层次阴影、逾期徽标、底栏弹性过渡与勾选反馈。</p>
     <b>0.4.7　登录持久化、Todo 与体验全面优化</b>
     <p>登录状态改用 Android Keystore 加密持久化（90 天滑动续期，杀后台与重启不掉线）；新增 Todo 与底栏 4 栏左右滑动切换；个人资料独立成页并支持相册直达与拖动缩放裁剪头像；支持长按直接拖动排序；优化弹窗动画流畅度；截止日期新增「今天」与自定义日历；移除「今天」红点。</p>
    </>:<>
@@ -545,12 +548,13 @@ function App(){
   if(kind==='edit'||kind==='note'||kind==='new'){
    const creating=kind==='new'
    if(!creating&&!item)return null
-   return <Editor creating={creating} parent={creating?target:item!.parent} focusNote={kind==='note'} image={creating?undefined:local.images[item!.id]} item={creating?make(name,target,{color:android&&!target?projectColor(t.children(null).filter(c=>!isTodoBox(c)).length):0}):item} close={close} submit={async(it,img)=>{
+   return <Editor creating={creating} parent={creating?target:item!.parent} focusNote={kind==='note'} image={creating?undefined:local.images[item!.id]} item={creating?make(name,target,{color:android&&!target?projectColor(t.children(null).filter(c=>!isTodoBox(c)).length):0,deadline:android?quickDue:null}):item} close={()=>{setQuickDue(null);close()}} submit={async(it,img)=>{
     const {id,title,note,color,character,symbol,deadline}=it
     if(!creating&&JSON.stringify(item)!==JSON.stringify(modal?.original))return tell('事项已在另一端修改，请重新打开后编辑')
     if(await w.apply(creating?{kind:'create',rows:[it]}:{kind:'edit',id,patch:{title,note,color,character,symbol,deadline}})){
       const images={...local.images};if(img)images[id]=img;else delete images[id];w.extras({...local,images})
       if(android&&creating){
+        setQuickDue(null)
         if(it.parent===TODO_ID){setTodoTab(0);switchPage('todo')}
         else if(!it.parent){switchPage('projects');update({selected:null,tab:0})}
         else if(page!=='projects'||!selected||!t.path(it.parent).some(n=>n.id===selected))jump(t.path(it.parent)[0].id)
@@ -620,16 +624,42 @@ function App(){
     {!mobile&&<button className="syncbtn" title="同步与备份" onClick={()=>open('sync')}><span/>{w.draft?.queued?'待同步':w.draft?'有草稿':w.error?'连接异常':w.busy?'保存中':io.cloud||io.usingCloud()?'云端已同步':io.offline?'离线已保存':demo?'演示已同步':paired?'已同步':native?'本机已保存':'演示已同步'}</button>}
     <button className="icon" title="更多操作" onClick={()=>open('more')}><MoreHorizontal/></button></footer>}
    </>}
-   {android&&adding!==undefined&&<div className="shade ah-compose-shade" onClick={e=>{if(e.target===e.currentTarget)void submitQuick()}}>
-     <div role="dialog" aria-modal="true" aria-label={adding===TODO_ID?'添加 Todo':adding?'添加子项':'新建项目'} className="ah-compose">
-       <button aria-label="取消" onClick={stopQuick}><X/></button>
-       <input autoFocus value={name} maxLength={2048} enterKeyHint="done" aria-label={adding===TODO_ID?'Todo 内容':adding?'子项名称':'项目名称'} placeholder={adding===TODO_ID?'记一件 Todo…':adding?'子项名称':'项目名称'} onChange={e=>rename(e.target.value)} onKeyDown={e=>{
-         if(e.key==='Enter'&&!e.nativeEvent.isComposing&&e.nativeEvent.keyCode!==229){e.preventDefault();if(name.trim())void submitQuick()}
-       }}/>
-       <button aria-label="详情" disabled={w.busy} onClick={()=>{open('new',adding);add(undefined)}}><CalendarDays/></button>
-       <button aria-label="保存" className="ah-save" disabled={!name.trim()||w.busy} onClick={submitQuick}><ArrowUp/></button>
+   {android&&adding!==undefined&&(()=>{
+     const todayIso=today()
+     const tmr=new Date();tmr.setDate(tmr.getDate()+1)
+     const tmrIso=today(tmr)
+     const isTodoNew=adding===TODO_ID
+     const titleText=isTodoNew?'新 Todo':adding?'新子项':'新项目'
+     const placeholder=isTodoNew?'记一件待办…':adding?'下一步要做什么…':'给项目起个名字…'
+     return <div className="shade ah-compose-shade" onClick={e=>{if(e.target===e.currentTarget)void (name.trim()?submitQuick():stopQuick())}}>
+       <div role="dialog" aria-modal="true" aria-label={isTodoNew?'添加 Todo':adding?'添加子项':'新建项目'} className="ah-compose">
+         <div className="ah-compose-top">
+           <span className="ah-compose-pill">{titleText}</span>
+           <button type="button" className="ah-compose-x" aria-label="取消" onClick={stopQuick}><X/></button>
+         </div>
+         <div className="ah-compose-input-wrap">
+           <span className="ah-compose-dot" aria-hidden="true"/>
+           <input autoFocus value={name} maxLength={2048} enterKeyHint="done"
+             aria-label={isTodoNew?'Todo 内容':adding?'子项名称':'项目名称'}
+             placeholder={placeholder}
+             onChange={e=>rename(e.target.value)}
+             onKeyDown={e=>{
+               if(e.key==='Enter'&&!e.nativeEvent.isComposing&&e.nativeEvent.keyCode!==229){e.preventDefault();if(name.trim())void submitQuick()}
+             }}/>
+         </div>
+         <div className="ah-compose-bar">
+           <div className="ah-compose-chips">
+             <button type="button" className={'ah-chip'+(quickDue===todayIso?' active':'')} onClick={()=>setQuickDue(quickDue===todayIso?null:todayIso)}>今天</button>
+             <button type="button" className={'ah-chip'+(quickDue===tmrIso?' active':'')} onClick={()=>setQuickDue(quickDue===tmrIso?null:tmrIso)}>明天</button>
+             <button type="button" className="ah-chip" aria-label="详情" disabled={w.busy} onClick={()=>{const due=quickDue;open('new',adding);setQuickDue(due);add(undefined)}}><CalendarDays/><span>详情</span></button>
+           </div>
+           <button type="button" aria-label="保存" className={'ah-save'+(name.trim()?' ready':'')} disabled={!name.trim()||w.busy} onClick={submitQuick}>
+             <ArrowUp/><span>添加</span>
+           </button>
+         </div>
+       </div>
      </div>
-   </div>}
+   })()}
    {mobile&&!android&&adding!==undefined&&<Dialog title={adding===TODO_ID?'添加 Todo':adding?'添加子项':'新建项目'} close={stopQuick} outside={submitQuick}>
      <input autoFocus value={name} maxLength={2048} enterKeyHint="done" placeholder={adding===TODO_ID?'记一件 Todo…':adding?'子项名称':'项目名称'} onChange={e=>rename(e.target.value)} onKeyDown={e=>{
        if(e.key==='Enter'&&!e.nativeEvent.isComposing&&e.nativeEvent.keyCode!==229){e.preventDefault();if(name.trim())void submitQuick()}

@@ -1,8 +1,14 @@
-# ToDoFlow 维护交接 · 桌面 0.4.6 / Android 0.4.7
+# ToDoFlow 维护交接 · 桌面 0.4.6 / Android 0.4.8
 
 > **版本递增与安装包清理规则（自 2026-12-29 起生效）**：
 > 1. **按改动端独立升版本号**：动了哪一端就递增哪一端的版本号（Android 同步改 `android/version.json` 与 `android/AndroidManifest.xml`；桌面改 `client/package.json`、`tauri.conf.json`、`Cargo.toml`、`Cargo.lock`）。`updates.ts` 已支持直接从 GitHub Release 附件文件名识别各端独立版本号。
 > 2. **每次有新版本直接删除旧版本安装包**：删除所有旧 GitHub Releases、旧 Release 附件与旧 Actions Artifacts，只保留当前最新构建，不再保留或混挂旧包（Git 提交与标签仍保留用于追溯代码）。
+
+## 2026 年 12 月 29 日 · Android 0.4.8 拖动排序、新建面板与整体 UI 精修
+
+- 重做 `client/src/drag.ts` 安卓拖动视觉（微压反馈、水平阻尼、原位虚线占位槽、插入指示线、边缘自动滚动及 125ms 落位动画），保持桌面跨栏拖放不变。
+- 重做 `client/src/main.tsx` + `client/src/android.css` 新建底部抽屉（`今天`/`明天` 快捷截止日透传至 `submitQuick` 与 `Editor`）。
+- 仅改动 Android UI，因此仅递增 Android 至 `0.4.8`（`408`），桌面端保持 `0.4.6`。
 
 ## 2026 年 12 月 29 日 · 桌面 0.4.6 / Android 0.4.7 会话持久化与体验优化
 

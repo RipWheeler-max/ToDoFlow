@@ -4,6 +4,10 @@
 > 1. **动哪端升哪端**：每次发版按实际改动递增对应平台版本号（Android 同步改 `android/version.json` 与 `android/AndroidManifest.xml`；桌面改 `client/package.json`、`tauri.conf.json`、`Cargo.toml`、`Cargo.lock`）。
 > 2. **直接删除旧版本安装包**：每次发布新版本或新测试包时，删除所有旧 GitHub Releases、同标签下未覆盖的旧附件以及过期/被替代的 GitHub Actions Artifacts，**不再保留或混挂旧版安装包**（代码历史由 Git 提交与标签保留）。
 
+## 桌面 0.4.6 / Android 0.4.8 · 2026 年 12 月 29 日
+
+- **Android `0.4.8`（`408`）UI 精修**：重做长按上下拖动排序 UI（微压反馈、虚线占位槽、插入指示线、边缘自动滚动与落位动画）、重做贴合键盘的新建底部面板（含 `今天`/`明天` 快捷标签）并全面提升卡片纯净度、阴影层次、逾期徽标与底栏过渡质感。桌面端保持 `0.4.6`。
+
 ## 桌面 0.4.6 / Android 0.4.7 · 2026 年 12 月 29 日
 
 - **会话持久化 + 90 天滑动续期**：修复 Android（Keystore 加密 `SharedPreferences`）、桌面（SQLite `session_pair`）、网页（`localStorage` + 自动跳转 `/app`）退出重开掉线问题；服务端默认 90 天有效期并在活跃超过 15 天时自动滑动续期。
