@@ -3,9 +3,9 @@ on:
   workflow_dispatch:
     inputs:
       publish_release:
-        description: Replace GitHub Releases with this version (keeps only the latest release)
+        description: Replace GitHub Releases and delete all old packages and artifacts
         type: boolean
-        default: false
+        default: true
 permissions:
   contents: read
 concurrency:
@@ -115,6 +115,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      actions: write
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
@@ -125,29 +126,34 @@ jobs:
           path: artifacts
           pattern: ToDoFlow-test-*
           merge-multiple: true
-      - name: Replace GitHub Releases with latest desktop packages
+      - name: Publish latest packages and delete all old releases and artifacts
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           SHA: ${{ github.sha }}
+          RUN_NO: ${{ github.run_number }}
         shell: bash
         run: |
           set -euo pipefail
           version="$(node -p "require('./client/package.json').version")"
           echo "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'
-          tag="v${version}-preview.1"
+          tag="v${version}-preview.${RUN_NO}"
           win="artifacts/ToDoFlow-Windows-x64-${version}.zip"
+          setup="artifacts/ToDoFlow-Windows-x64-setup.exe"
           mac="artifacts/ToDoFlow-macOS-arm64-${version}.zip"
-          test -s "$win" && test -s "$mac"
+          test -s "$win" && test -s "$setup" && test -s "$mac"
           if gh release view "$tag" --repo "$REPO" >/dev/null 2>&1; then
-            gh release upload "$tag" "$win" "$mac" --repo "$REPO" --clobber
-          else
-            gh release create "$tag" "$win" "$mac" --repo "$REPO" --target "$SHA" --title "ToDoFlow ${version} · 开发版" --prerelease --notes "开发阶段仅保留最新 GitHub Release（提交 \`${SHA}\`）。Android APK 需使用原签名私钥在本地构建并补传。"
+            gh release delete "$tag" --repo "$REPO" --yes
           fi
+          gh release create "$tag" "$win" "$setup" "$mac" --repo "$REPO" --target "$SHA" --title "ToDoFlow ${version} · 最新测试版" --prerelease --notes "快速迭代阶段仅保留当前最新安装包，旧版本 Release 与 Actions 产物已全部删除（提交 \`${SHA}\`）。Android APK 需在含原签名私钥的环境拉取 \`main\` 后构建。"
           old_tags="$(gh release list --repo "$REPO" --limit 100 --json tagName --jq '.[].tagName')"
           for old in $old_tags; do
             if [ "$old" != "$tag" ]; then
               gh release delete "$old" --repo "$REPO" --yes
             fi
+          done
+          artifact_ids="$(gh api --paginate "repos/${REPO}/actions/artifacts" --jq '.artifacts[] | .id')"
+          for id in $artifact_ids; do
+            gh api -X DELETE "repos/${REPO}/actions/artifacts/${id}" || true
           done
 
