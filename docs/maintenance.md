@@ -1,6 +1,14 @@
-# ToDoFlow 维护交接 · 桌面 0.4.5 / Android 0.4.6
+# ToDoFlow 维护交接 · 桌面 0.4.6 / Android 0.4.7
 
-> **快速迭代阶段安装包清理规则（自 2026-12-29 起生效）**：每次有新版本时，**直接删除旧版本安装包**（删除所有旧 GitHub Releases、旧 Release 附件与旧 Actions Artifacts），只保留当前最新构建，不再保留或混挂旧包（Git 提交与标签仍保留用于追溯代码）。
+> **版本递增与安装包清理规则（自 2026-12-29 起生效）**：
+> 1. **按改动端独立升版本号**：动了哪一端就递增哪一端的版本号（Android 同步改 `android/version.json` 与 `android/AndroidManifest.xml`；桌面改 `client/package.json`、`tauri.conf.json`、`Cargo.toml`、`Cargo.lock`）。`updates.ts` 已支持直接从 GitHub Release 附件文件名识别各端独立版本号。
+> 2. **每次有新版本直接删除旧版本安装包**：删除所有旧 GitHub Releases、旧 Release 附件与旧 Actions Artifacts，只保留当前最新构建，不再保留或混挂旧包（Git 提交与标签仍保留用于追溯代码）。
+
+## 2026 年 12 月 29 日 · 桌面 0.4.6 / Android 0.4.7 会话持久化与体验优化
+
+- **四端持久化登录与 90 天滑动续期**：Android `MainActivity.java` 改用 Android Keystore AES-256-GCM 加密写入 `SharedPreferences`；桌面端 `lib.rs` 写入 SQLite `settings`（保留键 `session_pair`）；网页端改用 `localStorage` 并支持登录页自动跳转 `/app`；服务端 `devices.mjs` / `email.mjs` / `worker.mjs` 将有效期延长至 90 天并在超过 15 天时自动滑动续期。
+- **Android 体验与跨端 Todo**：新增跨端 `Todo` 列表、Android 4 栏底栏左右滑动切换、个人资料独立页 + 相册直达 + 微信式裁剪器、长按拖动防滚动抢占、去除叠层 `backdrop-filter`、自定义月历与「今天」快捷按钮、移除「今天」红点。
+- **按端独立更新检测**：`client/src/updates.ts` 改为按各端附件文件名解析版本号，避免同一 Release 中 Android `0.4.7` 与桌面 `0.4.6` 版本不一致时漏报或误报。
 
 ## 2026 年 12 月 28 日 · Android 0.4.6 应用内邮箱登录与各端独立版本
 

@@ -1,6 +1,14 @@
 # ToDoFlow 下载与版本管理
 
-> **快速迭代阶段安装包清理规则（自 2026-12-29 起生效）**：每次发布新版本或新测试包时，**直接删除所有旧版本安装包**——包括旧 GitHub Releases、同标签下未覆盖的旧附件以及过期/被替代的 GitHub Actions Artifacts，**不再保留或混挂旧版安装包**（代码历史由 Git 提交与标签保留）。
+> **版本递增与安装包清理规则（自 2026-12-29 起生效）**：
+> 1. **动哪端升哪端**：每次发版按实际改动递增对应平台版本号（Android 同步改 `android/version.json` 与 `android/AndroidManifest.xml`；桌面改 `client/package.json`、`tauri.conf.json`、`Cargo.toml`、`Cargo.lock`）。
+> 2. **直接删除旧版本安装包**：每次发布新版本或新测试包时，删除所有旧 GitHub Releases、同标签下未覆盖的旧附件以及过期/被替代的 GitHub Actions Artifacts，**不再保留或混挂旧版安装包**（代码历史由 Git 提交与标签保留）。
+
+## 桌面 0.4.6 / Android 0.4.7 · 2026 年 12 月 29 日
+
+- **会话持久化 + 90 天滑动续期**：修复 Android（Keystore 加密 `SharedPreferences`）、桌面（SQLite `session_pair`）、网页（`localStorage` + 自动跳转 `/app`）退出重开掉线问题；服务端默认 90 天有效期并在活跃超过 15 天时自动滑动续期。
+- **Todo 与 Android 体验优化**：新增跨端 `Todo` 列表、底栏 4 栏左右滑动切换、个人资料独立页与相册裁剪、长按拖动排序、流畅弹窗、自定义日历与移除「今天」红点。
+- **独立版本号检测**：`updates.ts` 按平台附件名解析版本，正确区分 Android `0.4.7` 与桌面 `0.4.6`。
 
 ## 开发同步、内部测试与官网发布
 

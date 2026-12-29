@@ -11,9 +11,9 @@ ToDoFlow 是一款开源的多级待办应用。桌面版像文件夹一样逐�
 
 ## 当前开发版本（各端独立递增）
 
-已发布至 [GitHub Releases（v0.4.6-preview.1）](https://github.com/RipWheeler-max/ToDoFlow/releases/tag/v0.4.6-preview.1)，开发阶段每次更新都会直接替换 GitHub Releases，仅保留最新一页：
-- **Android `0.4.6`（版本码 `406`）**：应用内邮箱登录，未注册邮箱点「登录」自动注册并发送验证邮件，不跳转浏览器。
-- **Windows x64 / macOS arm64 `0.4.5`**：本次未改动桌面端，版本号与安装包保持 `0.4.5` 不变。
+已发布至 [GitHub Releases](https://github.com/RipWheeler-max/ToDoFlow/releases)，开发阶段每次更新都会直接替换 GitHub Releases，仅保留最新一版（哪一端有改动就递增哪一端的版本号）：
+- **Android `0.4.7`（版本码 `407`）**：Keystore 加密持久化登录态（90 天滑动续期）、Todo + 4 栏底栏左右滑动、个人资料独立页与相册裁剪、长按拖动排序、流畅弹窗、自定义日历、移除「今天」红点。
+- **Windows x64 / macOS arm64 `0.4.6`**：SQLite 会话持久化（90 天滑动续期）、左侧 Todo 列、自定义日历、按平台独立检测更新版本。
 
 以[使用指南](docs/guide.md)和[维护交接](docs/maintenance.md)为准。下方为历史版本记录。
 

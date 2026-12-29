@@ -29,6 +29,18 @@ test('缺包、无效清单、草稿与未完成上传不发通知',()=>{
  assert.equal(latest(null,repo,'win'),null)
  assert.equal(latest({version:'9.9.9',packages:{win:{file:'evil.exe'}}},null,'win'),null)
 })
+test('同一 Release 中不同端使用各自独立版本号时正确识别更新',()=>{
+ const mixed=[{draft:false,tag_name:'v0.4.6-preview.10',published_at:'2026-12-29',assets:[
+   {name:'ToDoFlow-Windows-x64-0.4.6.zip',size:100,state:'uploaded'},
+   {name:'ToDoFlow-macOS-arm64-0.4.6.zip',size:100,state:'uploaded'},
+   {name:'ToDoFlow-Android-0.4.7.apk',size:100,state:'uploaded'}
+ ]}]
+ assert.equal(latest(null,mixed,'apk')?.version,'0.4.7')
+ assert.equal(latest(null,mixed,'win')?.version,'0.4.6')
+ assert.equal(latest(null,mixed,'mac')?.version,'0.4.6')
+ assert.equal(notifyFor(latest(null,mixed,'apk'),'0.4.6','',false),true)
+ assert.equal(notifyFor(latest(null,mixed,'win'),'0.4.6','',false),false)
+})
 test('不接受无效邮箱、短密码，凭据不含原密码',async()=>{
  const pass=crypto.randomUUID()
  await assert.rejects(emailCredential('invalid',pass))
