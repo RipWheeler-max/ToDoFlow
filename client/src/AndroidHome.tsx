@@ -1,4 +1,4 @@
-import {useState,useLayoutEffect,useMemo,useRef,type ReactNode,type CSSProperties,type MouseEvent} from 'react'
+import {useState,useLayoutEffect,useMemo,useRef,type ReactNode,type CSSProperties,type MouseEvent,type TouchEvent} from 'react'
 import {ArrowDownWideNarrow,CalendarDays,ChevronDown,ChevronUp,ChevronLeft,ChevronRight,Clock3,Ellipsis,Folder,GripVertical,Info,Layers,ListTodo,Monitor,Plus,Settings,Sparkles,Trash2,UserRound} from 'lucide-react'
 import {groups,isTodoBox,TODO_ID,statusOf,deadline,type Action,type Item,type Parent} from './model.ts'
 import {useAgenda} from './useAgenda.ts'
@@ -6,13 +6,14 @@ import {leafProgress,outlineRows,todoItems,expandPath,type ListEntry,type TaskTr
 import {dragCard} from './drag.ts'
 import {Badge,colors} from './components.tsx'
 import type {useWorkspace} from './workspace.ts'
-import {AccountAvatar,type AndroidProfile} from './AndroidProfile.tsx'
+import {AccountAvatar,AndroidProfilePage,type AndroidProfile} from './AndroidProfile.tsx'
 import './android.css'
 
 type HomeProps={
  account:AndroidProfile
  w:ReturnType<typeof useWorkspace>;t:TaskTree;selected:Parent;group:number;page:AndroidPage
  todoTab:number;setTodoTab:(tab:number)=>void
+ profileOpen:boolean;setProfileOpen:(open:boolean)=>void;onLogout:()=>void
  switchPage:(page:AndroidPage)=>void;open:(kind:string,id?:Parent)=>void
  jump:(id:Parent)=>void;add:(id:Parent)=>void;menu:(e:MouseEvent,n:Item)=>void
  circle:(n:Item)=>ReactNode;action:(a:Action)=>Promise<void>;sorting:boolean;sort:(s:boolean)=>void
@@ -37,13 +38,15 @@ function Progress({done,count}:{done:number;count:number}){
 }
 
 export function AndroidHome(props:HomeProps){
- const {w,t,selected,group,page,todoTab,setTodoTab,switchPage,open,jump,add,menu,circle,action,sorting,sort,flash,locate}=props
+ const {w,t,selected,group,page,todoTab,setTodoTab,profileOpen,setProfileOpen,onLogout,switchPage,open,jump,add,menu,circle,action,sorting,sort,flash,locate}=props
  const [folded,fold]=useState<Set<string>>(()=>new Set())
  const {now,due,sections}=useAgenda(t)
  const scroll=useRef<HTMLDivElement>(null),lastScroll=useRef(new Map<string,number>())
+ const swipeStart=useRef<{x:number;y:number;blocked:boolean}|null>(null)
  const focus=selected&&selected!==TODO_ID?t.index.get(selected):undefined
  const scope=page==='projects'?(selected||'group'+group):page==='todo'?'todo'+todoTab:page
- const sceneKey=page==='projects'?(selected||'projects'):page
+ const showingProfile=profileOpen&&page==='mine'&&props.connected&&!!props.account
+ const sceneKey=showingProfile?'profile':page==='projects'?(selected||'projects'):page
  const path=focus?t.path(focus.id):[]
  const scene=useRef<HTMLDivElement>(null),listPane=useRef<HTMLDivElement>(null)
  const index=destinations.findIndex(([key])=>page===key)
@@ -55,21 +58,21 @@ export function AndroidHome(props:HomeProps){
   if(reduceMotion())return
   if(sceneKey!==from.sceneKey){
    if(!scene.current?.animate)return
-   const push=index===from.index&&depth!==from.depth
-   const dir=Math.sign(index-from.index||depth-from.depth)
+   const push=sceneKey==='profile'||from.sceneKey==='profile'||(index===from.index&&depth!==from.depth)
+   const dir=sceneKey==='profile'?1:from.sceneKey==='profile'?-1:Math.sign(index-from.index||depth-from.depth)
    const animation=scene.current.animate([
-    {opacity:.22,transform:'translateX('+dir*(push?46:18)+'px)'},
-    {opacity:1,transform:'translateX(0)'}
-   ],{duration:push?290:205,easing:'cubic-bezier(.2,.78,.19,1)'})
+    {opacity:.35,transform:'translate3d('+dir*(push?36:18)+'px,0,0)'},
+    {opacity:1,transform:'translate3d(0,0,0)'}
+   ],{duration:push?220:175,easing:'cubic-bezier(.2,.78,.19,1)'})
    return()=>animation.cancel()
   }
   const tabChanged=page==='projects'&&!selected&&group!==from.group?Math.sign(group-from.group)
     :page==='todo'&&todoTab!==from.todoTab?Math.sign(todoTab-from.todoTab):0
   if(tabChanged&&listPane.current?.animate){
    const animation=listPane.current.animate([
-    {opacity:.42,transform:'translateX('+tabChanged*14+'px)'},
-    {opacity:1,transform:'translateX(0)'}
-   ],{duration:185,easing:'cubic-bezier(.2,.78,.19,1)'})
+    {opacity:.48,transform:'translate3d('+tabChanged*14+'px,0,0)'},
+    {opacity:1,transform:'translate3d(0,0,0)'}
+   ],{duration:165,easing:'cubic-bezier(.2,.78,.19,1)'})
    return()=>animation.cancel()
   }
  },[sceneKey,scope,index,path.length,group,todoTab,page,selected])
@@ -88,12 +91,12 @@ export function AndroidHome(props:HomeProps){
  const anyOpen=branches.some(n=>!folded.has(n.id))
  useLayoutEffect(()=>{
   const list=scroll.current
-  if(!list)return
+  if(!list||showingProfile)return
   list.scrollTop=lastScroll.current.get(scope)||0
   const save=()=>lastScroll.current.set(scope,list.scrollTop)
   list.addEventListener('scroll',save)
   return()=>list.removeEventListener('scroll',save)
- },[scope])
+ },[scope,showingProfile])
  useLayoutEffect(()=>{
   if(!flash||!t.active(flash))return
   if(page==='projects')fold(prev=>expandPath(t,flash,prev))
@@ -117,9 +120,36 @@ export function AndroidHome(props:HomeProps){
  }
  function tab(key:AndroidPage){
   sort(false)
+  setProfileOpen(false)
   if(key===page&&key==='projects'&&focus)jump(null)
   else if(key===page)scroll.current?.scrollTo({top:0,behavior:reduceMotion()?'auto':'smooth'})
   else switchPage(key)
+ }
+ function onTouchStart(e:TouchEvent<HTMLDivElement>){
+  if(e.touches.length!==1||sorting){swipeStart.current=null;return}
+  const target=e.target as HTMLElement|null
+  const blocked=!!target?.closest('input,textarea,select,.sortHandle,.ah-trail,.ah-cropper,.ah-preset-grid')
+  const touch=e.touches[0]
+  swipeStart.current={x:touch.clientX,y:touch.clientY,blocked}
+ }
+ function onTouchEnd(e:TouchEvent<HTMLDivElement>){
+  const start=swipeStart.current
+  swipeStart.current=null
+  if(!start||start.blocked||sorting||document.body.classList.contains('dragging'))return
+  const touch=e.changedTouches[0]
+  if(!touch)return
+  const dx=touch.clientX-start.x,dy=touch.clientY-start.y
+  if(Math.abs(dx)<58||Math.abs(dx)<Math.abs(dy)*1.45)return
+  if(showingProfile){
+   if(dx>0)setProfileOpen(false)
+   return
+  }
+  if(page==='projects'&&focus){
+   if(dx>0)jump(focus.parent)
+   return
+  }
+  const nextIndex=index+(dx<0?1:-1)
+  if(nextIndex>=0&&nextIndex<destinations.length)switchPage(destinations[nextIndex][0])
  }
  const more=(n:Item)=><button className="ah-icon" aria-label={'更多 · '+n.title} onClick={e=>menu(e,n)}><Ellipsis/></button>
  const badge=(n:Item)=><Badge item={n} img={w.local.images[n.id]}/>
@@ -136,7 +166,8 @@ export function AndroidHome(props:HomeProps){
     style={{'--depth':Math.min(depth,4),'--item-color':colors[n.color]} as CSSProperties}>
     {depth>0&&<span className={'ah-indent'+(rows[position+1]?.depth===depth?' continued':'')} aria-hidden="true"/>}
     {circle(n)}
-    <button className="ah-task" onClick={select} aria-label={root?'打开项目 '+n.title:canExpand?(expanded?'收起 ':'展开 ')+n.title:'编辑 '+n.title} aria-expanded={!root&&canExpand?expanded:undefined}>
+    <button className="ah-task" onPointerDown={e=>{if(!sorting)dragCard(e,n.id,action)}} onContextMenu={e=>e.preventDefault()}
+      onClick={select} aria-label={root?'打开项目 '+n.title:canExpand?(expanded?'收起 ':'展开 ')+n.title:'编辑 '+n.title} aria-expanded={!root&&canExpand?expanded:undefined}>
      {(root||n.symbol||n.character||w.local.images[n.id])&&badge(n)}
      <span className="ah-copy">
       <span className="ah-name">{n.title}{!root&&canExpand&&(expanded?<ChevronDown/>:<ChevronRight/>)}</span>
@@ -154,7 +185,8 @@ export function AndroidHome(props:HomeProps){
   return <div key={n.id} className={'row ah-row ah-todo-row'+(n.done?' ah-done':'')+(flash===n.id?' flash':'')}
     data-item={n.id} data-parent={TODO_ID} data-group={statusOf(n)}>
     {circle(n)}
-    <button className="ah-task" onClick={()=>open('edit',n.id)} aria-label={'编辑 '+n.title}>
+    <button className="ah-task" onPointerDown={e=>{if(!sorting)dragCard(e,n.id,action)}} onContextMenu={e=>e.preventDefault()}
+      onClick={()=>open('edit',n.id)} aria-label={'编辑 '+n.title}>
      <span className="ah-copy">
       <span className="ah-name">{n.title}</span>
       {timestamp(n)}
@@ -209,7 +241,7 @@ export function AndroidHome(props:HomeProps){
  const settingsRow=(kind:string,label:string,icon:ReactNode,extra='')=><button className="ah-setting" onClick={()=>open(kind)}>{icon}<span>{label}{extra&&<small>{extra}</small>}</span><ChevronRight/></button>
  const mineContent=<>
   {props.connected
-    ?<button className="ah-list ah-me-card" onClick={()=>open('profile')}>
+    ?<button className="ah-list ah-me-card" onClick={()=>setProfileOpen(true)}>
       {props.account?<AccountAvatar account={props.account}/>:<span className="ah-avatar"><UserRound/></span>}
       <span className="ah-me-copy">
        <strong dir="auto">{props.account?.displayName||props.account?.hint||'我的账号'}</strong>
@@ -233,31 +265,36 @@ export function AndroidHome(props:HomeProps){
   </section>
  </>
  return <div className="ah-shell">
-  <div ref={scene} className="ah-scene">
-   {isTodo?todoHeader:page==='projects'?projects:<div className="ah-head"><h1>{isToday?'今天':'我的'}</h1>
-    {isToday&&<span className="ah-date">{now.getMonth()+1}月{now.getDate()}日　周{'日一二三四五六'[now.getDay()]}</span>}
-   </div>}
-   {props.notice}
-  <div className="ah-scroll" ref={scroll} data-android-list="" data-parent={isTodo?TODO_ID:focus?focus.id:'root'}>
-   <div ref={listPane} className="ah-list-pane">
-   {isTodo?activeTodos.length>0?<div className="ah-list">{activeTodos.map(todoRow)}</div>:
-     <Empty kind="todo" title={todoTab===0?'今天有什么小事？':'还没有已完成的 Todo'}
-      help={todoTab===0?'点右上角 ＋ 随手记下待办，设截止日后会自动出现在「今天」。':'勾选完成的 Todo 会收纳在这里，随时可以重新打开。'}/>:
-   page==='projects'?<>
-    {path.length>1&&<div className="ah-trail">{path.slice(0,-1).map(n=><button key={n.id} onClick={()=>jump(n.id)}><Layers/>{n.title}<ChevronRight/></button>)}</div>}
-    {focus&&(focus.note||focus.deadline)&&<button className="ah-description" onClick={()=>open('note',focus.id)}>{focus.note}{timestamp(focus)}</button>}
-    {rows.length>0?<div className="ah-list">{rows.map(row)}</div>:
-     <Empty kind="list" title={focus?(kids.length?'已隐藏完成项':path.length===10?'已到第十层':'还没有子项'):group?'暂无'+groups[group]+'的项目':hasProjects?'没有进行中的项目':'开始第一个项目'}
-      help={focus?(kids.length?'可以在「我的 → 外观与显示」里取消隐藏。':path.length===10?'点上方标题，编辑这项任务。':'点右上角 ＋ 拆分任务。'):group?'在「进行中」管理其他项目。':hasProjects?'可以切换到其他分组，或在右上角新建项目。':'点右上角 ＋，写下你想推进的项目。'}/>}
-   </>:
-   isToday?due.length?sections.map(({items,label})=>{
-    return items.length?<section key={label}><h2>{label} · {items.length}</h2><div className="ah-list">{items.map(entry)}</div></section>:null
-   }):<Empty kind="today" title="今天没有到期任务" help="给 Todo 或项目设置截止日期后，到期和逾期事项会出现在这里。"/>:isMine?mineContent:null}
-   </div>
-  </div>
+  <div ref={scene} className="ah-scene" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
+   {showingProfile&&props.account
+     ?<AndroidProfilePage account={props.account} syncLabel={syncLabel} busy={w.busy||!!w.draft}
+       onBack={()=>setProfileOpen(false)} onLogout={onLogout} warn={w.warn} tell={w.tell}/>
+     :<>
+      {isTodo?todoHeader:page==='projects'?projects:<div className="ah-head"><h1>{isToday?'今天':'我的'}</h1>
+       {isToday&&<span className="ah-date">{now.getMonth()+1}月{now.getDate()}日　周{'日一二三四五六'[now.getDay()]}</span>}
+      </div>}
+      {props.notice}
+      <div className="ah-scroll" ref={scroll} data-android-list="" data-parent={isTodo?TODO_ID:focus?focus.id:'root'}>
+       <div ref={listPane} className="ah-list-pane">
+       {isTodo?activeTodos.length>0?<div className="ah-list">{activeTodos.map(todoRow)}</div>:
+         <Empty kind="todo" title={todoTab===0?'今天有什么小事？':'还没有已完成的 Todo'}
+          help={todoTab===0?'点右上角 ＋ 随手记下待办；长按可拖动排序。':'勾选完成的 Todo 会收纳在这里，随时可以重新打开。'}/>:
+       page==='projects'?<>
+        {path.length>1&&<div className="ah-trail">{path.slice(0,-1).map(n=><button key={n.id} onClick={()=>jump(n.id)}><Layers/>{n.title}<ChevronRight/></button>)}</div>}
+        {focus&&(focus.note||focus.deadline)&&<button className="ah-description" onClick={()=>open('note',focus.id)}>{focus.note}{timestamp(focus)}</button>}
+        {rows.length>0?<div className="ah-list">{rows.map(row)}</div>:
+         <Empty kind="list" title={focus?(kids.length?'已隐藏完成项':path.length===10?'已到第十层':'还没有子项'):group?'暂无'+groups[group]+'的项目':hasProjects?'没有进行中的项目':'开始第一个项目'}
+          help={focus?(kids.length?'可以在「我的 → 外观与显示」里取消隐藏。':path.length===10?'点上方标题，编辑这项任务。':'点右上角 ＋ 拆分任务。'):group?'在「进行中」管理其他项目。':hasProjects?'可以切换到其他分组，或在右上角新建项目。':'点右上角 ＋，写下你想推进的项目。'}/>}
+       </>:
+       isToday?due.length?sections.map(({items,label})=>{
+        return items.length?<section key={label}><h2>{label} · {items.length}</h2><div className="ah-list">{items.map(entry)}</div></section>:null
+       }):<Empty kind="today" title="今天没有到期任务" help="给 Todo 或项目设置截止日期后，到期和逾期事项会出现在这里。"/>:isMine?mineContent:null}
+       </div>
+      </div>
+     </>}
   </div>
   <nav className="ah-nav" style={{'--tab':index} as CSSProperties} aria-label="主导航">{destinations.map(([id,label,Icon])=><button key={id} aria-current={page===id?'page':undefined} onClick={()=>tab(id)}>
-   <span><Icon/>{id==='today'&&due.length>0&&<i/>}</span>{label}
+   <span><Icon/></span>{label}
   </button>)}</nav>
  </div>
 }

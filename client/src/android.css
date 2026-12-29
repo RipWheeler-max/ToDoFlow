@@ -54,12 +54,11 @@ main.mobile.android.dark:not(.pinned){
 .ah-scroll h2{font-size:15px;color:var(--muted);font-weight:550;margin:4px 10px 10px}
 .ah-scroll section+section{margin-top:24px}
 .ah-list,.ah-nav,.ah-compose,.android.mobile .dialog,.android.mobile .popover.choices{
- background:linear-gradient(125deg,var(--gleam),transparent 58%),rgba(var(--panel),.49);
- border:1px solid var(--rim);box-shadow:inset 0 .5px var(--rim),0 4px 20px var(--shadow);
- backdrop-filter:blur(20px) saturate(140%);-webkit-backdrop-filter:blur(20px) saturate(140%)
+ background:linear-gradient(125deg,var(--gleam),transparent 58%),rgba(var(--panel),.76);
+ border:1px solid var(--rim);box-shadow:inset 0 .5px var(--rim),0 4px 20px var(--shadow)
 }
 .ah-list{border-radius:19px;overflow:hidden}
-.android[data-photo] .ah-list{background-color:rgba(var(--panel),.76)}
+.android[data-photo] .ah-list{background-color:rgba(var(--panel),.84)}
 .android.mobile .ah-row,.ah-result{display:flex;align-items:center;gap:0;position:relative;min-height:56px;padding:1px 5px 1px calc(2px + var(--depth,0)*26px);margin:0;border:0;border-radius:0}
 .android.mobile .ah-row{flex-wrap:wrap}
 .android.mobile .ah-row.ghost{border-radius:15px}
@@ -75,7 +74,9 @@ main.mobile.android.dark:not(.pinned){
 .android.mobile .ah-shell .checked:before{border-color:#326bfa;background:#326bfa}
 .android.mobile .ah-shell .checked{color:white}
 .android.mobile .ah-row .sortHandle{touch-action:none;cursor:grab}
-.android.mobile .ah-task{display:flex;flex:1;justify-content:start;text-align:left;gap:12px;align-self:stretch;min-height:48px;padding:8px 0}
+.android.mobile .ah-task{display:flex;flex:1;justify-content:start;text-align:left;gap:12px;align-self:stretch;min-height:48px;padding:8px 0;touch-action:pan-y;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.dragging .ah-scroll,.dragging .ah-task{touch-action:none}
+.android.mobile .ah-row.ghost{background:var(--surface)!important;box-shadow:0 12px 28px #0a1f452e,0 2px 6px #0a1f4518;border:1px solid var(--line);border-radius:15px}
 .android.mobile .ah-task .badge{width:33px;height:33px;margin:0;background:transparent!important;box-shadow:none;border-radius:8px;font-size:21px;color:var(--item-color);flex:none}
 .ah-task .badge svg{width:29px;height:29px;stroke-width:1.8;fill:currentColor;fill-opacity:.21}
 .ah-task .badge img{width:100%;height:100%;object-fit:cover}
@@ -116,14 +117,45 @@ main.mobile.android.dark:not(.pinned){
 .ah-profile .ah-avatar{width:56px;height:56px;font-size:24px}
 .ah-profile small{display:block;color:var(--muted);font-size:13.5px;margin-top:3px;word-break:break-all}
 .ah-profile>div,.ah-setting>span{min-width:0;overflow-wrap:anywhere}
-.ah-edit-profile-btn{width:100%;justify-content:center}
-.ah-profile-editor{display:flex;flex-direction:column;gap:12px;padding:12px;border-radius:16px;background:var(--wash);border:1px solid var(--line)}
-.ah-profile-editor label{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:580}
-.ah-nick-row{display:flex;gap:8px;align-items:center}
-.ah-nick-row input{flex:1;min-width:0;background:var(--surface)}
-.ah-nick-row button{flex:none;min-width:68px;min-height:46px;padding-inline:14px}
-.ah-avatar-section{display:flex;flex-direction:column;gap:9px}
-.ah-section-label{font-size:13px;font-weight:580;color:var(--ink)}
+.ah-subpage{display:flex;flex-direction:column;flex:1;min-height:0;width:100%}
+.ah-subpage-title{flex:1;font-size:20px;font-weight:700;letter-spacing:-.3px;padding-left:2px}
+.ah-profile-scroll{padding-bottom:18px}
+.ah-profile-hero{display:flex;flex-direction:column;align-items:center;text-align:center;padding:10px 0 20px;gap:4px}
+.ah-avatar-trigger{position:relative;border-radius:50%;padding:0;margin-bottom:6px}
+.ah-avatar-trigger .ah-avatar{width:88px;height:88px;font-size:34px;box-shadow:0 8px 22px var(--shadow)}
+.ah-cam-badge{position:absolute;right:0;bottom:0;width:28px;height:28px;border-radius:50%;background:var(--accent);color:#fff;display:grid;place-items:center;border:2.5px solid var(--surface);box-shadow:0 2px 6px var(--shadow)}
+.dark .ah-cam-badge{color:#0f1d33}
+.ah-cam-badge svg{width:14px;height:14px}
+.ah-profile-hero strong{font-size:19px;font-weight:700;color:var(--ink)}
+.ah-profile-hero small{font-size:13.5px;color:var(--muted);word-break:break-all}
+.ah-form-card{margin-bottom:14px}
+.ah-field-row,.ah-info-row{display:flex;align-items:center;gap:12px;padding:10px 14px 10px 18px;min-height:54px;position:relative}
+.ah-field-row+.ah-info-row::before,.ah-info-row+.ah-info-row::before{content:"";position:absolute;left:18px;right:14px;top:0;height:1px;background:var(--line)}
+.ah-field-label{width:44px;flex:none;font-size:15px;font-weight:560;color:var(--muted)}
+.ah-field-row input{flex:1;min-width:0;border:0!important;background:transparent!important;padding:6px 4px!important;min-height:40px!important;box-shadow:none!important;font-size:16px}
+.ah-save-nick{flex:none;min-height:36px;padding:0 14px;border-radius:10px;font-size:13.5px}
+.ah-info-val{flex:1;min-width:0;font-size:15px;color:var(--ink);word-break:break-all}
+.ah-avatar-card{padding:14px 16px 16px}
+.ah-avatar-card-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;gap:8px}
+.ah-avatar-card-head strong{font-size:15px;font-weight:620}
+.ah-avatar-card-btns{display:flex;align-items:center;gap:8px}
+.ah-avatar-card-btns .soft{min-height:34px;padding:0 12px;font-size:13px}
+.ah-local-hint{display:block;margin-top:10px;font-size:12px;color:var(--muted);line-height:1.45}
+.android .ah-logout-row{width:100%;min-height:54px;justify-content:center;gap:8px;font-size:15.5px;font-weight:600;color:#c53030;margin-top:2px}
+.dark .android .ah-logout-row{color:#ff9b95}
+.ah-cropper{position:fixed;inset:0;z-index:200;background:#090d16;display:flex;flex-direction:column;color:#fff;padding:var(--top,env(safe-area-inset-top)) 0 var(--bottom,env(safe-area-inset-bottom))}
+.ah-crop-head{height:52px;display:flex;align-items:center;justify-content:center;font-size:16px;font-weight:600;flex:none}
+.ah-crop-stage{position:relative;flex:1;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
+.ah-crop-stage img{position:absolute;left:50%;top:50%;max-width:none;pointer-events:none;will-change:transform}
+.ah-crop-mask{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none}
+.ah-crop-frame{border-radius:18px;border:2px solid rgba(255,255,255,.92);box-shadow:0 0 0 2000px rgba(0,0,0,.64),inset 0 0 0 2px rgba(255,255,255,.28)}
+.ah-crop-zoom{display:flex;align-items:center;gap:12px;padding:14px 24px 6px;flex:none}
+.ah-crop-zoom svg{width:20px;height:20px;color:rgba(255,255,255,.78)}
+.ah-crop-zoom input[type=range]{flex:1;accent-color:#fff}
+.ah-crop-zoom span{width:40px;text-align:right;font-variant-numeric:tabular-nums;font-size:13px;color:rgba(255,255,255,.82)}
+.ah-crop-foot{display:flex;align-items:center;justify-content:space-between;padding:12px 20px 18px;flex:none}
+.ah-crop-foot button{min-height:44px;padding:0 18px;border-radius:12px;font-size:15.5px;color:#fff;font-weight:560}
+.ah-crop-foot .ah-crop-ok{background:#2f6bff;font-weight:650}
 .ah-preset-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
 .android.mobile .ah-preset-item{display:flex;flex-direction:column;align-items:center;gap:4px;padding:7px 2px;border-radius:13px;min-height:auto;background:transparent;border:1.5px solid transparent}
 .android.mobile .ah-preset-item.selected{background:var(--select);border-color:var(--accent)}
@@ -154,13 +186,12 @@ main.mobile.android.dark:not(.pinned){
 .ah-nav button[aria-current]{color:var(--accent);font-weight:650}
 .ah-nav button span{position:relative;display:flex}
 .ah-nav svg{width:24px;height:24px}
-.ah-nav i{position:absolute;right:-4px;top:-1px;border-radius:50%;width:7px;height:7px;background:#fa5c56}
-.android.mobile .shade{padding:calc(6px + var(--top)) calc(8px + var(--right)) calc(8px + var(--bottom)) calc(8px + var(--left));background:#0a18392e;backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px)}
-.android.mobile .shade.ah-compose-shade{background:#08193c16;backdrop-filter:none;-webkit-backdrop-filter:none}
+.android.mobile .shade{padding:calc(6px + var(--top)) calc(8px + var(--right)) calc(8px + var(--bottom)) calc(8px + var(--left));background:#0a18394a}
+.android.mobile .shade.ah-compose-shade{background:#08193c24}
 .android.mobile .dialog,.android.mobile .popover.choices,.ah-compose{
- background-color:rgba(var(--panel),.968);border-radius:24px;animation:ah-lift .24s cubic-bezier(.21,.74,.25,1)
+ background:var(--surface);border-radius:24px;animation:ah-lift .16s cubic-bezier(.22,.8,.2,1);will-change:transform,opacity
 }
-.android.mobile .dialog>header,.android.mobile .dialog>.actions:last-child{background:rgba(var(--panel),.975);backdrop-filter:blur(16px)}
+.android.mobile .dialog>header,.android.mobile .dialog>.actions:last-child{background:var(--surface)}
 .android.mobile .dialog>header{font-size:18px}
 .android.mobile .dialog .themes button{font-size:12px;gap:5px}
 .android.mobile .dialog .wall{height:48px;color:#203856}
@@ -189,7 +220,7 @@ main.mobile.android.dark:not(.pinned){
 .ah-compose button svg{width:21px;height:21px}
 .android.mobile .ah-compose input:not([type]){flex:1;padding:0 3px;background:none;font-size:17px;line-height:1.45;min-height:46px;border:none;box-shadow:none}
 .ah-compose input::placeholder{color:var(--muted)}
-@keyframes ah-lift{from{transform:translateY(25px);opacity:.4}}
+@keyframes ah-lift{from{transform:translate3d(0,18px,0);opacity:.68}to{transform:translate3d(0,0,0);opacity:1}}
 @keyframes ah-grow{from{transform:scaleX(.35)}}
 @media(max-width:360px){
  .ah-head h1{font-size:28px}

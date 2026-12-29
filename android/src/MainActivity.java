@@ -124,10 +124,28 @@ public final class MainActivity extends Activity {
             @Override public boolean onShowFileChooser(WebView web,ValueCallback<Uri[]> cb,FileChooserParams params){
                 if(fileResult!=null)fileResult.onReceiveValue(null);
                 fileResult=cb;
-                String kind=String.join(",",params.getAcceptTypes()).contains("image")?"image/*":"*/*";
-                try{startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
-                        .addCategory(Intent.CATEGORY_OPENABLE).setType(kind),OPEN);}
-                catch(Exception e){fileResult.onReceiveValue(null);fileResult=null;notice("无法打开系统文件选择器");}
+                boolean wantImage=String.join(",",params.getAcceptTypes()).contains("image");
+                if(wantImage){
+                    Intent pick=new Intent(Intent.ACTION_PICK).setDataAndType(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI,"image/*");
+                    Intent get=Intent.createChooser(new Intent(Intent.ACTION_GET_CONTENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE),"选择相册图片");
+                    Intent openDoc=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*");
+                    Intent[] candidates=android.os.Build.VERSION.SDK_INT>=33?new Intent[]{
+                        new Intent(android.provider.MediaStore.ACTION_PICK_IMAGES).setType("image/*"),
+                        pick,get,openDoc
+                    }:new Intent[]{pick,get,openDoc};
+                    for(Intent intent:candidates){
+                        try{startActivityForResult(intent,OPEN);return true;}
+                        catch(android.content.ActivityNotFoundException|SecurityException ignored){}
+                    }
+                    fileResult.onReceiveValue(null);fileResult=null;notice("无法打开相册或文件选择器");
+                    return true;
+                }
+                try{
+                    startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                            .addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"),OPEN);
+                }catch(Exception e){
+                    fileResult.onReceiveValue(null);fileResult=null;notice("无法打开系统文件选择器");
+                }
                 return true;
             }
         });

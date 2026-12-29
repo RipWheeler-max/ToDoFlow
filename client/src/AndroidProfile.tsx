@@ -1,7 +1,6 @@
-import {useEffect,useMemo,useState,type ReactNode} from 'react'
-import {Check,ImagePlus,Pencil,RotateCcw} from 'lucide-react'
+import {useEffect,useMemo,useRef,useState,type ReactNode,type PointerEvent as ReactPointerEvent} from 'react'
+import {Camera,Check,ChevronLeft,ImagePlus,LogOut,RotateCcw,ZoomIn} from 'lucide-react'
 import {bridgeRequest,type AndroidBridge} from './devices.ts'
-import {Files} from './components.tsx'
 import * as io from './io.ts'
 
 export type PresetAvatar={id:string;label:string;from:string;to:string;icon:ReactNode}
@@ -111,11 +110,106 @@ export function AccountAvatar({account}:{account:NonNullable<AndroidProfile>}){
  </i>
 }
 
-export function AndroidProfileEditor({account,warn,tell}:{account:NonNullable<AndroidProfile>;warn:(e:unknown)=>void;tell:(msg:string)=>void}){
- const [open,setOpen]=useState(false)
+// WeChat-style square+circle interactive avatar cropper (drag to pan, pinch or slider to zoom)
+function AvatarCropper({url,onCancel,onError,onConfirm}:{url:string;onCancel:()=>void;onError:()=>void;onConfirm:(base64:string)=>void}){
+ const CROP=264
+ const imgRef=useRef<HTMLImageElement>(null)
+ const pointers=useRef(new Map<number,{x:number;y:number}>())
+ const pinchStart=useRef<{dist:number;zoom:number}|null>(null)
+ const [nat,setNat]=useState<{w:number;h:number}|null>(null)
+ const [zoom,setZoom]=useState(1)
+ const [offset,setOffset]=useState({x:0,y:0})
+
+ const baseScale=nat?Math.max(CROP/nat.w,CROP/nat.h):1
+ function clamp(x:number,y:number,z:number){
+   if(!nat)return {x:0,y:0}
+   const maxX=Math.max(0,(nat.w*baseScale*z-CROP)/2)
+   const maxY=Math.max(0,(nat.h*baseScale*z-CROP)/2)
+   return {x:Math.max(-maxX,Math.min(maxX,x)),y:Math.max(-maxY,Math.min(maxY,y))}
+ }
+ function applyZoom(next:number){
+   const z=Math.max(1,Math.min(3.5,next))
+   setZoom(z)
+   setOffset(prev=>clamp(prev.x,prev.y,z))
+ }
+ function onPointerDown(e:ReactPointerEvent<HTMLDivElement>){
+   e.currentTarget.setPointerCapture(e.pointerId)
+   pointers.current.set(e.pointerId,{x:e.clientX,y:e.clientY})
+   if(pointers.current.size===2){
+     const [a,b]=[...pointers.current.values()]
+     pinchStart.current={dist:Math.hypot(a.x-b.x,a.y-b.y)||1,zoom}
+   }
+ }
+ function onPointerMove(e:ReactPointerEvent<HTMLDivElement>){
+   const prev=pointers.current.get(e.pointerId)
+   if(!prev)return
+   pointers.current.set(e.pointerId,{x:e.clientX,y:e.clientY})
+   if(pointers.current.size===2&&pinchStart.current){
+     const [a,b]=[...pointers.current.values()]
+     const dist=Math.hypot(a.x-b.x,a.y-b.y)||1
+     applyZoom(pinchStart.current.zoom*(dist/pinchStart.current.dist))
+   }else if(pointers.current.size===1){
+     const dx=e.clientX-prev.x,dy=e.clientY-prev.y
+     setOffset(cur=>clamp(cur.x+dx,cur.y+dy,zoom))
+   }
+ }
+ function onPointerUp(e:ReactPointerEvent<HTMLDivElement>){
+   pointers.current.delete(e.pointerId)
+   if(pointers.current.size<2)pinchStart.current=null
+ }
+ function confirm(){
+   const img=imgRef.current
+   if(!img||!nat)return
+   const out=320
+   const canvas=document.createElement('canvas')
+   canvas.width=out;canvas.height=out
+   const ctx=canvas.getContext('2d')!
+   ctx.fillStyle='#fff';ctx.fillRect(0,0,out,out)
+   const scale=baseScale*zoom
+   const drawW=nat.w*scale
+   const drawH=nat.h*scale
+   const sx=((drawW-CROP)/2-offset.x)/scale
+   const sy=((drawH-CROP)/2-offset.y)/scale
+   const sw=CROP/scale
+   const sh=CROP/scale
+   ctx.drawImage(img,sx,sy,sw,sh,0,0,out,out)
+   onConfirm(canvas.toDataURL('image/jpeg',0.88).split(',')[1])
+ }
+ const drawW=nat?nat.w*baseScale*zoom:CROP
+ const drawH=nat?nat.h*baseScale*zoom:CROP
+ return <div className="ah-cropper" role="dialog" aria-modal="true" aria-label="裁剪头像">
+   <div className="ah-crop-head"><strong>移动和缩放</strong></div>
+   <div className="ah-crop-stage" onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}>
+     <img ref={imgRef} src={url} alt="" draggable={false}
+       onLoad={e=>{const el=e.currentTarget;setNat({w:el.naturalWidth||1,h:el.naturalHeight||1});setZoom(1);setOffset({x:0,y:0})}}
+       onError={onError}
+       style={{width:drawW,height:drawH,transform:`translate3d(calc(-50% + ${offset.x}px),calc(-50% + ${offset.y}px),0)`}}/>
+     <div className="ah-crop-mask" aria-hidden="true">
+       <div className="ah-crop-frame" style={{width:CROP,height:CROP}}/>
+     </div>
+   </div>
+   <div className="ah-crop-zoom">
+     <ZoomIn/>
+     <input type="range" aria-label="缩放" min={1} max={3.5} step={0.02} value={zoom} onChange={e=>applyZoom(Number(e.target.value))}/>
+     <span>{zoom.toFixed(1)}×</span>
+   </div>
+   <div className="ah-crop-foot">
+     <button type="button" onClick={onCancel}>取消</button>
+     <button type="button" className="ah-crop-ok" disabled={!nat} onClick={confirm}>使用头像</button>
+   </div>
+ </div>
+}
+
+export function AndroidProfilePage({account,syncLabel,busy,onBack,onLogout,warn,tell}:{
+ account:NonNullable<AndroidProfile>;syncLabel:string;busy:boolean
+ onBack:()=>void;onLogout:()=>void;warn:(e:unknown)=>void;tell:(msg:string)=>void
+}){
  const [draftName,setDraftName]=useState(account.customName)
  const [saving,setSaving]=useState(false)
+ const [cropUrl,setCropUrl]=useState('')
+ const fileInput=useRef<HTMLInputElement>(null)
  useEffect(()=>{setDraftName(account.customName)},[account.customName])
+ useEffect(()=>()=>{if(cropUrl)URL.revokeObjectURL(cropUrl)},[cropUrl])
 
  async function apply(next:CustomProfile,msg:string){
    if(saving)return
@@ -124,47 +218,79 @@ export function AndroidProfileEditor({account,warn,tell}:{account:NonNullable<An
    catch(e){warn(e)}
    finally{setSaving(false)}
  }
- if(!open){
-   return <button type="button" className="soft ah-edit-profile-btn" onClick={()=>setOpen(true)}><Pencil/>编辑昵称与头像</button>
+ function pickPhoto(file:File){
+   if(file.type&&!file.type.startsWith('image/')){warn(Error('请选择图片文件'));return}
+   if(cropUrl)URL.revokeObjectURL(cropUrl)
+   setCropUrl(URL.createObjectURL(file))
  }
- return <div className="ah-profile-editor">
-   <label>昵称
-     <span className="ah-nick-row">
-       <input type="text" maxLength={24} value={draftName} placeholder="输入你想显示的名字"
-         onChange={e=>setDraftName(e.target.value)} disabled={saving}/>
-       <button type="button" className="primary" disabled={saving||draftName.trim()===account.customName.trim()}
-         onClick={()=>void apply({name:draftName.trim(),avatar:account.avatar},draftName.trim()?'已更新昵称':'已恢复显示邮箱')}>保存</button>
-     </span>
-   </label>
-   <div className="ah-avatar-section">
-     <span className="ah-section-label">选择默认头像</span>
-     <div className="ah-preset-grid" role="group" aria-label="默认头像">
-       {PRESET_AVATARS.map(preset=>{
-         const selected=account.avatar.kind==='preset'&&account.avatar.id===preset.id
-         return <button type="button" key={preset.id} className={'ah-preset-item'+(selected?' selected':'')}
-           aria-label={preset.label} aria-pressed={selected} disabled={saving}
-           onClick={()=>void apply({name:account.customName,avatar:{kind:'preset',id:preset.id}},'已更换头像')}>
-           <span className="ah-avatar ah-avatar-preset" style={{background:`linear-gradient(135deg,${preset.from},${preset.to})`}}>
-             {preset.icon}
-             {selected&&<b className="ah-preset-check"><Check/></b>}
-           </span>
-           <small>{preset.label}</small>
-         </button>
-       })}
-     </div>
-     <div className="ah-avatar-actions">
-       <Files accept="image/*" onPick={file=>void io.picture(file,256).then(data=>apply({name:account.customName,avatar:{kind:'photo',data}},'已从相册更新头像')).catch(warn)}>
-         <ImagePlus/>从相册选择
-       </Files>
-       {account.avatar.kind!=='default'&&<button type="button" className="smalllink" disabled={saving}
-         onClick={()=>void apply({name:account.customName,avatar:{kind:'default'}},'已恢复默认头像')}>
-         <RotateCcw/>恢复默认
-       </button>}
-     </div>
+ return <div className="ah-subpage" role="region" aria-label="个人资料">
+   <div className="ah-head ah-detail">
+     <button className="ah-icon" aria-label="返回" onClick={onBack}><ChevronLeft/></button>
+     <strong className="ah-subpage-title">个人资料</strong>
    </div>
-   <div className="ah-editor-foot">
-     <small>昵称与头像保存在本机，优先显示昵称。</small>
-     <button type="button" className="smalllink" onClick={()=>setOpen(false)}>收起</button>
+   <div className="ah-scroll ah-profile-scroll">
+     <div className="ah-profile-hero">
+       <button type="button" className="ah-avatar-trigger" aria-label="从相册更换头像" onClick={()=>fileInput.current?.click()}>
+         <AccountAvatar account={account}/>
+         <span className="ah-cam-badge"><Camera/></span>
+       </button>
+       <strong dir="auto">{account.displayName}</strong>
+       <small>{account.hint||'邮箱账号'}</small>
+       <input ref={fileInput} type="file" accept="image/*" hidden onChange={e=>{
+         const f=e.target.files?.[0];if(f)pickPhoto(f);e.target.value=''
+       }}/>
+     </div>
+
+     <section className="ah-list ah-form-card">
+       <div className="ah-field-row">
+         <span className="ah-field-label">昵称</span>
+         <input type="text" maxLength={24} value={draftName} placeholder="输入昵称（优先显示）"
+           onChange={e=>setDraftName(e.target.value)} disabled={saving}/>
+         <button type="button" className="primary ah-save-nick" disabled={saving||draftName.trim()===account.customName.trim()}
+           onClick={()=>void apply({name:draftName.trim(),avatar:account.avatar},draftName.trim()?'已更新昵称':'已恢复显示邮箱')}>保存</button>
+       </div>
+       <div className="ah-info-row">
+         <span className="ah-field-label">邮箱</span>
+         <span className="ah-info-val">{account.hint||'—'}</span>
+       </div>
+       <div className="ah-info-row">
+         <span className="ah-field-label">同步</span>
+         <span className="ah-info-val">{syncLabel}</span>
+       </div>
+     </section>
+
+     <section className="ah-list ah-form-card ah-avatar-card">
+       <div className="ah-avatar-card-head">
+         <strong>选择头像</strong>
+         <div className="ah-avatar-card-btns">
+           <button type="button" className="soft" disabled={saving} onClick={()=>fileInput.current?.click()}><ImagePlus/>相册</button>
+           {account.avatar.kind!=='default'&&<button type="button" className="smalllink" disabled={saving}
+             onClick={()=>void apply({name:account.customName,avatar:{kind:'default'}},'已恢复默认头像')}><RotateCcw/>默认</button>}
+         </div>
+       </div>
+       <div className="ah-preset-grid" role="group" aria-label="默认头像">
+         {PRESET_AVATARS.map(preset=>{
+           const selected=account.avatar.kind==='preset'&&account.avatar.id===preset.id
+           return <button type="button" key={preset.id} className={'ah-preset-item'+(selected?' selected':'')}
+             aria-label={preset.label} aria-pressed={selected} disabled={saving}
+             onClick={()=>void apply({name:account.customName,avatar:{kind:'preset',id:preset.id}},'已更换头像')}>
+             <span className="ah-avatar ah-avatar-preset" style={{background:`linear-gradient(135deg,${preset.from},${preset.to})`}}>
+               {preset.icon}
+               {selected&&<b className="ah-preset-check"><Check/></b>}
+             </span>
+             <small>{preset.label}</small>
+           </button>
+         })}
+       </div>
+       <small className="ah-local-hint">昵称与头像保存在本机，打开相册后可拖动和缩放裁剪。</small>
+     </section>
+
+     <button type="button" className="ah-list ah-logout-row" disabled={busy||saving} onClick={onLogout}>
+       <LogOut/>退出登录
+     </button>
    </div>
+   {cropUrl&&<AvatarCropper url={cropUrl} onCancel={()=>setCropUrl('')}
+     onError={()=>{setCropUrl('');warn(Error('无法读取所选图片，请换一张重试'))}}
+     onConfirm={data=>{setCropUrl('');void apply({name:account.customName,avatar:{kind:'photo',data}},'已更新头像')}}/>}
  </div>
 }

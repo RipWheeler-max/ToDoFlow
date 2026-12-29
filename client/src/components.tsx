@@ -17,6 +17,78 @@ export function Files({accept,onPick,children}:{accept:string;onPick:(f:File)=>v
  const input=useRef<HTMLInputElement>(null)
  return <><input type="file" ref={input} accept={accept} hidden onChange={e=>{const f=e.target.files?.[0];if(f)onPick(f);e.target.value=''}}/><button className="soft" onClick={()=>input.current?.click()}>{children}</button></>
 }
+function formatDateLabel(iso:string){
+ const [y,m,d]=iso.slice(0,10).split('-').map(Number)
+ const dt=new Date(y,m-1,d)
+ return `${y}年${m}月${d}日 · 周${'日一二三四五六'[dt.getDay()]}`
+}
+function addDays(offset:number){
+ const d=new Date();d.setDate(d.getDate()+offset)
+ return today(d)
+}
+const hours=Array.from({length:24},(_,i)=>String(i).padStart(2,'0'))
+const minutesBase=Array.from({length:12},(_,i)=>String(i*5).padStart(2,'0'))
+function DeadlinePicker({value,onChange}:{value:string|null;onChange:(v:string|null)=>void}){
+ const todayIso=today()
+ const tomorrowIso=addDays(1)
+ const nextWeekIso=addDays(7)
+ const dayPart=value?value.slice(0,10):''
+ const timePart=value&&value.includes('T')?value.slice(11,16):''
+ const [open,setOpen]=useState(false)
+ const initial=dayPart?new Date(Number(dayPart.slice(0,4)),Number(dayPart.slice(5,7))-1,1):new Date(new Date().getFullYear(),new Date().getMonth(),1)
+ const [view,setView]=useState({y:initial.getFullYear(),m:initial.getMonth()})
+ function setDay(iso:string){onChange(timePart?iso+'T'+timePart:iso)}
+ function shiftMonth(delta:number){
+   setView(prev=>{
+     const d=new Date(prev.y,prev.m+delta,1)
+     return {y:d.getFullYear(),m:d.getMonth()}
+   })
+ }
+ const first=new Date(view.y,view.m,1)
+ const lead=(first.getDay()+6)%7 // Monday-first
+ const cells=Array.from({length:42},(_,i)=>{
+   const d=new Date(view.y,view.m,1-lead+i)
+   return {iso:today(d),num:d.getDate(),inMonth:d.getMonth()===view.m}
+ })
+ const hh=timePart?timePart.slice(0,2):'18'
+ const mm=timePart?timePart.slice(3,5):'00'
+ const mins=minutesBase.includes(mm)?minutesBase:[...minutesBase,mm].sort()
+ return <div className="dp-wrap">
+  <div className="dp-quick">
+   <button type="button" className={'dp-chip'+(dayPart===todayIso?' active':'')} onClick={()=>{setDay(todayIso);setOpen(false)}}>今天</button>
+   <button type="button" className={'dp-chip'+(dayPart===tomorrowIso?' active':'')} onClick={()=>{setDay(tomorrowIso);setOpen(false)}}>明天</button>
+   <button type="button" className={'dp-chip'+(dayPart===nextWeekIso?' active':'')} onClick={()=>{setDay(nextWeekIso);setOpen(false)}}>下周</button>
+   {value&&<button type="button" className="dp-chip dp-clear" onClick={()=>{onChange(null);setOpen(false)}}>清除</button>}
+  </div>
+  <div className="dp-row">
+   <button type="button" className="dp-date-btn" aria-expanded={open} onClick={()=>{
+     if(!open&&dayPart)setView({y:Number(dayPart.slice(0,4)),m:Number(dayPart.slice(5,7))-1})
+     setOpen(v=>!v)
+   }}>{dayPart?formatDateLabel(dayPart):'选择日期'}</button>
+   {timePart
+     ?<span className="dp-time">
+       <select aria-label="小时" value={hh} onChange={e=>onChange((dayPart||todayIso)+'T'+e.target.value+':'+mm)}>{hours.map(h=><option key={h} value={h}>{h}</option>)}</select>
+       <b>:</b>
+       <select aria-label="分钟" value={mm} onChange={e=>onChange((dayPart||todayIso)+'T'+hh+':'+e.target.value)}>{mins.map(m=><option key={m} value={m}>{m}</option>)}</select>
+       <button type="button" className="smalllink" onClick={()=>onChange(dayPart||todayIso)}>去时间</button>
+      </span>
+     :<button type="button" className="soft dp-add-time" onClick={()=>onChange((dayPart||todayIso)+'T18:00')}>添加时间</button>}
+  </div>
+  {open&&<div className="dp-cal" role="group" aria-label="日期选择器">
+   <div className="dp-cal-head">
+    <button type="button" className="dp-nav" aria-label="上个月" onClick={()=>shiftMonth(-1)}><ChevronLeft size={18}/></button>
+    <strong>{view.y}年 {view.m+1}月</strong>
+    <button type="button" className="dp-nav" aria-label="下个月" onClick={()=>shiftMonth(1)}><ChevronRight size={18}/></button>
+   </div>
+   <div className="dp-week">{['一','二','三','四','五','六','日'].map(w=><span key={w}>{w}</span>)}</div>
+   <div className="dp-grid">
+    {cells.map(c=><button type="button" key={c.iso}
+      className={['dp-day',c.inMonth?'':'out',c.iso===todayIso?'today':'',c.iso===dayPart?'selected':''].join(' ')}
+      onClick={()=>{setDay(c.iso);setOpen(false)}}>{c.num}</button>)}
+   </div>
+  </div>}
+ </div>
+}
 export function Editor({creating=false,item,parent,image,submit,close,focusNote=false}:{creating?:boolean,item?:Item,parent:Parent,image?:string;submit:(it:Item,image?:string)=>void;close:()=>void;focusNote?:boolean}){
  const [it,edit]=useState(item||make('',parent)),[img,setImg]=useState(image),[open,show]=useState(false),[error,report]=useState('')
  const patch=(a:Partial<Item>)=>edit(v=>({...v,...a}))
@@ -30,9 +102,7 @@ export function Editor({creating=false,item,parent,image,submit,close,focusNote=
  <div className="line"><input placeholder="输入文字或表情" className="grow" maxLength={20} value={it.character||''} onChange={e=>{setImg(undefined);patch({character:e.target.value||null,symbol:null})}}/><Files accept="image/*" onPick={f=>picture(f,128).then(v=>{setImg(v);patch({symbol:null,character:null})}).catch(()=>report('图片读取失败'))}><ImagePlus/>选择图片</Files></div></div>}
  <textarea rows={4} autoFocus={focusNote} placeholder="添加备注" maxLength={65536} value={it.note} onChange={e=>patch({note:e.target.value})} onKeyDown={e=>{if((e.metaKey||e.ctrlKey)&&e.key==='s'){e.preventDefault();save()}}}/>
  <div className="caption">截止日期</div>
- <div className="line wrap"><input className="date" aria-label="截止日期" type="date" min="0001-01-01" max="9999-12-31" value={it.deadline?.slice(0,10)||''} onInput={e=>patch({deadline:e.currentTarget.value?e.currentTarget.value+(it.deadline?.slice(10)||''):null})}/>
- {it.deadline?.includes('T')?<input className="clock" type="time" aria-label="截止时间" value={it.deadline.slice(11)} onInput={e=>patch({deadline:it.deadline!.slice(0,10)+(e.currentTarget.value?'T'+e.currentTarget.value:'')})}/>:<button className="soft" onClick={()=>patch({deadline:(it.deadline||today())+'T18:00'})}>添加时间</button>}
- {it.deadline&&<button className="smalllink" onClick={()=>patch({deadline:null})}>清除</button>}</div>
+ <DeadlinePicker value={it.deadline} onChange={deadline=>patch({deadline})}/>
  {error&&<p className="error">{error}</p>}<div className="actions"><button onClick={close}>取消</button><button className="primary" onClick={save}>保存</button></div>
  </Dialog>
 }

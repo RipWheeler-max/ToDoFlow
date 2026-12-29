@@ -19,7 +19,7 @@ import * as io from './io.ts'
 import './style.css'
 import {Today} from './Today.tsx'
 import {useAgenda} from './useAgenda.ts'
-import {useAndroidProfile,AccountAvatar,AndroidProfileEditor} from './AndroidProfile.tsx'
+import {useAndroidProfile} from './AndroidProfile.tsx'
 import {AndroidHome,AndroidWaves,projectColor} from './AndroidHome.tsx'
 import {todoItems,type AndroidPage} from './androidLists.ts'
 const {native,pin,preview,system,mac,isDesktop,panel}=io
@@ -49,6 +49,7 @@ function App(){
  const android=!pin&&mobile&&(!!io.androidApp||system==='android')
  const [page,switchPage]=useState<AndroidPage>('todo')
  const [todoTab,setTodoTab]=useState(0)
+ const [profileOpen,setProfileOpen]=useState(false)
  const [todoOpenMobile,showTodoView]=useState(false)
  const [agendaOpen,showToday]=useState(false)
  const todoView=todoOpenMobile&&mobile&&!android&&!pin&&!agendaOpen
@@ -64,7 +65,11 @@ function App(){
  const item=modal?.id?t.index.get(modal.id):undefined
  const target=modal?.id??null
  const close=()=>{m(null);prepare(null);seedSource(null);secret('');askRegister('')}
- const open=(kind:string,id?:Parent)=>{if(kind==='new'&&adding===undefined)rename('');m({kind,id,original:id?t.index.get(id):undefined})}
+ const open=(kind:string,id?:Parent)=>{
+   if(android&&(kind==='profile'||kind==='sync')&&io.usingCloud()){setProfileOpen(true);switchPage('mine');m(null);return}
+   if(kind==='new'&&adding===undefined)rename('')
+   m({kind,id,original:id?t.index.get(id):undefined})
+ }
  const edit=(id:Parent,note=false)=>open(note?'note':'edit',id)
  const jump=(id:Parent,history=true)=>{
    sort(false)
@@ -200,6 +205,7 @@ function App(){
     if(modal)close()
     else if(adding!==undefined)stopQuick()
     else if(sorting)sort(false)
+    else if(android&&profileOpen)setProfileOpen(false)
     else if(android&&page==='projects'&&selected)jump(t.index.get(selected)?.parent??null)
     else if(android&&page!=='todo')switchPage('todo')
     else if(selected)back()
@@ -435,17 +441,10 @@ function App(){
  function overlay(){
   const kind=modal?.kind
   if(!kind)return null
-  if(android&&(kind==='profile'||kind==='sync'))return dialog('我的账号',io.usingCloud()?<>
-    {account&&<div className="ah-profile"><AccountAvatar account={account}/><div>
-      <strong dir="auto">{account.displayName}</strong>
-      <small>{account.customName.trim()||account.name.trim()?account.hint||'邮箱账号':'邮箱账号 · 已开启跨端同步'}</small>
-    </div></div>}
-    {account&&<AndroidProfileEditor account={account} warn={warn} tell={tell}/>}
-    <p>{w.error||'清单会自动同步到同一账号的其他设备。退出后会显示这台手机原来的本机清单。'}</p>
-    {w.draft&&<button className="soft" onClick={()=>open('draft')}>查看待同步的修改</button>}
-    <button className="soft" disabled={connecting||w.busy||!!w.draft} onClick={()=>{locking(true);io.disconnectCloud().catch(e=>{warn(e);locking(false)})}}>退出登录</button>
-    {w.error&&<button className="smalllink" disabled={connecting||w.busy||!!w.draft} onClick={()=>connect(['',''])}>仅断开本机连接</button>}
-  </>:io.androidApp?<><p>{w.error||'清单保存在这台手机上。'}</p>{deviceButton}</>:syncForm)
+  if(android&&(kind==='profile'||kind==='sync')){
+    if(io.usingCloud())return null
+    return dialog('我的账号',io.androidApp?<><p>{w.error||'清单保存在这台手机上。'}</p>{deviceButton}</>:syncForm)
+  }
   if(kind==='account'&&canPair&&!hasAccount)return dialog('云清单账号',<>
     <DeviceLogin disabled={w.busy||!!w.draft} footer={native?<button type="button" className="authExtraLink" onClick={()=>open('customAccount')}>本机账号或自建服务器 <ChevronRight/></button>:undefined}/>
     {!!w.draft&&<p className="authStatus">请先处理未保存的草稿。</p>}
@@ -578,7 +577,8 @@ function App(){
    <div className={'backdrop t'+p.theme} style={{opacity:p.opacity,...(p.image?{backgroundImage:'url('+io.imageURI(p.image)+')',filter:'blur('+p.blur+'px)',transform:'scale(1.06)'}:{})}}>
    {!p.image&&p.theme!==4&&(android?<AndroidWaves/>:<svg preserveAspectRatio="none" viewBox="0 0 1100 660"><path d="M-100 252 Q150 515 510 350 T1200 142 L1200 790 H-100Z"/><path d="M-80 338 Q220 658 555 422 T1210 270 L1210 750 H-80Z"/><path d="M-60 498 Q220 724 575 501 T1200 381 L1200 768 H-60Z"/></svg>)}
    </div>
-   {android?<AndroidHome account={account} w={w} t={t} selected={selected} group={group} page={page} todoTab={todoTab} setTodoTab={setTodoTab} switchPage={switchPage}
+   {android?<AndroidHome account={account} w={w} t={t} selected={selected} group={group} page={page} todoTab={todoTab} setTodoTab={setTodoTab}
+    profileOpen={profileOpen} setProfileOpen={setProfileOpen} onLogout={()=>{locking(true);io.disconnectCloud().catch(e=>{warn(e);locking(false)})}} switchPage={switchPage}
     open={open} jump={jump} add={quickAdd} menu={menu} circle={circle} action={action} sorting={sorting} sort={sort}
     flash={flash} locate={locate} connected={!!io.cloud||paired} canLogin={canPair||authAvailable}
     notice={<>{updates.notice}{(w.error||w.draft)&&<button className="banner" onClick={()=>open(w.draft?'draft':'sync')}>{w.draft?.queued?'已存本机，联网后自动同步':w.draft?'有未同步的修改，点击处理':w.error}<ChevronRight/></button>}</>}/>:<>
