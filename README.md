@@ -26,6 +26,26 @@
 
 ToDoFlow 是一款开源的多级待办应用，同时提供独立的轻量化 **Todo** 清单与支持十层拆分的 **项目** 管理。桌面端像文件夹一样逐栏展开项目，选中任务即在下一栏显示子项；Android 端可在同一页展开多级子项、自由拖动排序，并针对大拇指单手操作做了大量动效与细节打磨。
 
+## Android 界面预览（`0.4.14`）
+
+<div align="center">
+  <table>
+    <tr>
+      <td align="center">
+        <img src="docs/images/android-todo.png" width="260" alt="ToDoFlow Android Todo 列表">
+        <br>
+        <sub><b>Todo 列表</b>：卡片配色 · 备注角标 · 悬浮加号</sub>
+      </td>
+      <td align="center">
+        <img src="docs/images/android-project.png" width="260" alt="ToDoFlow Android 项目详情">
+        <br>
+        <sub><b>项目详情</b>：十层拆分 · 独立进度条开关 · 查看备注</sub>
+      </td>
+    </tr>
+  </table>
+  <sub>以上截图采集自 Android <code>0.4.14</code> 同源界面预览（使用示例数据，不含个人数据）。</sub>
+</div>
+
 ## 最新开源版本
 
 当前公开最终测试版发布在 GitHub Releases（仅保留此单一最新 Release）：[**`v0.4.10-preview.18`**](https://github.com/RipWheeler-max/ToDoFlow/releases/tag/v0.4.10-preview.18)
