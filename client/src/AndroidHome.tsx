@@ -188,6 +188,7 @@ export function AndroidHome(props:HomeProps){
  }
  function row({item:n,depth,count,completed:done,open:expanded}:ListEntry,position:number){
   const root=!n.parent, hasKids=count>0,canExpand=hasKids&&(!w.prefs.hideDone||count>done)
+  const showProgress=!w.prefs.hideProgress?.[n.id]
   const select=()=>root?jump(n.id):canExpand?toggleFold(n.id):open('edit',n.id)
   return <div key={n.id} className={'row ah-row'+(root?' ah-project':'')+(n.done?' ah-done':'')+(flash===n.id?' flash':'')}
     data-item={n.id} data-parent={n.parent||'root'} data-group={statusOf(n)}
@@ -199,7 +200,7 @@ export function AndroidHome(props:HomeProps){
      {(root||n.symbol||n.character||w.local.images[n.id])&&badge(n)}
      <span className="ah-copy">
       <span className="ah-name">{n.title}{!root&&canExpand&&(expanded?<ChevronDown/>:<ChevronRight/>)}</span>
-      {root&&hasKids&&<Progress {...progress.get(n.id)!}/>}
+      {root&&hasKids&&showProgress&&<Progress {...progress.get(n.id)!}/>}
       {timestamp(n)}
      </span>
     </button>
@@ -238,7 +239,10 @@ export function AndroidHome(props:HomeProps){
    {more(focus)}
   </div>:<div className="ah-head"><h1>项目</h1></div>}
   {focus?<div className="ah-tools" style={{'--item-color':colors[focus.color]} as CSSProperties}>
-   {circle(focus)}<Progress {...progress.get(focus.id)!}/>
+   {circle(focus)}
+   {!w.prefs.hideProgress?.[focus.id]
+     ?<Progress {...progress.get(focus.id)!}/>
+     :<span className="ah-progress-off">{statusOf(focus)}</span>}
   </div>:<div className="ah-tabs ah-seg" style={{'--seg':group,'--seg-n':groups.length} as CSSProperties}>
    {groups.map((g,i)=><button key={g} aria-pressed={i===group} onClick={()=>{sort(false);w.update({tab:i,selected:null})}}>{g}</button>)}
   </div>}

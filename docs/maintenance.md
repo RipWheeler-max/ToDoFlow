@@ -1,8 +1,13 @@
-# ToDoFlow 维护交接 · 桌面 0.4.7 / Android 0.4.11
+# ToDoFlow 维护交接 · 桌面 0.4.8 / Android 0.4.12
 
 > **版本递增与安装包清理规则（自 2026-12-29 起生效）**：
 > 1. **按改动端独立升版本号**：动了哪一端就递增哪一端的版本号（Android 同步改 `android/version.json` 与 `android/AndroidManifest.xml`；桌面改 `client/package.json`、`tauri.conf.json`、`Cargo.toml`、`Cargo.lock`）。`updates.ts` 已支持直接从 GitHub Release 附件文件名识别各端独立版本号。
 > 2. **每次有新版本直接删除旧版本安装包**：删除所有旧 GitHub Releases、旧 Release 附件与旧 Actions Artifacts，只保留当前最新构建，不再保留或混挂旧包（Git 提交与标签仍保留用于追溯代码）。
+
+## 2026 年 12 月 30 日 · 桌面 0.4.8 / Android 0.4.12 每个项目独立控制进度条
+
+- `client/src/appearance.ts` + `client/src/workspace.ts`：`Settings` 新增 `hideProgress: Record<string, boolean>`（默认值 `{}`），并在 `withAppearance`/`decodeAppearance` 映射为 `nextHideProgress` 备份数组，不改动 `SyncItem` 同步协议以免影响旧版本客户端。
+- `client/src/components.tsx` + `client/src/main.tsx` + `client/src/AndroidHome.tsx`：项目 `···` 菜单与顶层项目 `Editor` 增加「显示进度条」开关（`role="switch"`）；隐藏后 Android 隐藏卡片与详情页进度条（保留勾选与状态文字），桌面/网页隐藏卡片完成计数与详情栏进度环/计数（保留右侧状态）。
 
 ## 2026 年 12 月 30 日 · Android 0.4.11 新建/保存确定动画丝滑化
 

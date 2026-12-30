@@ -63,6 +63,7 @@ main.mobile.android.dark:not(.pinned){
 .ah-tabs.ah-seg button[aria-pressed=true]:after{display:none}
 .ah-tools{margin-left:calc(var(--gap) - 3px);margin-bottom:12px;gap:5px}
 .ah-tools .ah-progress{flex:1;margin:0 6px 0 0;font-size:15px;color:var(--ink)}
+.ah-progress-off{font-size:14.5px;font-weight:540;color:var(--muted)}
 .ah-tools .ah-fold{color:var(--accent);gap:2px;min-height:44px;font-size:14px;padding:0 4px}
 .ah-date{font-size:14px;color:var(--muted);margin-right:12px}
 .ah-scroll{min-height:0;flex:1;overflow:auto;overscroll-behavior:contain;margin-bottom:calc(var(--dock) + var(--lift) + 2px);padding:4px var(--gap) 16px;scroll-padding-block:8px 92px;scrollbar-width:none;-webkit-mask-image:linear-gradient(black calc(100% - 10px),transparent)}
@@ -293,6 +294,7 @@ main.mobile.android.dark:not(.pinned){
 .android.mobile .dialog.editorDialog>.editorBody{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:14px 18px 18px;display:flex;flex-direction:column;gap:11px;scroll-padding-bottom:24px}
 .android.mobile .dialog.editorDialog>.actions{flex:none;position:relative;margin:0;bottom:auto;padding:10px 16px calc(12px + var(--bottom,0px));border-top:1px solid var(--line);background:var(--surface-solid)}
 .android.mobile .dialog.editorDialog .todoSwatch{width:34px;height:34px;min-height:34px!important}
+.android.mobile .dialog.editorDialog .progressToggle{min-height:46px;padding:8px 14px;font-size:15px}
 .android.mobile .dialog>header{font-size:18px}
 .android.mobile .dialog .themes button{font-size:12px;gap:5px}
 .android.mobile .dialog .wall{height:48px;color:#203856}

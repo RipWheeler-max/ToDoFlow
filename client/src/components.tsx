@@ -101,11 +101,12 @@ export const todoColors=[
  {id:8,name:'暖砂',dot:'#a8714e'},
  {id:9,name:'石板',dot:'#64748b'}
 ]
-export function Editor({creating=false,item,parent,image,submit,close,focusNote=false}:{creating?:boolean,item?:Item,parent:Parent,image?:string;submit:(it:Item,image?:string)=>void;close:()=>void;focusNote?:boolean}){
+export function Editor({creating=false,item,parent,image,showProgress=true,submit,close,focusNote=false}:{creating?:boolean,item?:Item,parent:Parent,image?:string;showProgress?:boolean;submit:(it:Item,image?:string,showProgress?:boolean)=>void;close:()=>void;focusNote?:boolean}){
  const isTodo=parent===TODO_ID
  const [it,edit]=useState(item||make('',parent)),[img,setImg]=useState(image),[open,show]=useState(false),[error,report]=useState('')
+ const [progressShown,setProgressShown]=useState(showProgress)
  const patch=(a:Partial<Item>)=>edit(v=>({...v,...a}))
- const save=()=>{if(!it.title.trim())return report('请填写名称');submit({...it,title:it.title.trim()},isTodo?undefined:img)}
+ const save=()=>{if(!it.title.trim())return report('请填写名称');submit({...it,title:it.title.trim()},isTodo?undefined:img,!isTodo&&!parent?progressShown:undefined)}
  return <Dialog title={!creating?'编辑详情':isTodo?'新建 Todo':parent?'添加子项':'新建项目'} close={close} className="editorDialog">
  <div className="editorBody">
   {isTodo?<>
@@ -129,6 +130,10 @@ export function Editor({creating=false,item,parent,image,submit,close,focusNote=
   <textarea rows={4} autoFocus={focusNote} placeholder="添加备注（列表里仅显示角标）" maxLength={65536} value={it.note} onChange={e=>patch({note:e.target.value})} onKeyDown={e=>{if((e.metaKey||e.ctrlKey)&&e.key==='s'){e.preventDefault();save()}}}/>
   <div className="caption">截止日期</div>
   <DeadlinePicker value={it.deadline} onChange={deadline=>patch({deadline})}/>
+  {!isTodo&&!parent&&<label className="option progressToggle">
+   <span>显示进度条</span>
+   <input type="checkbox" role="switch" checked={progressShown} onChange={e=>setProgressShown(e.target.checked)}/>
+  </label>}
   {error&&<p className="error">{error}</p>}
  </div>
  <div className="actions"><button onClick={close}>取消</button><button className="primary" onClick={save}>保存</button></div>

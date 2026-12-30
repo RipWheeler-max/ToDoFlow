@@ -122,7 +122,7 @@ export function useWorkspace(){
         state={revision:d.base,items:d.items}
       }
       const first=state.items.find(t=>t.title==='器材清单'&&!t.deleted)
-      prefRef.current={...defaults,...prefs,selected:prefs.seen?prefs.selected:io.isPhone?null:first?.id??null,seen:true}
+      prefRef.current={...defaults,...prefs,hideProgress:prefs.hideProgress||{},selected:prefs.seen?prefs.selected:io.isPhone?null:first?.id??null,seen:true}
       setPrefs(prefRef.current);setLocal(extra);remember(d)
       pinRef.current=io.native?list:[];setPins(pinRef.current);accept(state)
       loaded.current=true;setReady(true)
@@ -195,7 +195,8 @@ export function useWorkspace(){
       if(k===space.current+'pins')syncPins().catch(warn)
       if(k===space.current+'extras')io.load<LocalFields>(k,{preferences:{},images:{},trash:{}}).then(setLocal).catch(warn)
       if(io.pin&&k===key('prefs'))io.load(k,defaults).then(v=>{
-        prefRef.current=v;setPrefs(v);io.panel('top',String(v.top)).catch(warn)
+        const next={...defaults,...v,hideProgress:v.hideProgress||{}}
+        prefRef.current=next;setPrefs(next);io.panel('top',String(next.top)).catch(warn)
       }).catch(warn)
     }),io.on('changed',changed),io.on('connection',()=>location.reload()),
       io.on('unpinned',id=>{if(io.profile==='main')pinList(pinRef.current.filter(t=>t!==id))})]

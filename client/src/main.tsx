@@ -7,7 +7,7 @@ import {SignIn,Profile} from './AccountPanel.tsx'
 import {CircleUserRound,GripVertical} from 'lucide-react'
 import React,{useState,useEffect,useMemo,useRef,useLayoutEffect,type CSSProperties} from 'react'
 import {createRoot} from 'react-dom/client'
-import {ChevronLeft,ChevronRight,ChevronDown,MoreHorizontal,X,LayoutGrid,ListTodo,Trash2,Pin,Plus,Search,Sparkles,PanelsTopLeft,Settings2,Check,CalendarDays,SquarePen,Pause,Play,ArrowUp,ArrowDown,FolderInput,Database,Cloud,MonitorSmartphone,Undo2,Redo2,FileUp,Download,ImagePlus,RefreshCw,Copy,Smartphone,Monitor,ChevronsRight,Clock,PanelTopClose} from 'lucide-react'
+import {ChevronLeft,ChevronRight,ChevronDown,MoreHorizontal,X,LayoutGrid,ListTodo,Trash2,Pin,Plus,Search,Sparkles,PanelsTopLeft,Settings2,Check,CalendarDays,SquarePen,Pause,Play,ArrowUp,ArrowDown,FolderInput,Database,Cloud,MonitorSmartphone,Undo2,Redo2,FileUp,Download,ImagePlus,RefreshCw,Copy,Smartphone,Monitor,ChevronsRight,Clock,PanelTopClose,Eye,EyeOff} from 'lucide-react'
 import {invoke} from '@tauri-apps/api/core'
 import {tree,make,today,TODO_ID,isTodoBox,groups,statusOf,deadline,type Parent,type Item,type Action} from './model.ts'
 import {fromMac,type Migration} from './compat/workspace.ts'
@@ -78,6 +78,13 @@ function App(){
  const columns=pin?[selected]:path
  const item=modal?.id?t.index.get(modal.id):undefined
  const target=modal?.id??null
+ const showProgressOf=(id:string)=>!p.hideProgress?.[id]
+ const setProgressVisible=(id:string,show:boolean)=>{
+   const next={...(p.hideProgress||{})}
+   if(show)delete next[id]
+   else next[id]=true
+   update({hideProgress:next})
+ }
  const close=()=>{m(null);prepare(null);seedSource(null);secret('');askRegister('')}
  const open=(kind:string,id?:Parent)=>{
    if(android&&(kind==='profile'||kind==='sync')&&io.usingCloud()){setProfileOpen(true);switchPage('mine');m(null);return}
@@ -301,7 +308,7 @@ function App(){
     <div className="grow bodytext">
       <button className="headline" onPointerDown={mobile?undefined:e=>dragCard(e,n.id,action)} onClick={()=>jump(n.id)}>
        {(!n.parent||n.symbol||n.character||local.images[n.id])&&<Badge item={n} img={local.images[n.id]}/>}
-       <span className="grow"><span className="title">{n.title}</span>{!n.parent&&children.length>0&&<small>已完成 {count} / {children.length}</small>}</span>
+       <span className="grow"><span className="title">{n.title}</span>{!n.parent&&children.length>0&&showProgressOf(n.id)&&<small>已完成 {count} / {children.length}</small>}</span>
        {n.parent&&children.length>0&&<span className="bubble">{count}/{children.length}</span>}<ChevronRight className="to" size={15}/>
       </button>
       {date&&<button className={'due '+(date.late?'late':'')} onClick={()=>edit(n.id)}><Clock/>{date.label}</button>}
@@ -372,7 +379,7 @@ function App(){
       {n&&!mobile&&<button title="关闭此子项" className="icon" onClick={()=>{ahead([selected]);jump(n.parent,false)}}><X/></button>}</>}
     </header>
     {!n?<div className="segments">{groups.map((g,j)=><button key={g} className={group===j?'selected':''} onClick={()=>{stopQuick();sort(false);update({selected:null,tab:j})}}>{g} {tasks.filter(c=>statusOf(c)===g).length}</button>)}</div>
-    :<div className="progress"><span className="ring" style={{'--angle':(total?done.length/total*360:0)+'deg'} as CSSProperties}/><span className="grow">子项 {done.length} / {total}</span><span className="state">{n.done?'✓':'◯'} {statusOf(n)}</span></div>}
+    :<div className="progress">{showProgressOf(n.id)?<><span className="ring" style={{'--angle':(total?done.length/total*360:0)+'deg'} as CSSProperties}/><span className="grow">子项 {done.length} / {total}</span></>:<span className="grow"/>}<span className="state">{n.done?'✓':'◯'} {statusOf(n)}</span></div>}
     <div className="tasks">
       {tasks.filter(c=>n?!c.done:statusOf(c)===groups[group]).map(row)}
       {!n&&group!==0&&!tasks.some(c=>statusOf(c)===groups[group])&&<p className="empty">暂无{groups[group]}的项目</p>}
@@ -485,6 +492,8 @@ function App(){
     </>)
   if(kind==='changes')return dialog('更新记录',<>
    {android?<>
+    <b>0.4.12　每个项目可独立控制显示进度条</b>
+    <p>每个项目的「···」菜单与「编辑详情」新增「显示进度条」开关，隐藏后项目卡片和详情页不再显示进度条与计数（本机保存并随 JSON 备份保留）。</p>
     <b>0.4.11　新建/保存确定动画丝滑化</b>
     <p>新建与编辑确定改为 0ms 乐观渲染并立即播放顺滑收起动画（不再等待网络请求结束才消失）；移除新建面板与编辑弹窗在键盘收起期间的模糊重绘开销；新条目平滑浮入列表。</p>
     <b>0.4.10　零卡顿拖动、右下角悬浮加号、Todo 配色与备注角标</b>
@@ -496,6 +505,8 @@ function App(){
     <b>0.4.7　登录持久化、Todo 与体验全面优化</b>
     <p>登录状态改用 Android Keystore 加密持久化（90 天滑动续期，杀后台与重启不掉线）；新增 Todo 与底栏 4 栏左右滑动切换；个人资料独立成页并支持相册直达与拖动缩放裁剪头像；支持长按直接拖动排序；优化弹窗动画流畅度；截止日期新增「今天」与自定义日历；移除「今天」红点。</p>
    </>:<>
+    <b>0.4.8　每个项目可独立控制显示进度条</b>
+    <p>每个项目的「···」菜单与「编辑详情」新增「显示进度条」开关，可单独隐藏项目卡片与详情栏的进度环与子项计数（本机保存并随 JSON 备份保留）。</p>
     <b>0.4.7　Todo 卡片配色、防遮挡编辑弹窗与零卡顿拖动</b>
     <p>Todo 取消图标选择，新增 9 款柔和卡片配色（默认保持纯净）；编辑弹窗改为固定顶/底栏加独立滚动体；拖动排序改为缓存坐标与乐观落位。</p>
     <b>0.4.6　登录持久化、Todo 与自定义日历</b>
@@ -579,13 +590,15 @@ function App(){
   if(kind==='edit'||kind==='note'||kind==='new'){
    const creating=kind==='new'
    if(!creating&&!item)return null
-   return <Editor creating={creating} parent={creating?target:item!.parent} focusNote={kind==='note'} image={creating?undefined:local.images[item!.id]} item={creating?make(name,target,{color:android&&!target?projectColor(t.children(null).filter(c=>!isTodoBox(c)).length):0,deadline:android?quickDue:null}):item} close={()=>{setQuickDue(null);close()}} submit={async(it,img)=>{
+   return <Editor creating={creating} parent={creating?target:item!.parent} focusNote={kind==='note'} image={creating?undefined:local.images[item!.id]} showProgress={creating?true:showProgressOf(item!.id)} item={creating?make(name,target,{color:android&&!target?projectColor(t.children(null).filter(c=>!isTodoBox(c)).length):0,deadline:android?quickDue:null}):item} close={()=>{setQuickDue(null);close()}} submit={async(it,img,showProgress)=>{
     const {id,title,note,color,character,symbol,deadline}=it
     if(!creating&&JSON.stringify(item)!==JSON.stringify(modal?.original))return tell('事项已在另一端修改，请重新打开后编辑')
     const op:Action=creating?{kind:'create',rows:[it]}:{kind:'edit',id,patch:{title,note,color,character,symbol,deadline}}
     if(android){
       const oldImg=local.images[id]
+      const prevShow=showProgressOf(id)
       setQuickDue(null)
+      if(showProgress!==undefined)setProgressVisible(id,showProgress)
       if(creating){
         if(it.parent===TODO_ID){setTodoTab(0);switchPage('todo')}
         else if(!it.parent){switchPage('projects');update({selected:null,tab:0})}
@@ -593,12 +606,15 @@ function App(){
         light(id)
       }
       close()
-      if(await w.apply(op)&&img!==oldImg){
+      const ok=await w.apply(op)
+      if(!ok&&showProgress!==undefined)setProgressVisible(id,prevShow)
+      if(ok&&img!==oldImg){
         const images={...local.images};if(img)images[id]=img;else delete images[id];w.extras({...local,images})
       }
       return
     }
     if(await w.apply(op)){
+      if(showProgress!==undefined)setProgressVisible(id,showProgress)
       const images={...local.images};if(img)images[id]=img;else delete images[id];w.extras({...local,images})
       close()
     }
@@ -611,11 +627,12 @@ function App(){
   if(kind==='remove')return dialog('移入已删除？',<><p>「{n.title}」和 {t.below(id).length} 个子项将一起移入已删除，之后可以恢复。</p><div className="actions"><button onClick={close}>取消</button><button className="danger" onClick={()=>action({kind:'remove',id})}>移入已删除</button></div></>)
   const inTodo=n.parent===TODO_ID
   const peers=t.children(n.parent).filter(c=>(n.parent!==null||!isTodoBox(c))&&statusOf(c)===statusOf(n)),at=peers.indexOf(n)
-  return <div className="shade clear" onClick={e=>{if(e.target===e.currentTarget)close()}}><div className="popover choices" style={{left:Math.max(6,Math.min(width-198,modal!.x!-20)),top:Math.max(6,Math.min(innerHeight-344,modal!.y!+6))}}>
+  return <div className="shade clear" onClick={e=>{if(e.target===e.currentTarget)close()}}><div className="popover choices" style={{left:Math.max(6,Math.min(width-198,modal!.x!-20)),top:Math.max(6,Math.min(innerHeight-384,modal!.y!+6))}}>
    {android&&!inTodo&&selected!==id&&<button onClick={()=>jump(id)}><LayoutGrid/>{n.parent?'单独查看此分支':'打开项目'}</button>}
    <button onClick={()=>edit(id)}><SquarePen/>编辑详情</button>
    {!inTodo&&<button onClick={()=>{if(android){close();quickAdd(id)}else open('new',id)}} disabled={t.path(id).length>=10}><Plus/>添加子项</button>}
    <button onClick={()=>edit(id)}><CalendarDays/>截止日期</button>
+   {!inTodo&&(!n.parent||path.includes(id))&&<button onClick={()=>{setProgressVisible(id,!showProgressOf(id));close()}}>{showProgressOf(id)?<EyeOff/>:<Eye/>}{showProgressOf(id)?'隐藏进度条':'显示进度条'}</button>}
    {!n.parent&&!n.done&&<button onClick={()=>action({kind:'pause',id})}>{n.paused?<Play/>:<Pause/>}{n.paused?'继续项目':'暂停项目'}</button>}
    <button disabled={at<=0} onClick={()=>action({kind:'reorder',id,anchor:peers[at-1].id,after:false})}><ArrowUp/>上移</button>
    <button disabled={at>=peers.length-1} onClick={()=>action({kind:'reorder',id,anchor:peers[at+1].id,after:true})}><ArrowDown/>下移</button>

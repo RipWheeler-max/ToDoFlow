@@ -17,16 +17,17 @@ test('Mac 的列宽、高度、背景与独立小窗进入 Next，导出后外�
  assert.equal(view.prefs.heights[fixture.pins[1].id.toLowerCase()],156)
  assert.equal(view.windows.size,2)
  assert.equal(view.windows.get(fixture.pins[0].id.toLowerCase()).opacity,.68)
- const p={...view.prefs,limit:5,opacity:.26,dark:true,tab:2,selected:null,image:'AQID'}
+ const p={...view.prefs,limit:5,opacity:.26,dark:true,tab:2,selected:null,image:'AQID',hideProgress:{[a.items[0].id]:true}}
  view.windows.set('root',{...defaults,top:true,seen:true,theme:1})
  a.local.preferences.token='do-not-export'
  const out=withAppearance(a.items,a.local,p,view.windows)
  assert.equal(out.selected,root)
  assert.equal('token' in out,false)
+ assert.deepEqual(out.nextHideProgress,[a.items[0].id.toUpperCase()])
  const b=fromMac(out)
  assert.deepEqual(decodeAppearance(b),{prefs:p,windows:view.windows})
  const wire=changeBody(b.items,1,crypto.randomUUID())
- assert.ok(!wire.includes('AQID')&&!wire.includes('opacity')&&!wire.includes('do-not-export'))
+ assert.ok(!wire.includes('AQID')&&!wire.includes('opacity')&&!wire.includes('do-not-export')&&!wire.includes('hideProgress'))
 })
 test('异常的外观参数不会生成额外窗口或无效选中项',()=>{
  const m=fromMac(fixture)
