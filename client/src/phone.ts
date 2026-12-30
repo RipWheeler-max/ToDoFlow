@@ -16,6 +16,15 @@ export function usePhoneViewport(enabled:boolean){
    if(!dialog||!input?.matches('input,textarea,select'))return
    const anchor=input.closest('label')||input
    const rect=anchor.getBoundingClientRect()
+   const body=dialog.querySelector<HTMLElement>(':scope > .editorBody')
+   if(body){
+     const box=body.getBoundingClientRect()
+     const top=box.top+10
+     const bottom=box.bottom-16
+     if(rect.top<top||rect.height>bottom-top)body.scrollTop+=rect.top-top
+     else if(rect.bottom>bottom)body.scrollTop+=rect.bottom-bottom
+     return
+   }
    const box=dialog.getBoundingClientRect()
    const header=height>=210?dialog.querySelector<HTMLElement>(':scope > header'):null
    const top=box.top+(header&&getComputedStyle(header).position==='sticky'?header.offsetHeight:0)+10

@@ -44,10 +44,19 @@ svg{flex-shrink:0;stroke-width:1.8}button svg,.line>svg,.crumb svg,.choices svg{
 .dark [data-todo-color="7"]{--todo-bg:rgba(34,197,94,.16);--todo-line:rgba(34,197,94,.28)}
 .dark [data-todo-color="8"]{--todo-bg:rgba(168,113,78,.18);--todo-line:rgba(168,113,78,.30)}
 .dark [data-todo-color="9"]{--todo-bg:rgba(148,163,184,.15);--todo-line:rgba(148,163,184,.26)}
-.dialog.editorDialog{padding:0;gap:0;overflow:hidden}
+.dialog.editorDialog{padding:0;gap:0;overflow:hidden;display:flex;flex-direction:column}
+.dialog.editorDialog.noteExpanded{height:min(86dvh,720px)}
 .dialog.editorDialog>header{flex:none;position:relative;padding:15px 14px 12px 20px;border-bottom:1px solid var(--line);background:var(--surface)}
-.dialog.editorDialog>.editorBody{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:14px 18px 18px;display:flex;flex-direction:column;gap:11px;-webkit-overflow-scrolling:touch}
+.dialog.editorDialog>header strong{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding-right:6px}
+.dialog.editorDialog>.editorBody{flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;padding:14px 18px 26px;display:flex;flex-direction:column;gap:12px;-webkit-overflow-scrolling:touch}
+.dialog.editorDialog>.editorBody>*{flex-shrink:0}
+.dialog.editorDialog.noteExpanded>.editorBody{padding:12px 16px 14px;overflow-y:hidden}
 .dialog.editorDialog>.actions{flex:none;position:relative;margin:0;padding:10px 16px 14px;border-top:1px solid var(--line);background:var(--surface)}
+.noteHead{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:28px}
+.noteExpandBtn{min-height:28px;padding:3px 9px;border-radius:999px;font-size:12px;font-weight:580;color:var(--accent);background:var(--select);gap:4px}
+.noteExpandBtn:hover{background:#00796025}
+.editorNoteInput{min-height:104px}
+.dialog.editorDialog.noteExpanded .editorNoteInput{flex:1 1 auto;min-height:180px;height:100%;resize:none;font-size:15.5px;line-height:1.68;padding:12px 14px}
 .editorTitleInput{font-size:17px!important;font-weight:560}
 .todoSwatches{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:2px 0}
 .todoSwatch{width:30px;height:30px;min-height:30px!important;border-radius:50%;color:#fff;box-shadow:inset 0 0 0 1px rgba(0,0,0,.08);transition:transform .18s cubic-bezier(.22,1.18,.36,1),box-shadow .16s}
@@ -118,14 +127,14 @@ input[type=checkbox][role=switch]:checked::after{transform:translateX(18px)}
 .themes button{flex-direction:column;color:var(--muted);font-size:12px}.wall{width:100%;height:43px;border-radius:11px;display:grid;place-items:center;box-shadow:inset 0 0 0 1px var(--line);color:#00795d}
 .swatches{grid-template-columns:repeat(10,1fr);gap:4px}.swatches button{aspect-ratio:1;border-radius:100%;color:#fff;width:100%;max-width:29px}.symbols{grid-template-columns:repeat(8,1fr);gap:3px;margin:12px 0}.symbols button{height:31px}
 input.date{max-width:175px;min-height:44px}input.clock{max-width:120px}.outline{font-size:13px;max-height:170px;overflow:auto}.outline div{padding-block:3px;overflow-wrap:anywhere}
-.dp-wrap{display:flex;flex-direction:column;gap:8px}
-.dp-quick{display:flex;gap:7px;flex-wrap:wrap}
+.dp-wrap{display:flex;flex-direction:column;gap:8px;flex-shrink:0}
+.dp-quick{display:flex;gap:7px;flex-wrap:wrap;flex-shrink:0}
 .dp-chip{min-height:34px;padding:0 13px;border-radius:999px;font-size:13px;font-weight:560;background:var(--wash);border:1px solid var(--line);color:var(--ink)}
 .dp-chip.active{background:var(--select);border-color:var(--accent);color:var(--accent);font-weight:650}
 .dp-chip.dp-clear{color:var(--muted)}
-.dp-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.dp-date-btn{flex:1;min-width:148px;justify-content:flex-start;min-height:40px;padding:0 12px;border-radius:11px;border:1px solid var(--line);background:var(--wash);font-size:14px;color:var(--ink)}
-.dp-add-time{flex:none;min-height:40px}
+.dp-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;flex-shrink:0;min-height:42px}
+.dp-date-btn{flex:1;min-width:148px;justify-content:flex-start;min-height:42px;padding:0 12px;border-radius:11px;border:1px solid var(--line);background:var(--wash);font-size:14px;color:var(--ink)}
+.dp-add-time{flex:none;min-height:42px}
 .dp-time{display:inline-flex;align-items:center;gap:4px}
 .dp-time select{width:64px;min-height:38px;padding:4px 6px;border-radius:10px;text-align:center;font-variant-numeric:tabular-nums}
 .dp-cal{border:1px solid var(--line);border-radius:16px;background:var(--wash);padding:10px 10px 12px}

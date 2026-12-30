@@ -199,7 +199,7 @@ export function AndroidHome(props:HomeProps){
       onClick={select} aria-label={root?'打开项目 '+n.title:canExpand?(expanded?'收起 ':'展开 ')+n.title:'编辑 '+n.title} aria-expanded={!root&&canExpand?expanded:undefined}>
      {(root||n.symbol||n.character||w.local.images[n.id])&&badge(n)}
      <span className="ah-copy">
-      <span className="ah-name">{n.title}{!root&&canExpand&&(expanded?<ChevronDown/>:<ChevronRight/>)}</span>
+      <span className="ah-name">{n.title}{!!n.note.trim()&&<span className="ah-note-badge" aria-label="查看备注" title="查看备注" onPointerDown={e=>e.stopPropagation()} onClick={e=>{e.stopPropagation();open('note',n.id)}}><FileText/></span>}{!root&&canExpand&&(expanded?<ChevronDown/>:<ChevronRight/>)}</span>
       {root&&hasKids&&showProgress&&<Progress {...progress.get(n.id)!}/>}
       {timestamp(n)}
      </span>
@@ -207,7 +207,6 @@ export function AndroidHome(props:HomeProps){
     {sorting?<button className="ah-icon sortHandle" aria-label={'拖动排序 '+n.title} onPointerDown={e=>dragCard(e,n.id,action)} onClick={e=>menu(e,n)}><GripVertical/></button>:<>
      {!root&&depth===0&&depth+path.length+1<10&&<button className="ah-icon ah-child" aria-label={'给 '+n.title+' 添加子项'} onClick={()=>add(n.id)}><Plus/></button>}
      {more(n)}</>}
-    {n.note&&!sorting&&<button className="ah-note" onClick={()=>open('note',n.id)}>{n.note}</button>}
   </div>
  }
  function todoRow(n:Item){
@@ -218,7 +217,7 @@ export function AndroidHome(props:HomeProps){
     <button className="ah-task" onPointerDown={e=>{if(!sorting)dragCard(e,n.id,action)}} onContextMenu={e=>e.preventDefault()}
       onClick={()=>open('edit',n.id)} aria-label={'编辑 '+n.title}>
      <span className="ah-copy">
-      <span className="ah-name">{n.title}{hasNote&&<span className="ah-note-badge" aria-label="有备注" title="有备注"><FileText/></span>}</span>
+      <span className="ah-name">{n.title}{hasNote&&<span className="ah-note-badge" aria-label="查看备注" title="查看备注" onPointerDown={e=>e.stopPropagation()} onClick={e=>{e.stopPropagation();open('note',n.id)}}><FileText/></span>}</span>
       {timestamp(n)}
      </span>
     </button>
@@ -306,7 +305,10 @@ export function AndroidHome(props:HomeProps){
           help={todoTab===0?'点右下角 ＋ 随手记下待办；长按可拿起自由拖动排序。':'勾选完成的 Todo 会收纳在这里，随时可以重新打开。'}/>:
        page==='projects'?<>
         {path.length>1&&<div className="ah-trail">{path.slice(0,-1).map(n=><button key={n.id} onClick={()=>jump(n.id)}><Layers/>{n.title}<ChevronRight/></button>)}</div>}
-        {focus&&(focus.note||focus.deadline)&&<button className="ah-description" onClick={()=>open('note',focus.id)}>{focus.note}{timestamp(focus)}</button>}
+        {focus&&(focus.note.trim()||focus.deadline)&&<div className="ah-description">
+          {focus.note.trim()&&<button className="ah-note-pill" onClick={()=>open('note',focus.id)}><FileText/><span>查看备注</span></button>}
+          {timestamp(focus)}
+        </div>}
         {rows.length>0?<div className="ah-list">{rows.map(row)}</div>:
          <Empty kind="list" title={focus?(kids.length?'已隐藏完成项':path.length===10?'已到第十层':'还没有子项'):group?'暂无'+groups[group]+'的项目':hasProjects?'没有进行中的项目':'开始第一个项目'}
           help={focus?(kids.length?'可以在「我的 → 外观与显示」里取消隐藏。':path.length===10?'点上方标题，编辑这项任务。':'点右下角 ＋ 拆分任务。'):group?'在「进行中」管理其他项目。':hasProjects?'可以切换到其他分组，或在右下角新建项目。':'点右下角 ＋，写下你想推进的项目。'}/>}

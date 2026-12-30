@@ -492,8 +492,8 @@ function App(){
     </>)
   if(kind==='changes')return dialog('更新记录',<>
    {android?<>
-    <b>0.4.12　每个项目可独立控制显示进度条</b>
-    <p>每个项目的「···」菜单与「编辑详情」新增「显示进度条」开关，隐藏后项目卡片和详情页不再显示进度条与计数（本机保存并随 JSON 备份保留）。</p>
+    <b>0.4.12　项目进度条开关、全端备注角标与放大、修复详情遮挡</b>
+    <p>每个项目的「···」菜单与「编辑详情」新增「显示进度条」开关（本机保存并随备份保留）。项目列表、子项与项目详情页统一隐藏正文备注，改为可点击的备注角标/按钮。备注编辑新增「放大 / 返回详情」全高模式，点击角标直接放大查看。修复详情弹窗内 flex 压缩导致「选择日期 / 添加时间」被底部栏遮挡的问题，并修正键盘焦点滚动容器与日历自动滚入。</p>
     <b>0.4.11　新建/保存确定动画丝滑化</b>
     <p>新建与编辑确定改为 0ms 乐观渲染并立即播放顺滑收起动画（不再等待网络请求结束才消失）；移除新建面板与编辑弹窗在键盘收起期间的模糊重绘开销；新条目平滑浮入列表。</p>
     <b>0.4.10　零卡顿拖动、右下角悬浮加号、Todo 配色与备注角标</b>
@@ -505,8 +505,8 @@ function App(){
     <b>0.4.7　登录持久化、Todo 与体验全面优化</b>
     <p>登录状态改用 Android Keystore 加密持久化（90 天滑动续期，杀后台与重启不掉线）；新增 Todo 与底栏 4 栏左右滑动切换；个人资料独立成页并支持相册直达与拖动缩放裁剪头像；支持长按直接拖动排序；优化弹窗动画流畅度；截止日期新增「今天」与自定义日历；移除「今天」红点。</p>
    </>:<>
-    <b>0.4.8　每个项目可独立控制显示进度条</b>
-    <p>每个项目的「···」菜单与「编辑详情」新增「显示进度条」开关，可单独隐藏项目卡片与详情栏的进度环与子项计数（本机保存并随 JSON 备份保留）。</p>
+    <b>0.4.8　项目进度条开关、备注放大编辑与详情弹窗防遮挡</b>
+    <p>每个项目的「···」菜单与「编辑详情」新增「显示进度条」开关，可单独隐藏项目卡片与展开栏的进度环与子项计数（本机保存并随备份保留）。备注栏新增「放大 / 返回详情」全高编辑模式。修复编辑弹窗内表单项压缩导致「选择日期 / 添加时间」被底部栏遮挡的问题。</p>
     <b>0.4.7　Todo 卡片配色、防遮挡编辑弹窗与零卡顿拖动</b>
     <p>Todo 取消图标选择，新增 9 款柔和卡片配色（默认保持纯净）；编辑弹窗改为固定顶/底栏加独立滚动体；拖动排序改为缓存坐标与乐观落位。</p>
     <b>0.4.6　登录持久化、Todo 与自定义日历</b>
@@ -590,7 +590,7 @@ function App(){
   if(kind==='edit'||kind==='note'||kind==='new'){
    const creating=kind==='new'
    if(!creating&&!item)return null
-   return <Editor creating={creating} parent={creating?target:item!.parent} focusNote={kind==='note'} image={creating?undefined:local.images[item!.id]} showProgress={creating?true:showProgressOf(item!.id)} item={creating?make(name,target,{color:android&&!target?projectColor(t.children(null).filter(c=>!isTodoBox(c)).length):0,deadline:android?quickDue:null}):item} close={()=>{setQuickDue(null);close()}} submit={async(it,img,showProgress)=>{
+   return <Editor creating={creating} parent={creating?target:item!.parent} focusNote={kind==='note'} defaultNoteExpanded={android&&kind==='note'} image={creating?undefined:local.images[item!.id]} showProgress={creating?true:showProgressOf(item!.id)} item={creating?make(name,target,{color:android&&!target?projectColor(t.children(null).filter(c=>!isTodoBox(c)).length):0,deadline:android?quickDue:null}):item} close={()=>{setQuickDue(null);close()}} submit={async(it,img,showProgress)=>{
     const {id,title,note,color,character,symbol,deadline}=it
     if(!creating&&JSON.stringify(item)!==JSON.stringify(modal?.original))return tell('事项已在另一端修改，请重新打开后编辑')
     const op:Action=creating?{kind:'create',rows:[it]}:{kind:'edit',id,patch:{title,note,color,character,symbol,deadline}}

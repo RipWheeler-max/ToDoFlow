@@ -1,5 +1,5 @@
-import {useRef,useState,type ReactNode} from 'react'
-import {Camera,Brush,Mountain,Music,Folder,House,Briefcase,Code,BookOpen,Plane,Heart,ShoppingBag,Star,Flag,Coffee,Headphones,Lightbulb,Globe,TreePine,Gift,Bike,Calendar,GraduationCap,Laptop,Compass,Leaf,Film,Dumbbell,Palette,Sun,Car,Clock,Check,X,ImagePlus,FileUp,ChevronRight,ChevronLeft,Copy,FolderOpen,Sparkles} from 'lucide-react'
+import {useEffect,useRef,useState,type ReactNode} from 'react'
+import {Camera,Brush,Mountain,Music,Folder,House,Briefcase,Code,BookOpen,Plane,Heart,ShoppingBag,Star,Flag,Coffee,Headphones,Lightbulb,Globe,TreePine,Gift,Bike,Calendar,GraduationCap,Laptop,Compass,Leaf,Film,Dumbbell,Palette,Sun,Car,Clock,Check,X,ImagePlus,FileUp,ChevronRight,ChevronLeft,Copy,FolderOpen,Sparkles,Maximize2,Minimize2} from 'lucide-react'
 import {type Item,type Parent,TODO_ID,isTodoBox,tree,outline,make,today} from './model.ts'
 import {imageURI,picture} from './io.ts'
 export const colors=['#3399ef','#f79335','#16ae95','#fa6f83','#a978eb','#4471dd','#eeb13b','#83b84a','#bf8769','#81909f']
@@ -35,6 +35,12 @@ function DeadlinePicker({value,onChange}:{value:string|null;onChange:(v:string|n
  const dayPart=value?value.slice(0,10):''
  const timePart=value&&value.includes('T')?value.slice(11,16):''
  const [open,setOpen]=useState(false)
+ const calRef=useRef<HTMLDivElement>(null)
+ useEffect(()=>{
+   if(!open)return
+   const id=requestAnimationFrame(()=>calRef.current?.scrollIntoView({block:'nearest',behavior:'smooth'}))
+   return()=>cancelAnimationFrame(id)
+ },[open])
  const initial=dayPart?new Date(Number(dayPart.slice(0,4)),Number(dayPart.slice(5,7))-1,1):new Date(new Date().getFullYear(),new Date().getMonth(),1)
  const [view,setView]=useState({y:initial.getFullYear(),m:initial.getMonth()})
  function setDay(iso:string){onChange(timePart?iso+'T'+timePart:iso)}
@@ -74,7 +80,7 @@ function DeadlinePicker({value,onChange}:{value:string|null;onChange:(v:string|n
       </span>
      :<button type="button" className="soft dp-add-time" onClick={()=>onChange((dayPart||todayIso)+'T18:00')}>添加时间</button>}
   </div>
-  {open&&<div className="dp-cal" role="group" aria-label="日期选择器">
+  {open&&<div ref={calRef} className="dp-cal" role="group" aria-label="日期选择器">
    <div className="dp-cal-head">
     <button type="button" className="dp-nav" aria-label="上个月" onClick={()=>shiftMonth(-1)}><ChevronLeft size={18}/></button>
     <strong>{view.y}年 {view.m+1}月</strong>
@@ -101,15 +107,17 @@ export const todoColors=[
  {id:8,name:'暖砂',dot:'#a8714e'},
  {id:9,name:'石板',dot:'#64748b'}
 ]
-export function Editor({creating=false,item,parent,image,showProgress=true,submit,close,focusNote=false}:{creating?:boolean,item?:Item,parent:Parent,image?:string;showProgress?:boolean;submit:(it:Item,image?:string,showProgress?:boolean)=>void;close:()=>void;focusNote?:boolean}){
+export function Editor({creating=false,item,parent,image,showProgress=true,defaultNoteExpanded=false,submit,close,focusNote=false}:{creating?:boolean,item?:Item,parent:Parent,image?:string;showProgress?:boolean;defaultNoteExpanded?:boolean;submit:(it:Item,image?:string,showProgress?:boolean)=>void;close:()=>void;focusNote?:boolean}){
  const isTodo=parent===TODO_ID
  const [it,edit]=useState(item||make('',parent)),[img,setImg]=useState(image),[open,show]=useState(false),[error,report]=useState('')
  const [progressShown,setProgressShown]=useState(showProgress)
+ const [noteExpanded,setNoteExpanded]=useState(defaultNoteExpanded)
  const patch=(a:Partial<Item>)=>edit(v=>({...v,...a}))
  const save=()=>{if(!it.title.trim())return report('请填写名称');submit({...it,title:it.title.trim()},isTodo?undefined:img,!isTodo&&!parent?progressShown:undefined)}
- return <Dialog title={!creating?'编辑详情':isTodo?'新建 Todo':parent?'添加子项':'新建项目'} close={close} className="editorDialog">
+ const dialogTitle=noteExpanded?(it.title.trim()?'备注 · '+it.title.trim():'备注'):!creating?'编辑详情':isTodo?'新建 Todo':parent?'添加子项':'新建项目'
+ return <Dialog title={dialogTitle} close={close} className={'editorDialog'+(noteExpanded?' noteExpanded':'')}>
  <div className="editorBody">
-  {isTodo?<>
+  {!noteExpanded&&(isTodo?<>
    <input className="editorTitleInput" autoFocus={!focusNote} placeholder="想记点什么…" maxLength={2048} value={it.title} onChange={e=>patch({title:e.target.value})} onKeyDown={e=>{if(e.key==='Enter'&&!e.nativeEvent.isComposing&&e.nativeEvent.keyCode!==229)save()}}/>
    <div className="caption">卡片颜色</div>
    <div className="todoSwatches" role="group" aria-label="Todo 颜色">
@@ -125,15 +133,22 @@ export function Editor({creating=false,item,parent,image,showProgress=true,submi
    {open&&<div className="pickers"><div className="swatches">{colors.map((c,i)=><button key={c} title={'颜色 '+(i+1)} style={{background:c}} onClick={()=>patch({color:i})}>{it.color===i&&<Check size={15}/>}</button>)}</div>
    <div className="symbols">{Object.entries(symbols).map(([s,G])=><button key={s} title={s} className={it.symbol===s?'active':''} onClick={()=>{setImg(undefined);patch({symbol:s,character:null})}}><G size={18}/></button>)}</div>
    <div className="line"><input placeholder="输入文字或表情" className="grow" maxLength={20} value={it.character||''} onChange={e=>{setImg(undefined);patch({character:e.target.value||null,symbol:null})}}/><Files accept="image/*" onPick={f=>picture(f,128).then(v=>{setImg(v);patch({symbol:null,character:null})}).catch(()=>report('图片读取失败'))}><ImagePlus/>选择图片</Files></div></div>}
+  </>)}
+  <div className="noteHead">
+   <span className="caption">备注</span>
+   <button type="button" className="noteExpandBtn" aria-pressed={noteExpanded} onClick={()=>setNoteExpanded(v=>!v)}>
+    {noteExpanded?<><Minimize2 size={14}/><span>返回详情</span></>:<><Maximize2 size={14}/><span>放大</span></>}
+   </button>
+  </div>
+  <textarea className="editorNoteInput" rows={noteExpanded?12:4} autoFocus={focusNote&&!defaultNoteExpanded} placeholder="添加备注（列表里仅显示角标）" maxLength={65536} value={it.note} onChange={e=>patch({note:e.target.value})} onKeyDown={e=>{if((e.metaKey||e.ctrlKey)&&e.key==='s'){e.preventDefault();save()}}}/>
+  {!noteExpanded&&<>
+   <div className="caption">截止日期</div>
+   <DeadlinePicker value={it.deadline} onChange={deadline=>patch({deadline})}/>
+   {!isTodo&&!parent&&<label className="option progressToggle">
+    <span>显示进度条</span>
+    <input type="checkbox" role="switch" checked={progressShown} onChange={e=>setProgressShown(e.target.checked)}/>
+   </label>}
   </>}
-  <div className="caption">备注</div>
-  <textarea rows={4} autoFocus={focusNote} placeholder="添加备注（列表里仅显示角标）" maxLength={65536} value={it.note} onChange={e=>patch({note:e.target.value})} onKeyDown={e=>{if((e.metaKey||e.ctrlKey)&&e.key==='s'){e.preventDefault();save()}}}/>
-  <div className="caption">截止日期</div>
-  <DeadlinePicker value={it.deadline} onChange={deadline=>patch({deadline})}/>
-  {!isTodo&&!parent&&<label className="option progressToggle">
-   <span>显示进度条</span>
-   <input type="checkbox" role="switch" checked={progressShown} onChange={e=>setProgressShown(e.target.checked)}/>
-  </label>}
   {error&&<p className="error">{error}</p>}
  </div>
  <div className="actions"><button onClick={close}>取消</button><button className="primary" onClick={save}>保存</button></div>
