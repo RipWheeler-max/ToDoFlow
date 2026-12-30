@@ -13,6 +13,68 @@ if(androidApp)appWindow.toDoFlowReply=receive
 export const openCloud=async()=>androidApp?androidApp.openCloud():invoke<void>('open_cloud')
 let grantSpace=''
 let supportsDelta=false
+const spaceMapKey='cloud-space-bind'
+async function tokenDigest(token:string){
+  if(!globalThis.crypto?.subtle)return ''
+  try{
+    const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('todoflow:space:'+token))
+    return Array.from(new Uint8Array(bytes),n=>n.toString(16).padStart(2,'0')).join('')
+  }catch{return ''}
+}
+type SpaceBind=Record<string,{space:string;delta?:boolean}>
+async function rememberCloudSpace(token:string,space:string,delta:boolean){
+  const hash=await tokenDigest(token)
+  if(!hash)return
+  try{
+    const prev=await load<SpaceBind>(spaceMapKey,{})
+    const entries=Object.entries({...prev,[hash]:{space,delta}}).slice(-8)
+    await setting(spaceMapKey,Object.fromEntries(entries))
+  }catch{}
+}
+async function forgetCloudCache(token:string,target:string){
+  if(target&&!localOnly()){
+    try{await setting(target+'snapshot',null)}catch{}
+  }
+  const hash=token?await tokenDigest(token):''
+  if(!hash)return
+  try{
+    const prev=await load<SpaceBind>(spaceMapKey,{})
+    if(prev&&hash in prev){delete prev[hash];await setting(spaceMapKey,prev)}
+  }catch{}
+}
+export async function cachedScope(){
+  if(cloud)return 'cloud-'+cloud+'-'
+  if(usingCloud()){
+    if(grantSpace)return grantSpace
+    const hash=await tokenDigest(connection[1])
+    if(!hash)return ''
+    try{
+      const map=await load<SpaceBind>(spaceMapKey,{})
+      const hit=map?.[hash]
+      if(hit&&typeof hit.space==='string'&&/^device-cloud-[a-f0-9]{64}-$/.test(hit.space)){
+        grantSpace=hit.space
+        supportsDelta=hit.delta===true
+        return grantSpace
+      }
+    }catch{}
+    return ''
+  }
+  if(account)return 'account-'+account.id+'-'
+  return localOnly()?scope():''
+}
+export async function readCache(target:string):Promise<Snap|null>{
+  if(!target||localOnly())return null
+  try{
+    const raw=await load<Snap|null>(target+'snapshot',null)
+    if(!raw||!Number.isSafeInteger(raw.revision)||raw.revision<0||!Array.isArray(raw.items))return null
+    checkItems(raw.items)
+    return raw
+  }catch{return null}
+}
+export async function writeCache(target:string,snap:Snap){
+  if(!target||localOnly())return
+  try{await setting(target+'snapshot',snap)}catch{}
+}
 export const usingCloud=()=>connection[0]===cloudEndpoint
 export const localOnly=()=>(offline||native)&&!connection[0]
 export const offline=!native&&(location.protocol==='file:'||document.documentElement.hasAttribute('data-offline'))
@@ -24,6 +86,8 @@ const readWeb=(k:string)=>{
 export const webToken=emailWeb?readWeb('tf.email.session'):''
 export const cloud=emailWeb?readWeb('tf.email.space'):!native&&!offline?document.documentElement.dataset.cloud||'':''
 export function leaveWeb(reason=''){
+  const oldSpace=cloud
+  try{if(oldSpace)localStorage.removeItem('tf:cloud-'+oldSpace+'-snapshot')}catch{}
   try{localStorage.removeItem('tf.email.session');localStorage.removeItem('tf.email.space');localStorage.removeItem('tf.email.hint')}catch{}
   sessionStorage.removeItem('tf.email.session')
   sessionStorage.removeItem('tf.email.space')
@@ -138,8 +202,10 @@ export async function cloudAction(action:CloudAuthAction,body?:string){
 }
 export async function disconnectCloud(){
   if(!usingCloud())return
+  const oldToken=connection[1],oldSpace=grantSpace
   const {status}=await cloudAction('logout','{}')
   if(status!==200&&status!==401)throw Error('无法退出，请检查网络后重试')
+  await forgetCloudCache(oldToken,oldSpace)
   await signOut(false)
 }
 export async function signIn(url:string,create:boolean,username:string,password:string,device:string){
@@ -150,6 +216,7 @@ export async function signIn(url:string,create:boolean,username:string,password:
 export async function signOut(remote=true,reason=''){
   if(emailWeb){leaveWeb(reason);return}
   if(cloud){location.reload();return}
+  if(usingCloud())await forgetCloudCache(connection[1],grantSpace)
   if(remote&&isAccount(connection)){
     try{await auth('logout',connection,{})}catch(e){if(!(e instanceof SignedOut))throw e}
   }
@@ -195,6 +262,7 @@ async function request(body?:string,pair=connection,known=-1){
       if(grantSpace&&space!==grantSpace)throw new SignedOut('账号已变更')
       grantSpace=space
       supportsDelta=data.delta===true
+      void rememberCloudSpace(pair[1],space,supportsDelta)
     }
   }
   return data

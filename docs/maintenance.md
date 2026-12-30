@@ -1,8 +1,12 @@
-# ToDoFlow 维护交接 · 桌面 0.4.9 / Android 0.4.13
+# ToDoFlow 维护交接 · 桌面 0.4.10 / Android 0.4.14
 
 > **版本递增与安装包清理规则（自 2026-12-29 起生效）**：
 > 1. **按改动端独立升版本号**：动了哪一端就递增哪一端的版本号（Android 同步改 `android/version.json` 与 `android/AndroidManifest.xml`；桌面改 `client/package.json`、`tauri.conf.json`、`Cargo.toml`、`Cargo.lock`）。`updates.ts` 已支持直接从 GitHub Release 附件文件名识别各端独立版本号。
 > 2. **每次有新版本直接删除旧版本安装包**：删除所有旧 GitHub Releases、旧 Release 附件与旧 Actions Artifacts，只保留当前最新构建，不再保留或混挂旧包（Git 提交与标签仍保留用于追溯代码）。
+
+## 2026 年 12 月 30 日 · 桌面 0.4.10 / Android 0.4.14 本地优先秒开与离线可用
+
+- `client/src/io.ts` + `client/src/workspace.ts`：新增 `cachedScope` / `readCache` / `writeCache` / `forgetCloudCache` 与基于 token SHA-256 的 `cloud-space-bind` 空间绑定（不落明文密钥）；启动优先读取本机缓存（Android IndexedDB / 桌面 SQLite / 网页 localStorage）立即渲染（`setReady(true)`）并在后台静默 `tick()` 增量同步；退出/401 自动清除缓存；`write()` 成功时先 `remember(null)` 再 `accept()` 确保服务端确认快照及时落盘。
 
 ## 2026 年 12 月 30 日 · 桌面 0.4.9 / Android 0.4.13 隐藏状态条与拖动落位零刷新
 

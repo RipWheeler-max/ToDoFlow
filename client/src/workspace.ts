@@ -77,8 +77,11 @@ export function useWorkspace(){
       io.panel('pin',id,title).then(()=>pinList([...new Set([...pinRef.current,id])])).catch(warn)
     }
   }
-  function accept(value:io.Snap){
+  function accept(value:io.Snap,persist=true){
     current.current=value;publish(value);problem('')
+    if(persist&&space.current&&!stored.current?.queued&&value.revision>=0){
+      void io.writeCache(space.current,value)
+    }
   }
   async function refresh(){
     if(!loaded.current||writing.current||stored.current?.queued)return
@@ -105,9 +108,14 @@ export function useWorkspace(){
     let alive=true
     async function init(){
       await io.session()
-      let state=await io.read(-1)
+      const remote=!!io.cloud||io.usingCloud()
+      const knownSpace=remote?await io.cachedScope():''
+      const cached=knownSpace?await io.readCache(knownSpace):null
+      let state:io.Snap|null=cached
+      const fromCache=!!cached
+      if(!state)state=await io.read(-1)
       if(!state||!alive)return
-      space.current=io.scope()
+      space.current=fromCache?knownSpace:io.scope()
       const [prefs,extra,list,d]=await Promise.all([io.load(key('prefs'),defaults),
         io.load<LocalFields>(space.current+'extras',{preferences:{},images:{},trash:{}}),
         io.load<string[]>(space.current+'pins',[]),io.load<Draft|null>(key('draft'),null)])
@@ -124,7 +132,7 @@ export function useWorkspace(){
       const first=state.items.find(t=>t.title==='器材清单'&&!t.deleted)
       prefRef.current={...defaults,...prefs,hideProgress:prefs.hideProgress||{},selected:prefs.seen?prefs.selected:io.isPhone?null:first?.id??null,seen:true}
       setPrefs(prefRef.current);setLocal(extra);remember(d)
-      pinRef.current=io.native?list:[];setPins(pinRef.current);accept(state)
+      pinRef.current=io.native?list:[];setPins(pinRef.current);accept(state,!fromCache&&!d?.queued)
       loaded.current=true;setReady(true)
       try{
         const notice=sessionStorage.getItem('tf.signedOutReason')
@@ -139,8 +147,12 @@ export function useWorkspace(){
         if(io.native&&io.profile==='main')list.forEach(id=>{const item=state!.items.find(t=>t.id===id&&!t.deleted)
           if(item||id==='root')io.panel('pin',id,item?.title||'我的项目').catch(warn)})
       }
+      return fromCache
     }
-    init().catch(async e=>{
+    init().then(fromCache=>{
+      // Sync silently in the background after opening instantly from local cache.
+      if(fromCache&&alive)void tick()
+    }).catch(async e=>{
       if(!alive)return
       if(e instanceof SignedOut){await io.signOut(false,e.message);return}
       problem(String(e).replace(/^Error: /,''))
@@ -275,8 +287,8 @@ export function useWorkspace(){
       else if(mode==='undo'){undo.current.pop();redo.current.push(before.items)}
       else{if(mode==='redo')redo.current.pop();else redo.current=[]
         undo.current=[...undo.current.slice(-49),before.items]}
-      accept({revision,items})
       remember(null)
+      accept({revision,items})
       await io.setting(key('draft'),null).catch(warn)
       return true
     }catch(e){
