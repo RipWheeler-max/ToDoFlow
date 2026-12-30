@@ -111,8 +111,8 @@ main.mobile.android.dark:not(.pinned){
 .android.mobile .ah-row.lifted::before,.android.mobile .ah-row.ghost::before,.android.mobile .ah-row.displaced::before{display:none!important}
 .android.mobile .ah-row.displaced{transition:transform .24s cubic-bezier(.22,1,.36,1);z-index:1}
 .no-anim .ah-row,.no-anim .ah-row.displaced{transition:none!important;animation:none!important}
-.android.mobile .ah-row.flash{animation:ah-flash .9s ease-out}
-@keyframes ah-flash{20%{background:var(--select)}}
+.android.mobile .ah-row.flash{animation:ah-new-in .32s var(--smooth) both;animation-delay:0ms!important}
+@keyframes ah-new-in{0%{opacity:.25;transform:translate3d(0,12px,0) scale(.985)}60%{opacity:1;transform:translate3d(0,0,0) scale(1)}100%{opacity:1;transform:translate3d(0,0,0) scale(1)}}
 .android.mobile .ah-row:not(.ghost):not(.lifted):not(.pressing):hover{background:transparent}
 .ah-result+.ah-result::before,.ah-setting+.ah-setting::before,.ah-row+.ah-row::before{content:"";position:absolute;left:calc(16px + var(--depth,0)*24px);right:16px;height:1px;top:0;background:var(--line);pointer-events:none}
 .ah-row:not(.ah-project)::before{left:calc(52px + var(--depth,0)*24px)}
@@ -288,7 +288,7 @@ main.mobile.android.dark:not(.pinned){
  box-shadow:0 22px 58px rgba(0,0,0,.52),inset 0 1px 0 rgba(226,239,255,.12)
 }
 .android.mobile .dialog>header,.android.mobile .dialog>.actions:last-child{background:var(--surface-solid)}
-.android.mobile .dialog.editorDialog{padding:0;gap:0;overflow:hidden;border-radius:28px;max-height:100%}
+.android.mobile .dialog.editorDialog{padding:0;gap:0;overflow:hidden;border-radius:28px;max-height:100%;background:var(--surface-solid);backdrop-filter:none;-webkit-backdrop-filter:none}
 .android.mobile .dialog.editorDialog>header{flex:none;position:relative;margin:0;padding:12px 12px 10px 20px;border-bottom:1px solid var(--line);background:var(--surface-solid)}
 .android.mobile .dialog.editorDialog>.editorBody{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:14px 18px 18px;display:flex;flex-direction:column;gap:11px;scroll-padding-bottom:24px}
 .android.mobile .dialog.editorDialog>.actions{flex:none;position:relative;margin:0;bottom:auto;padding:10px 16px calc(12px + var(--bottom,0px));border-top:1px solid var(--line);background:var(--surface-solid)}
@@ -318,17 +318,17 @@ main.mobile.android.dark:not(.pinned){
 .android.mobile .ah-compose{
  width:100%;max-width:600px;display:flex;flex-direction:column;gap:10px;
  padding:12px 16px calc(14px + var(--bottom,0px));
- background:rgba(255,255,255,.92);
- backdrop-filter:blur(32px) saturate(190%);
- -webkit-backdrop-filter:blur(32px) saturate(190%);
- border-radius:28px 28px 0 0;border-top:1px solid rgba(255,255,255,.9);
- box-shadow:0 -12px 44px rgba(10,25,60,.18),inset 0 1px 0 rgba(255,255,255,.95);
- animation:ah-sheet-up .32s var(--spring);will-change:transform
+ background:rgba(255,255,255,.97);
+ border-radius:28px 28px 0 0;border-top:1px solid rgba(255,255,255,.95);
+ box-shadow:0 -12px 42px rgba(10,25,60,.18),inset 0 1px 0 rgba(255,255,255,.95);
+ animation:ah-sheet-up .26s var(--smooth);will-change:transform,opacity
 }
 .android.mobile.dark .ah-compose{
- background:rgba(27,39,58,.92);border-top-color:rgba(226,239,255,.16);
+ background:#1c283d;border-top-color:rgba(226,239,255,.16);
  box-shadow:0 -14px 48px rgba(0,0,0,.5)
 }
+.android.mobile .shade.ah-compose-shade.closing{animation:ah-fade-out .17s ease-out forwards;pointer-events:none}
+.android.mobile .ah-compose.closing{animation:ah-sheet-down .175s cubic-bezier(.32,0,.67,0) forwards;pointer-events:none}
 .ah-compose-top{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:28px}
 .ah-compose-pill{font-size:12.5px;font-weight:660;color:var(--accent);background:var(--select);padding:3px 10px;border-radius:999px;letter-spacing:.1px}
 .android.mobile .ah-compose-x{width:32px;height:32px;border-radius:50%;color:var(--muted)}
@@ -348,7 +348,9 @@ main.mobile.android.dark:not(.pinned){
 .android.mobile.dark .ah-save.ready{background:linear-gradient(135deg,#8ab4ff,#4d82ff);color:#0f1d33;box-shadow:0 6px 20px rgba(77,130,255,.38)}
 .android.mobile .ah-save:disabled{pointer-events:none;opacity:.65}
 @keyframes ah-fade{from{opacity:0}to{opacity:1}}
-@keyframes ah-sheet-up{from{transform:translate3d(0,48px,0) scale(.985);opacity:.6}to{transform:translate3d(0,0,0) scale(1);opacity:1}}
+@keyframes ah-fade-out{from{opacity:1}to{opacity:0}}
+@keyframes ah-sheet-up{from{transform:translate3d(0,38px,0);opacity:.65}to{transform:translate3d(0,0,0);opacity:1}}
+@keyframes ah-sheet-down{from{transform:translate3d(0,0,0);opacity:1}to{transform:translate3d(0,44px,0);opacity:0}}
 @keyframes ah-lift{from{transform:translate3d(0,42px,0) scale(.96);opacity:.4}to{transform:translate3d(0,0,0) scale(1);opacity:1}}
 @keyframes ah-grow{from{transform:scaleX(.3)}}
 @media(max-width:360px){

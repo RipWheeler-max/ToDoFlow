@@ -298,8 +298,8 @@ export function useWorkspace(){
   async function apply(action:Action){
     try{
       const next=change(current.current.items,action)
-      if(action.kind==='reorder'&&!stored.current&&!writing.current&&loaded.current){
-        // Optimistically render the new order on the exact drop frame so neighbors never snap back.
+      if((action.kind==='reorder'||action.kind==='create'||action.kind==='edit')&&!stored.current&&!writing.current&&loaded.current){
+        // Optimistically render immediately so confirming a Todo or drop never freezes waiting on the network.
         publish({revision:current.current.revision,items:next})
       }
       return await write(next)

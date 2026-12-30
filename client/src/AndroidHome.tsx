@@ -98,11 +98,11 @@ export function AndroidHome(props:HomeProps){
   if(!flash||!t.active(flash))return
   if(page==='projects')fold(prev=>expandPath(t,flash,prev))
   if(page==='projects'||page==='todo'){
-   const id=requestAnimationFrame(()=>{
+   const timer=window.setTimeout(()=>{
     const target=scroll.current?.querySelector<HTMLElement>('[data-item="'+flash+'"]')
-    target?.scrollIntoView({block:'nearest'})
-   })
-   return()=>cancelAnimationFrame(id)
+    target?.scrollIntoView({block:'nearest',behavior:reduceMotion()?'auto':'smooth'})
+   },210)
+   return()=>clearTimeout(timer)
   }
  },[flash,page,t])
  function toggleFold(id:string){

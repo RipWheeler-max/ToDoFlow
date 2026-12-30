@@ -1,8 +1,13 @@
-# ToDoFlow 维护交接 · 桌面 0.4.7 / Android 0.4.10
+# ToDoFlow 维护交接 · 桌面 0.4.7 / Android 0.4.11
 
 > **版本递增与安装包清理规则（自 2026-12-29 起生效）**：
 > 1. **按改动端独立升版本号**：动了哪一端就递增哪一端的版本号（Android 同步改 `android/version.json` 与 `android/AndroidManifest.xml`；桌面改 `client/package.json`、`tauri.conf.json`、`Cargo.toml`、`Cargo.lock`）。`updates.ts` 已支持直接从 GitHub Release 附件文件名识别各端独立版本号。
 > 2. **每次有新版本直接删除旧版本安装包**：删除所有旧 GitHub Releases、旧 Release 附件与旧 Actions Artifacts，只保留当前最新构建，不再保留或混挂旧包（Git 提交与标签仍保留用于追溯代码）。
+
+## 2026 年 12 月 30 日 · Android 0.4.11 新建/保存确定动画丝滑化
+
+- `client/src/workspace.ts`：`create` 与 `edit` 同样改为 0ms 乐观渲染（与 `reorder` 一致，硬失败回滚）。
+- `client/src/main.tsx` + `client/src/android.css`：为 `.ah-compose` 增加 `dismissCompose` 175ms GPU 滑出淡出，确定时立即失焦并关闭面板不再等待网络；移除 `.ah-compose` 与 `.editorDialog` 的实时 `backdrop-filter` 避免键盘收起掉帧；新条目 `flash` 强制 `animation-delay: 0ms` 并延后 210ms 平滑滚动。
 
 ## 2026 年 12 月 29 日 · 桌面 0.4.7 / Android 0.4.10 拖动性能、FAB、防遮挡弹窗与 Todo 配色
 

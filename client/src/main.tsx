@@ -33,6 +33,20 @@ function App(){
  const [modal,m]=useState<Modal|null>(null),[width,size]=useState(innerWidth)
  useEffect(()=>{if(!w.draft&&(modal?.kind==='draft'||modal?.kind==='discard'))m(null)},[w.draft,modal?.kind])
  const [future,ahead]=useState<Parent[]>([]),[adding,add]=useState<Parent|undefined>(),[name,rename]=useState(''),[quickDue,setQuickDue]=useState<string|null>(null)
+ const [composeClosing,setComposeClosing]=useState(false)
+ const composeTimer=useRef(0)
+ const dismissCompose=()=>{
+   if(!android){add(undefined);rename('');setQuickDue(null);return}
+   if(composeTimer.current)return
+   const activeEl=document.activeElement as HTMLElement|null
+   if(activeEl?.closest('.ah-compose'))activeEl.blur()
+   setComposeClosing(true)
+   composeTimer.current=window.setTimeout(()=>{
+     composeTimer.current=0
+     setComposeClosing(false)
+     add(undefined);rename('');setQuickDue(null)
+   },175)
+ }
  const [search,query]=useState(''),[closed,fold]=useState<string[]>([]),[stage,prepare]=useState<Migration|null>(null)
  const [layout,restoreLayout]=useState(false)
  const [seed,seedSource]=useState<io.Snap|null>(null)
@@ -133,6 +147,7 @@ function App(){
  const pinIt=(id:Parent)=>w.togglePin(idOf(id),id?t.index.get(id)!.title:'我的项目')
  const top=()=>{panel('top',String(!p.top)).catch(warn);update({top:!p.top})}
  const quickAdd=(id:Parent)=>{
+   if(composeTimer.current){clearTimeout(composeTimer.current);composeTimer.current=0;setComposeClosing(false)}
    showToday(false)
    setQuickDue(null)
    if(id===TODO_ID){
@@ -148,21 +163,29 @@ function App(){
    if(!id&&(group!==0||selected))update({selected:null,tab:0})
    sort(false);add(id);rename('')
  }
- const stopQuick=()=>{add(undefined);rename('');setQuickDue(null)}
+ const stopQuick=()=>{dismissCompose()}
  const submitQuick=async()=>{
-   if(adding===undefined)return
-   const label=name.trim(),parent=adding
+   if(adding===undefined||composeTimer.current)return
+   const label=name.trim(),parent=adding,due=quickDue
    const projectCount=t.children(null).filter(n=>!isTodoBox(n)).length
+   if(android){
+     if(w.busy)return
+     if(!label){dismissCompose();return}
+     const created=make(label,parent,{color:parent?0:projectColor(projectCount),deadline:due})
+     dismissCompose()
+     if(parent===TODO_ID){setTodoTab(0);switchPage('todo')}
+     else if(parent&&(!selected||!t.path(parent).some(n=>n.id===selected)))jump(t.path(parent)[0].id)
+     light(created.id)
+     void w.apply({kind:'create',rows:[created]})
+     return
+   }
    if(mobile){
      if(w.busy)return
      if(!label)return stopQuick()
-     const created=make(label,parent,{color:parent?0:android?projectColor(projectCount):projectCount%10,deadline:android?quickDue:null})
+     const created=make(label,parent,{color:parent?0:projectCount%10,deadline:null})
      if(await w.apply({kind:'create',rows:[created]})){
        stopQuick()
-       if(parent===TODO_ID){
-         setTodoTab(0)
-         if(android)switchPage('todo')
-       }else if(android&&parent&&(!selected||!t.path(parent).some(n=>n.id===selected)))jump(t.path(parent)[0].id)
+       if(parent===TODO_ID)setTodoTab(0)
        light(created.id)
        requestAnimationFrame(()=>container.current?.querySelector('[data-item="'+created.id+'"]')?.scrollIntoView({block:'nearest'}))
      }
@@ -462,6 +485,8 @@ function App(){
     </>)
   if(kind==='changes')return dialog('更新记录',<>
    {android?<>
+    <b>0.4.11　新建/保存确定动画丝滑化</b>
+    <p>新建与编辑确定改为 0ms 乐观渲染并立即播放顺滑收起动画（不再等待网络请求结束才消失）；移除新建面板与编辑弹窗在键盘收起期间的模糊重绘开销；新条目平滑浮入列表。</p>
     <b>0.4.10　零卡顿拖动、右下角悬浮加号、Todo 配色与备注角标</b>
     <p>拖动改为缓存坐标并乐观提交排序（彻底消除邻居让位卡顿与松手回跳）；新建加号移至右下角拇指悬浮区并取消多余排序/折叠按钮；修复编辑备注时弹窗遮挡，手机端 Todo 备注收起为角标；Todo 取消图标选择，新增 9 款柔和卡片配色。</p>
     <b>0.4.9　自由悬浮拖动、液态玻璃质感与高帧率弹簧动效</b>
@@ -557,15 +582,24 @@ function App(){
    return <Editor creating={creating} parent={creating?target:item!.parent} focusNote={kind==='note'} image={creating?undefined:local.images[item!.id]} item={creating?make(name,target,{color:android&&!target?projectColor(t.children(null).filter(c=>!isTodoBox(c)).length):0,deadline:android?quickDue:null}):item} close={()=>{setQuickDue(null);close()}} submit={async(it,img)=>{
     const {id,title,note,color,character,symbol,deadline}=it
     if(!creating&&JSON.stringify(item)!==JSON.stringify(modal?.original))return tell('事项已在另一端修改，请重新打开后编辑')
-    if(await w.apply(creating?{kind:'create',rows:[it]}:{kind:'edit',id,patch:{title,note,color,character,symbol,deadline}})){
-      const images={...local.images};if(img)images[id]=img;else delete images[id];w.extras({...local,images})
-      if(android&&creating){
-        setQuickDue(null)
+    const op:Action=creating?{kind:'create',rows:[it]}:{kind:'edit',id,patch:{title,note,color,character,symbol,deadline}}
+    if(android){
+      const oldImg=local.images[id]
+      setQuickDue(null)
+      if(creating){
         if(it.parent===TODO_ID){setTodoTab(0);switchPage('todo')}
         else if(!it.parent){switchPage('projects');update({selected:null,tab:0})}
         else if(page!=='projects'||!selected||!t.path(it.parent).some(n=>n.id===selected))jump(t.path(it.parent)[0].id)
         light(id)
       }
+      close()
+      if(await w.apply(op)&&img!==oldImg){
+        const images={...local.images};if(img)images[id]=img;else delete images[id];w.extras({...local,images})
+      }
+      return
+    }
+    if(await w.apply(op)){
+      const images={...local.images};if(img)images[id]=img;else delete images[id];w.extras({...local,images})
       close()
     }
    }}/>
@@ -637,8 +671,8 @@ function App(){
      const isTodoNew=adding===TODO_ID
      const titleText=isTodoNew?'新 Todo':adding?'新子项':'新项目'
      const placeholder=isTodoNew?'记一件待办…':adding?'下一步要做什么…':'给项目起个名字…'
-     return <div className="shade ah-compose-shade" onClick={e=>{if(e.target===e.currentTarget)void (name.trim()?submitQuick():stopQuick())}}>
-       <div role="dialog" aria-modal="true" aria-label={isTodoNew?'添加 Todo':adding?'添加子项':'新建项目'} className="ah-compose">
+     return <div className={'shade ah-compose-shade'+(composeClosing?' closing':'')} onClick={e=>{if(e.target===e.currentTarget)void (name.trim()?submitQuick():stopQuick())}}>
+       <div role="dialog" aria-modal="true" aria-label={isTodoNew?'添加 Todo':adding?'添加子项':'新建项目'} className={'ah-compose'+(composeClosing?' closing':'')}>
          <div className="ah-compose-top">
            <span className="ah-compose-pill">{titleText}</span>
            <button type="button" className="ah-compose-x" aria-label="取消" onClick={stopQuick}><X/></button>
@@ -659,7 +693,7 @@ function App(){
              <button type="button" className={'ah-chip'+(quickDue===tmrIso?' active':'')} onClick={()=>setQuickDue(quickDue===tmrIso?null:tmrIso)}>明天</button>
              <button type="button" className="ah-chip" aria-label="详情" disabled={w.busy} onClick={()=>{const due=quickDue;open('new',adding);setQuickDue(due);add(undefined)}}><CalendarDays/><span>详情</span></button>
            </div>
-           <button type="button" aria-label="保存" className={'ah-save'+(name.trim()?' ready':'')} disabled={!name.trim()||w.busy} onClick={submitQuick}>
+           <button type="button" aria-label="保存" className={'ah-save'+(name.trim()?' ready':'')} disabled={!name.trim()||w.busy||composeClosing} onClick={submitQuick}>
              <ArrowUp/><span>添加</span>
            </button>
          </div>
