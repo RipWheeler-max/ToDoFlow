@@ -379,7 +379,7 @@ function App(){
       {n&&!mobile&&<button title="关闭此子项" className="icon" onClick={()=>{ahead([selected]);jump(n.parent,false)}}><X/></button>}</>}
     </header>
     {!n?<div className="segments">{groups.map((g,j)=><button key={g} className={group===j?'selected':''} onClick={()=>{stopQuick();sort(false);update({selected:null,tab:j})}}>{g} {tasks.filter(c=>statusOf(c)===g).length}</button>)}</div>
-    :<div className="progress">{showProgressOf(n.id)?<><span className="ring" style={{'--angle':(total?done.length/total*360:0)+'deg'} as CSSProperties}/><span className="grow">子项 {done.length} / {total}</span></>:<span className="grow"/>}<span className="state">{n.done?'✓':'◯'} {statusOf(n)}</span></div>}
+    :showProgressOf(n.id)?<div className="progress"><span className="ring" style={{'--angle':(total?done.length/total*360:0)+'deg'} as CSSProperties}/><span className="grow">子项 {done.length} / {total}</span><span className="state">{n.done?'✓':'◯'} {statusOf(n)}</span></div>:null}
     <div className="tasks">
       {tasks.filter(c=>n?!c.done:statusOf(c)===groups[group]).map(row)}
       {!n&&group!==0&&!tasks.some(c=>statusOf(c)===groups[group])&&<p className="empty">暂无{groups[group]}的项目</p>}
@@ -492,6 +492,8 @@ function App(){
     </>)
   if(kind==='changes')return dialog('更新记录',<>
    {android?<>
+    <b>0.4.13　隐藏进度条彻底精简、拖动排序零刷新</b>
+    <p>隐藏项目进度条时一并隐藏「进行中 / 已完成 / 已暂停」状态栏（安卓项目详情页可在「···」菜单内直接标记完成/重新打开）。移除列表行上会导致落位后整表重新淡入的级联动画，并优化松手提交与 React 重排的帧同步，拖动落位彻底零刷新、零闪烁。</p>
     <b>0.4.12　项目进度条开关、全端备注角标与放大、修复详情遮挡</b>
     <p>每个项目的「···」菜单与「编辑详情」新增「显示进度条」开关（本机保存并随备份保留）。项目列表、子项与项目详情页统一隐藏正文备注，改为可点击的备注角标/按钮。备注编辑新增「放大 / 返回详情」全高模式，点击角标直接放大查看。修复详情弹窗内 flex 压缩导致「选择日期 / 添加时间」被底部栏遮挡的问题，并修正键盘焦点滚动容器与日历自动滚入。</p>
     <b>0.4.11　新建/保存确定动画丝滑化</b>
@@ -505,6 +507,8 @@ function App(){
     <b>0.4.7　登录持久化、Todo 与体验全面优化</b>
     <p>登录状态改用 Android Keystore 加密持久化（90 天滑动续期，杀后台与重启不掉线）；新增 Todo 与底栏 4 栏左右滑动切换；个人资料独立成页并支持相册直达与拖动缩放裁剪头像；支持长按直接拖动排序；优化弹窗动画流畅度；截止日期新增「今天」与自定义日历；移除「今天」红点。</p>
    </>:<>
+    <b>0.4.9　隐藏进度条彻底精简、拖动落位帧同步优化</b>
+    <p>隐藏项目进度条时一并隐藏展开栏的「进行中 / 已完成 / 已暂停」整行状态条；拖动落位改为等待 DOM 重排提交后再移除占位与浮层，避免闪烁。</p>
     <b>0.4.8　项目进度条开关、备注放大编辑与详情弹窗防遮挡</b>
     <p>每个项目的「···」菜单与「编辑详情」新增「显示进度条」开关，可单独隐藏项目卡片与展开栏的进度环与子项计数（本机保存并随备份保留）。备注栏新增「放大 / 返回详情」全高编辑模式。修复编辑弹窗内表单项压缩导致「选择日期 / 添加时间」被底部栏遮挡的问题。</p>
     <b>0.4.7　Todo 卡片配色、防遮挡编辑弹窗与零卡顿拖动</b>
@@ -630,6 +634,7 @@ function App(){
   return <div className="shade clear" onClick={e=>{if(e.target===e.currentTarget)close()}}><div className="popover choices" style={{left:Math.max(6,Math.min(width-198,modal!.x!-20)),top:Math.max(6,Math.min(innerHeight-384,modal!.y!+6))}}>
    {android&&!inTodo&&selected!==id&&<button onClick={()=>jump(id)}><LayoutGrid/>{n.parent?'单独查看此分支':'打开项目'}</button>}
    <button onClick={()=>edit(id)}><SquarePen/>编辑详情</button>
+   {android&&!inTodo&&<button onClick={()=>{if(!n.done&&t.below(id).some(c=>!c.done))open('complete',id);else action({kind:'toggle',id})}}><Check/>{n.done?'重新打开':'标记完成'}</button>}
    {!inTodo&&<button onClick={()=>{if(android){close();quickAdd(id)}else open('new',id)}} disabled={t.path(id).length>=10}><Plus/>添加子项</button>}
    <button onClick={()=>edit(id)}><CalendarDays/>截止日期</button>
    {!inTodo&&(!n.parent||path.includes(id))&&<button onClick={()=>{setProgressVisible(id,!showProgressOf(id));close()}}>{showProgressOf(id)?<EyeOff/>:<Eye/>}{showProgressOf(id)?'隐藏进度条':'显示进度条'}</button>}

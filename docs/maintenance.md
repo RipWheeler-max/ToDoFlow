@@ -1,8 +1,13 @@
-# ToDoFlow 维护交接 · 桌面 0.4.8 / Android 0.4.12
+# ToDoFlow 维护交接 · 桌面 0.4.9 / Android 0.4.13
 
 > **版本递增与安装包清理规则（自 2026-12-29 起生效）**：
 > 1. **按改动端独立升版本号**：动了哪一端就递增哪一端的版本号（Android 同步改 `android/version.json` 与 `android/AndroidManifest.xml`；桌面改 `client/package.json`、`tauri.conf.json`、`Cargo.toml`、`Cargo.lock`）。`updates.ts` 已支持直接从 GitHub Release 附件文件名识别各端独立版本号。
 > 2. **每次有新版本直接删除旧版本安装包**：删除所有旧 GitHub Releases、旧 Release 附件与旧 Actions Artifacts，只保留当前最新构建，不再保留或混挂旧包（Git 提交与标签仍保留用于追溯代码）。
+
+## 2026 年 12 月 30 日 · 桌面 0.4.9 / Android 0.4.13 隐藏状态条与拖动落位零刷新
+
+- `client/src/AndroidHome.tsx` + `client/src/main.tsx`：隐藏项目进度条时一并隐藏整条 `.ah-tools` / `.progress` 状态栏（不再残留「进行中」），并在 Android 项目 `···` 菜单补充「标记完成 / 重新打开」入口。
+- `client/src/android.css` + `client/src/drag.ts`：移除 `.ah-row` 上会在 `.no-anim` 切换及 DOM 重排后重启整表淡入/上滑的 `ah-row-in` 级联动画；拖动落位在 `.no-anim` 开启时先提交乐观排序，等待一帧 React 提交重排后再清除浮层与邻居位移，彻底消除松手刷新与闪跳。
 
 ## 2026 年 12 月 30 日 · 桌面 0.4.8 / Android 0.4.12 每个项目独立控制进度条、备注角标放大与详情遮挡修复
 

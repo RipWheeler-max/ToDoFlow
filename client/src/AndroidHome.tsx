@@ -237,12 +237,9 @@ export function AndroidHome(props:HomeProps){
    <button className="ah-project-name" onClick={()=>open('edit',focus.id)}>{focus.title}</button>
    {more(focus)}
   </div>:<div className="ah-head"><h1>项目</h1></div>}
-  {focus?<div className="ah-tools" style={{'--item-color':colors[focus.color]} as CSSProperties}>
-   {circle(focus)}
-   {!w.prefs.hideProgress?.[focus.id]
-     ?<Progress {...progress.get(focus.id)!}/>
-     :<span className="ah-progress-off">{statusOf(focus)}</span>}
-  </div>:<div className="ah-tabs ah-seg" style={{'--seg':group,'--seg-n':groups.length} as CSSProperties}>
+  {focus?(!w.prefs.hideProgress?.[focus.id]&&<div className="ah-tools" style={{'--item-color':colors[focus.color]} as CSSProperties}>
+   {circle(focus)}<Progress {...progress.get(focus.id)!}/>
+  </div>):<div className="ah-tabs ah-seg" style={{'--seg':group,'--seg-n':groups.length} as CSSProperties}>
    {groups.map((g,i)=><button key={g} aria-pressed={i===group} onClick={()=>{sort(false);w.update({tab:i,selected:null})}}>{g}</button>)}
   </div>}
  </>

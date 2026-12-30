@@ -63,7 +63,6 @@ main.mobile.android.dark:not(.pinned){
 .ah-tabs.ah-seg button[aria-pressed=true]:after{display:none}
 .ah-tools{margin-left:calc(var(--gap) - 3px);margin-bottom:12px;gap:5px}
 .ah-tools .ah-progress{flex:1;margin:0 6px 0 0;font-size:15px;color:var(--ink)}
-.ah-progress-off{font-size:14.5px;font-weight:540;color:var(--muted)}
 .ah-tools .ah-fold{color:var(--accent);gap:2px;min-height:44px;font-size:14px;padding:0 4px}
 .ah-date{font-size:14px;color:var(--muted);margin-right:12px}
 .ah-scroll{min-height:0;flex:1;overflow:auto;overscroll-behavior:contain;margin-bottom:calc(var(--dock) + var(--lift) + 2px);padding:4px var(--gap) 16px;scroll-padding-block:8px 92px;scrollbar-width:none;-webkit-mask-image:linear-gradient(black calc(100% - 10px),transparent)}
@@ -98,21 +97,13 @@ main.mobile.android.dark:not(.pinned){
 .dragging .ah-list{overflow:visible}
 .android[data-photo] .ah-list{background:rgba(var(--panel),.76)}
 .android.mobile .ah-row,.ah-result{display:flex;align-items:center;gap:0;position:relative;min-height:58px;padding:3px 6px 3px calc(4px + var(--depth,0)*24px);margin:0;border:0;border-radius:0;transition:transform .28s var(--spring),background-color .16s,opacity .16s;will-change:transform}
-.android.mobile .ah-row{flex-wrap:wrap;animation:ah-row-in .3s var(--smooth) backwards}
-.android.mobile .ah-row:nth-child(2){animation-delay:22ms}
-.android.mobile .ah-row:nth-child(3){animation-delay:44ms}
-.android.mobile .ah-row:nth-child(4){animation-delay:66ms}
-.android.mobile .ah-row:nth-child(5){animation-delay:88ms}
-.android.mobile .ah-row:nth-child(6){animation-delay:110ms}
-.android.mobile .ah-row:nth-child(7){animation-delay:132ms}
-.android.mobile .ah-row:nth-child(8){animation-delay:154ms}
-@keyframes ah-row-in{from{opacity:0;transform:translate3d(0,12px,0)}to{opacity:1;transform:translate3d(0,0,0)}}
+.android.mobile .ah-row{flex-wrap:wrap}
 .android.mobile .ah-row.pressing{background:var(--select);transform:scale(.978);border-radius:16px}
 .android.mobile .ah-row.lifted{opacity:0!important;pointer-events:none!important;background:transparent!important;box-shadow:none!important;outline:none!important}
 .android.mobile .ah-row.lifted::before,.android.mobile .ah-row.ghost::before,.android.mobile .ah-row.displaced::before{display:none!important}
 .android.mobile .ah-row.displaced{transition:transform .24s cubic-bezier(.22,1,.36,1);z-index:1}
-.no-anim .ah-row,.no-anim .ah-row.displaced{transition:none!important;animation:none!important}
-.android.mobile .ah-row.flash{animation:ah-new-in .32s var(--smooth) both;animation-delay:0ms!important}
+.no-anim .ah-row,.no-anim .ah-row.displaced{transition:none!important}
+.android.mobile .ah-row.flash{animation:ah-new-in .32s var(--smooth) both}
 @keyframes ah-new-in{0%{opacity:.25;transform:translate3d(0,12px,0) scale(.985)}60%{opacity:1;transform:translate3d(0,0,0) scale(1)}100%{opacity:1;transform:translate3d(0,0,0) scale(1)}}
 .android.mobile .ah-row:not(.ghost):not(.lifted):not(.pressing):hover{background:transparent}
 .ah-result+.ah-result::before,.ah-setting+.ah-setting::before,.ah-row+.ah-row::before{content:"";position:absolute;left:calc(16px + var(--depth,0)*24px);right:16px;height:1px;top:0;background:var(--line);pointer-events:none}

@@ -212,15 +212,25 @@ export function dragCard(e:ReactPointerEvent,id:string,apply:(a:Action)=>unknown
     else evaluateDesktop(p.clientX,p.clientY)
   }
   const stopTouch=(ev:TouchEvent)=>{if(dragging)ev.preventDefault()}
-  function finishCleanup(instant=false){
+  function finishCleanup(instant=false,commit?:()=>void){
     if(instant&&scrollHost)scrollHost.classList.add('no-anim')
-    clearTransforms()
-    ghost?.remove();ghost=undefined
-    row?.classList.remove('lifted','pressing')
-    document.body.classList.remove('dragging')
-    if(instant&&scrollHost){
-      requestAnimationFrame(()=>requestAnimationFrame(()=>scrollHost.classList.remove('no-anim')))
+    const cleanup=()=>{
+      clearTransforms()
+      ghost?.remove();ghost=undefined
+      row?.classList.remove('lifted','pressing')
+      document.body.classList.remove('dragging')
+      settling=false
+      if(instant&&scrollHost){
+        requestAnimationFrame(()=>scrollHost.classList.remove('no-anim'))
+      }
     }
+    if(commit){
+      commit()
+      // Let React commit the reordered DOM before dropping the ghost and displaced transforms.
+      requestAnimationFrame(cleanup)
+      return
+    }
+    cleanup()
   }
   function end(commit=false){
     if(settling)return
@@ -244,16 +254,12 @@ export function dragCard(e:ReactPointerEvent,id:string,apply:(a:Action)=>unknown
       ghost.style.transform='translate3d(0,'+targetOffset.toFixed(1)+'px,0) scale(1) rotate(0deg)'
       ghost.style.boxShadow='0 2px 10px rgba(12,35,88,.10)'
       window.setTimeout(()=>{
-        // Disable transitions for 2 frames so swapping displaced transforms with reordered DOM is atomic.
-        if(scrollHost)scrollHost.classList.add('no-anim')
-        if(op)void apply(op)
-        finishCleanup(true)
-        settling=false
+        // Commit while transitions are suppressed so swapping displaced rows with reordered DOM never flashes.
+        finishCleanup(true,op?()=>{void apply(op)}:undefined)
       },205)
       return
     }
-    finishCleanup(true)
-    if(op)apply(op)
+    finishCleanup(true,op?()=>{void apply(op)}:undefined)
   }
   const abort=()=>end(false)
   const cancel=(p:PointerEvent)=>{if(p.pointerId===pointerId)end(false)}
