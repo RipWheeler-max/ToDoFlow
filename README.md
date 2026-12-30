@@ -2,86 +2,101 @@
   <img src="client/public/icon-512.png" width="92" alt="ToDoFlow">
   <h1>ToDoFlow</h1>
   <p>把一个大项目，拆成今天能完成的下一步。</p>
-  <p><a href="https://todoflow-next.teal-quail-5634.chatgpt.site/">官网与下载</a>　·　<a href="https://todoflow-cloud.teal-quail-5634.chatgpt.site/">登录云清单</a>　·　<a href="https://github.com/RipWheeler-max/ToDoFlow/releases">版本归档</a>　·　<a href="https://github.com/RipWheeler-max/ToDoFlow/issues">问题反馈</a></p>
+  <p>
+    <a href="https://github.com/RipWheeler-max/ToDoFlow/releases/tag/v0.4.10-preview.18">下载最新版</a>
+    ·
+    <a href="https://github.com/RipWheeler-max/ToDoFlow/issues">提交 Issue</a>
+    ·
+    <a href="https://github.com/RipWheeler-max/ToDoFlow/pulls">提交 PR</a>
+    ·
+    <a href="docs/guide.md">使用指南</a>
+  </p>
 </div>
 
-ToDoFlow 是一款开源的多级待办应用。桌面版像文件夹一样逐栏展开项目，选中一个任务，下一栏就会显示它的子项。往下拆得再细，也能看见它属于哪个项目。Android 上打开项目就能在同一页展开多级子项，也可以只看一条分支。
+> **项目状态说明（2026-12-30）**
+>
+> 作者目前已**停止主动开发**，并已**下线作者托管的云同步服务**（原 `todoflow-cloud.roguesky029.workers.dev` 与旧静态演示站不再提供服务）。
+>
+> 本仓库将继续以 **MIT 协议保持开源**，不会归档为只读。**欢迎自由使用、Fork、提 Issue 或提交 PR**——有问题作者看到仍会回复说明。
+>
+> - **直接使用**：无需任何后端，下载下方安装包即可作为**本地离线版**直接使用（支持 JSON 备份与恢复）。
+> - **跨端同步**：如需多端同步，可参照 [cloud/README.md](cloud/README.md) 部署你自己的 Cloudflare Workers + D1 服务，或参照 [sync/README.md](sync/README.md) 运行本地 Node.js + SQLite 账号服务。
 
-比如筹备一次旅行。第一栏选「夏日旅行」，第二栏打开「行前准备」，第三栏勾掉「购买旅行保险」。把行前清单单独固定在桌面，订酒店时就能随手核对。想先试试手感，可以直接操作[官网上的示例清单](https://todoflow-next.teal-quail-5634.chatgpt.site/)，刷新即可重置。
+---
 
-## 当前开发版本（各端独立递增）
+ToDoFlow 是一款开源的多级待办应用，同时提供独立的轻量化 **Todo** 清单与支持十层拆分的 **项目** 管理。桌面端像文件夹一样逐栏展开项目，选中任务即在下一栏显示子项；Android 端可在同一页展开多级子项、自由拖动排序，并针对大拇指单手操作做了大量动效与细节打磨。
 
-已发布至 [GitHub Releases](https://github.com/RipWheeler-max/ToDoFlow/releases)，开发阶段每次更新都会直接替换 GitHub Releases，仅保留最新一版（哪一端有改动就递增哪一端的版本号）：
-- **Android `0.4.14`（版本码 `414`）**：本地优先秒开与离线可用（启动直读本机缓存，后台静默同步）；同时包含隐藏进度条一并隐藏状态栏、拖动落位零刷新、备注角标放大全高编辑、详情日期防遮挡与 9 款柔和 Todo 配色。
-- **Windows x64 / macOS arm64 `0.4.10`**：本地优先秒开与离线可用（启动直读 SQLite/localStorage 缓存，后台静默同步）；同时包含隐藏进度条一并隐藏状态行、拖动落位帧同步、备注放大全高编辑与 9 款柔和 Todo 配色。
+## 最新开源版本
 
-以[使用指南](docs/guide.md)和[维护交接](docs/maintenance.md)为准。下方为历史版本记录。
+当前公开最终测试版发布在 GitHub Releases（仅保留此单一最新 Release）：[**`v0.4.10-preview.18`**](https://github.com/RipWheeler-max/ToDoFlow/releases/tag/v0.4.10-preview.18)
 
-## 版本与进度
+| 平台 | 版本 | 下载文件 | 使用说明 |
+| --- | --- | --- | --- |
+| **Android 8+** | **`0.4.14`**（`versionCode 414`） | [ToDoFlow-Android-0.4.14.apk](https://github.com/RipWheeler-max/ToDoFlow/releases/download/v0.4.10-preview.18/ToDoFlow-Android-0.4.14.apk) | 直接安装即可离线使用；支持 JSON 备份与导入 |
+| **Windows 10/11 x64（安装版）** | **`0.4.10`** | [ToDoFlow-Windows-x64-setup.exe](https://github.com/RipWheeler-max/ToDoFlow/releases/download/v0.4.10-preview.18/ToDoFlow-Windows-x64-setup.exe) | 双击安装（未代码签名，需要 WebView2） |
+| **Windows 10/11 x64（便携版）** | **`0.4.10`** | [ToDoFlow-Windows-x64-0.4.10.zip](https://github.com/RipWheeler-max/ToDoFlow/releases/download/v0.4.10-preview.18/ToDoFlow-Windows-x64-0.4.10.zip) | 完整解压后运行 `ToDoFlow.exe`，保留 DLL 和 `agent` 目录 |
+| **macOS · Apple 芯片** | **`0.4.10`** | [ToDoFlow-macOS-arm64-0.4.10.zip](https://github.com/RipWheeler-max/ToDoFlow/releases/download/v0.4.10-preview.18/ToDoFlow-macOS-arm64-0.4.10.zip) | 解压并将 `ToDoFlow Next` 拖入应用程序（本地签名，未公证） |
 
-[Android **0.4.2** 测试版](https://todoflow-next.teal-quail-5634.chatgpt.site/#android)已开放下载。Android **0.4.3** 为本地候选版，修复首次合并后两端独立修改误报冲突的问题。桌面预览版仍为 0.4.0。安卓操作和升级前的备份步骤见[使用指南](docs/guide.md)。以下下载和操作说明对应 0.3.3。
+> 注：iOS 暂无独立安装包。
 
-默认更新版本为 **0.3.3**。本分支的 [**0.4.0 云清单**](https://todoflow-cloud.roguesky029.workers.dev/)已独立部署，安装包处于验收阶段。两个版本不共用账号空间，请先在旧版导出 JSON。原私人同步站已停用。登录、离线补传与迁移详见[新版使用指南](docs/guide.md)，开发者和接手项目的 AI 可从[维护说明](docs/maintenance.md)开始。
+## 核心功能
 
-## 选一个入口
+- **Todo 与项目双模式**：既有随手记下的独立 `Todo` 列表（支持 `默认 + 9 款` 柔和卡片配色），也有最多支持 **十层** 嵌套的 `项目` 树。
+- **本地优先秒开与离线可用**：
+  - 本机离线模式无需注册登录即可直接使用；
+  - 对接入自建云服务的账号，客户端按账号空间隔离缓存快照（Android IndexedDB / 桌面 SQLite / 网页 `localStorage`），启动瞬时打开并在后台静默增量同步，离线编辑联网后自动补传。
+- **丝滑拖动排序与触控体验**：
+  - Android 端长按卡片浮起自由拖动（缓存坐标、零强制重排、速度倾角阻尼、落位帧同步零刷新）；
+  - 底部 4 栏（`Todo` / `项目` / `今天` / `我的`）支持 1:1 跟手左右滑动切换与滑动胶囊分段器；
+  - 右下角拇指悬浮 `＋` 与底部快捷输入面板（支持 `今天` / `明天` 快捷截止日、0ms 乐观渲染收起）。
+- **每项目独立控制进度条**：在每个项目的 `···` 菜单或「编辑详情」弹窗中可单独显示或隐藏进度条；隐藏时连同「进行中 / 已完成 / 已暂停」状态栏一并收起（Android 菜单内保留完成/重开）。
+- **备注角标与全高放大编辑**：手机端 `Todo`、`项目` 与子项备注均收起为标题旁可点击角标（项目详情头部为「查看备注」胶囊）；编辑弹窗支持一键「放大 / 返回详情」全高阅读与编辑，并修复窄屏/键盘下日期选择器被底部遮挡的问题。
+- **今天视图与自定义月历**：汇总逾期和今天到期的事项（跳过暂停/已完成/已删除），截止日期提供「今天 / 明天 / 下周 / 清除」与内联月历。
+- **桌面多栏与固定小窗**：桌面端可并排展开多级栏目，把任意项目或分支固定为独立置顶小窗，自定义背景、柔化、透明度与深色模式。
+- **AI 清单导入与本机 MCP**：支持粘贴带缩进的 Markdown 清单直接批量生成层级任务；桌面端支持主动开启本机 MCP 接口，供 Codex / Antigravity 等可信本机助手读写本地清单。
+- **完整的自建账号与同步体系**：`cloud/` 包含四端统一的邮箱注册/登录（密码 + 6 位验证码、忘记密码重置）、90 天活跃自动滑动续期、设备管理、首次登录双向合并与冲突逐项选择、运营后台 `/?admin`（保留原有管理鉴权）。
+- **数据完全归你**：随时导出 / 导入 JSON 备份（包含项目结构、备注、外观布局与每项目进度条显示偏好），兼容旧版 Mac 清单格式。
 
-| 平台 | 如何使用 | 数据与同步 |
-| --- | --- | --- |
-| [浏览器](https://todoflow-cloud.teal-quail-5634.chatgpt.site/) | 登录后直接使用，适配电脑和手机 | 同一账号跨浏览器同步 |
-| [Windows 10/11 x64](https://todoflow-next.teal-quail-5634.chatgpt.site/files/ToDoFlow-Windows-x64-0.3.3.zip) | 完整解压，双击 ToDoFlow.exe。保留 DLL 和 agent 目录，需要 WebView2 | 云清单、本机离线、自建账号服务 |
-| [macOS · Apple 芯片](https://todoflow-next.teal-quail-5634.chatgpt.site/files/ToDoFlow-macOS-arm64-0.3.3.zip) | 解压并将 ToDoFlow Next 拖入应用程序 | 云清单、本机离线、自建账号服务 |
-| [Android 8+](https://todoflow-next.teal-quail-5634.chatgpt.site/files/ToDoFlow-Android-0.3.3.apk) | 安装 APK，需要较新的系统 WebView | 云清单、本机离线、JSON 备份 |
+## 本地运行与参与开发
 
-官网下载无需登录。Windows 包尚未进行代码签名，Mac 包为本地签名，未经 Apple 公证。Windows 和 Android 仍待真机验收。iOS 暂无独立安装包。下载后可核对[文件校验值](release/v0.3.3.json)。
+技术栈：
+- **前端**：React + TypeScript + Vite
+- **桌面端**：Tauri v2 + Rust + SQLite
+- **Android**：Java + Android WebView + Keystore AES-256-GCM 凭据加密
+- **自建云端**：Cloudflare Workers + D1（[`cloud/`](cloud/README.md)）
+- **自建局域网 / 服务器同步**：Node.js + SQLite（[`sync/`](sync/README.md)）
 
-## 日常使用
-
-- **安卓首页**　在「我的项目」右上角新建。底部的「今天」汇总到期和逾期任务，「搜索」直接定位到子项。「设置」中可以登录、导入 AI 清单或备份。
-- **分层管理**　最多十层。项目与子项都可以完成，有未完成的子项时可以选择是否一并完成。
-- **随手整理**　拖动排序、跨目录移动、记录备注、设置截止时间，或从已删除列表中恢复误删的分支。
-- **桌面小窗**　只把正在做的分支固定在桌面。每个窗口可以单独调整透明度、背景和置顶状态。
-- **接入本机助手**　用 AI 入口导入带缩进的清单，也可以主动开启 MCP 接口，授权可信的本机助手操作桌面本地清单。
-- **保留自己的数据**　支持 JSON 备份与旧版 Mac 清单导入。旧版 Swift 应用独立保留。
-
-## 连接云清单（公开版 0.3.3）
-
-1. Android 打开「设置 → 邮箱登录 / 注册」，Windows 和 macOS 点「登录」，或打开[云清单](https://todoflow-cloud.teal-quail-5634.chatgpt.site/)。第一次用请选择「注册账号」，填写自己的邮箱并设置 6 至 128 位的 ToDoFlow 独立密码。建议使用更长且不重复的密码。请勿输入邮箱本身的密码。
-2. QQ、163、Gmail 和企业邮箱等常见地址均可使用。体验版将邮箱地址用作登录名，暂未验证邮箱归属，也没有邮件找回功能。请保存好密码。若地址已被注册且并非本人操作，请勿在该账号保存数据。
-3. 其他设备用同一邮箱和 ToDoFlow 密码登录。首次登录时本机清单仍留在本机。若云端为空，可在「同步与备份」里点「从本机清单开始同步」。退出后回到本机清单。应用完全退出后需要重新登录，单次授权最长 7 天。
-4. 旧版 ChatGPT 登录用户可在网页版点「找回旧版清单」，登录原账号并导出 JSON，再用新账号恢复备份。恢复会替换目标清单，请先备份。新旧账号不会因邮箱相同自动合并。
-
-0.3.1 及更早版本需手动更新一次。0.3.2 起，应用启动及使用期间约每 8 小时检查官网和 GitHub 的安装包。手动检查请打开 Android 的「设置 → 版本与更新」或桌面端的「窗口设置 → 检查更新」。提醒后由你决定是否下载。
-
-桌面端「本机体验」的账号只保存在本机。公开云清单和自建账号服务分别存储数据。切换到不同账号或恢复备份前，先导出当前清单。详见[使用指南](docs/guide.md)和[隐私说明](https://todoflow-cloud.teal-quail-5634.chatgpt.site/privacy)。
-
-## 参与开发
-
-前端使用 React 和 TypeScript，桌面端使用 Tauri、Rust 和 SQLite。Android 通过 Java 和 WebView 运行本地界面，通过 HTTPS 访问云清单，云端使用托管的 Cloudflare Workers 与 D1。也可自行运行 Node.js 和 SQLite 账号服务。
-
-开发环境需要 Node.js 22.23 或更新版本。以下命令从仓库根目录运行，默认在本机启动。
+环境要求：Node.js 22.23 或更高版本（构建桌面端还需对应平台的 Rust 与 Tauri 依赖）。
 
 ```sh
+# 1. 前端与本机测试
 cd client
 npm install
-npm run build
 npm test
+npm run build
+
+# 2. 启动本机 Node.js + SQLite 账号与同步服务
 cd ../sync
 npm start
 ```
 
-在浏览器打开 [本机账号服务](http://127.0.0.1:17832/)。构建桌面版还需对应平台的 Rust 与 Tauri 依赖。
-
 | 目录 | 内容 |
 | --- | --- |
-| [client](client) | 多栏清单界面、桌面外壳、本机助手与测试 |
-| [android](android) | APK 构建、系统文件选择和备份 |
-| [cloud](cloud/README.md) | 网页登录、账号隔离、设备授权和云端回归测试 |
-| [ops](ops/README.md) | 所有者后台、运营统计口径和用量预警 |
-| [sync](sync/README.md) | 自建账号与同步服务 |
-| [release](release/README.md) | 官网源文件、打包程序和校验清单 |
+| [client](client) | 多栏清单界面、Android 界面、桌面 Tauri 外壳、本机 MCP 助手与单元测试 |
+| [android](android) | Android APK 构建脚本、`MainActivity` / `CloudTransport`、版本与清单配置 |
+| [cloud](cloud/README.md) | Cloudflare Workers + D1 自建云端、邮箱注册登录、设备授权与回归测试 |
+| [sync](sync/README.md) | 独立 Node.js + SQLite 同步服务 |
+| [ops](ops/README.md) | 所有者运营后台与统计口径 |
+| [docs](docs/guide.md) | 使用指南与[维护交接](docs/maintenance.md) |
+| [release](release/README.md) | 发布校验脚本与版本管理说明 |
 
-欢迎[提交问题或改进建议](https://github.com/RipWheeler-max/ToDoFlow/issues/new/choose)。请附平台、版本、操作步骤和预期结果，截图前遮住个人信息。历史改动见[更新记录](CHANGELOG.md)。
+完整改动历程见 [CHANGELOG.md](CHANGELOG.md)。
+
+## 反馈与贡献
+
+- 欢迎提交 [Issue](https://github.com/RipWheeler-max/ToDoFlow/issues/new/choose) 或 [Pull Request](https://github.com/RipWheeler-max/ToDoFlow/pulls)。
+- 提问或报 Bug 时请尽量附上平台、版本号、复现步骤与预期结果；贴截图前请注意遮挡个人隐私信息。
 
 ## 许可证
 
-ToDoFlow 自有代码采用 [MIT 许可证](LICENSE)，允许使用、修改、分发和商业使用，请保留版权和许可声明。第三方依赖沿用各自的许可条款，见[第三方声明](THIRD_PARTY_NOTICES.md)。
+ToDoFlow 自有代码采用 [MIT 许可证](LICENSE)，允许自由使用、修改、分发和商业使用，请保留版权和许可声明。第三方依赖沿用各自的许可条款，见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
